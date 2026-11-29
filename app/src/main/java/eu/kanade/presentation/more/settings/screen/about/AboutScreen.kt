@@ -58,7 +58,7 @@ import uy.kohesive.injekt.api.get
 import kotlin.time.Instant
 
 private const val GITHUB_URL = "https://github.com/kiritsuguxs/yomotsu"
-private const val DISCORD_URL = "https://discord.gg/vNY8ep2UXh"
+private const val DISCORD_URL = "https://discord.gg/fgJMchSSeA"
 
 object AboutScreen : Screen() {
 
