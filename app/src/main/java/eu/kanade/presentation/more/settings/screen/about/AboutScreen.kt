@@ -3,7 +3,12 @@ package eu.kanade.presentation.more.settings.screen.about
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -145,22 +150,6 @@ object AboutScreen : Screen() {
 
                 item {
                     TextPreferenceWidget(
-                        title = stringResource(MR.strings.github),
-                        icon = CustomIcons.Github,
-                        onPreferenceClick = { uriHandler.openUri(GITHUB_URL) },
-                    )
-                }
-
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.discord),
-                        icon = CustomIcons.Discord,
-                        onPreferenceClick = { uriHandler.openUri(DISCORD_URL) },
-                    )
-                }
-
-                item {
-                    TextPreferenceWidget(
                         title = stringResource(MR.strings.licenses),
                         onPreferenceClick = { navigator.push(OpenSourceLicensesScreen()) },
                     )
@@ -173,6 +162,20 @@ object AboutScreen : Screen() {
                             uriHandler.openUri("https://kiritsuguxs.github.io/yomotsu/privacy.html")
                         },
                     )
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        IconButton(onClick = { uriHandler.openUri(GITHUB_URL) }) {
+                            Icon(CustomIcons.Github, contentDescription = stringResource(MR.strings.github))
+                        }
+                        IconButton(onClick = { uriHandler.openUri(DISCORD_URL) }) {
+                            Icon(CustomIcons.Discord, contentDescription = stringResource(MR.strings.discord))
+                        }
+                    }
                 }
             }
         }

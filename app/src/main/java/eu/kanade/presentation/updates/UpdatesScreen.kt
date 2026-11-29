@@ -2,6 +2,12 @@ package eu.kanade.presentation.updates
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -77,24 +83,25 @@ fun UpdateScreen(
     onOpenChapter: (UpdatesItem) -> Unit,
     onFilterClicked: () -> Unit,
     hasActiveFilters: Boolean,
+    isMediaFilterVisible: Boolean,
+    onMediaFilterVisibilityChange: (Boolean) -> Unit,
 ) {
     BackHandler(enabled = state.selectionMode) {
         onSelectAll(false)
     }
 
     var selectedMediaFilter by rememberSaveable { mutableStateOf("ALL") }
-    var isMediaFilterVisible by rememberSaveable { mutableStateOf(true) }
     val sourceManager = remember { Injekt.get<SourceManager>() }
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val groupUpdatesByTitle by uiPreferences.groupUpdatesByTitle.collectAsState()
     var expandedMangaIds by rememberSaveable { mutableStateOf(setOf<Long>()) }
 
-    val nestedScrollConnection = remember {
+    val nestedScrollConnection = remember(onMediaFilterVisibilityChange) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 when {
-                    available.y < -6f -> isMediaFilterVisible = false
-                    available.y > 6f -> isMediaFilterVisible = true
+                    available.y < -6f -> onMediaFilterVisibilityChange(false)
+                    available.y > 6f -> onMediaFilterVisibilityChange(true)
                 }
                 return Offset.Zero
             }
@@ -267,7 +274,7 @@ private fun UpdatesAppBar(
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
+    Column(modifier = modifier.background(MaterialTheme.colorScheme.surface)) {
         AppBar(
             title = stringResource(MR.strings.label_recent_updates),
             actions = {
@@ -312,7 +319,11 @@ private fun UpdatesAppBar(
             },
             scrollBehavior = scrollBehavior,
         )
-        AnimatedVisibility(visible = actionModeCounter == 0 && isMediaFilterVisible) {
+        AnimatedVisibility(
+            visible = actionModeCounter == 0 && isMediaFilterVisible,
+            enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(150)),
+            exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150)),
+        ) {
             MediaFilterChips(selectedMedia = selectedMediaFilter, onSelectMedia = onSelectMediaFilter)
         }
     }

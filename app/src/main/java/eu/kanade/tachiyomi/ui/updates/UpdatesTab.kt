@@ -8,6 +8,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -67,6 +70,8 @@ data object UpdatesTab : Tab {
         val settingsViewModel = viewModel<UpdatesSettingsViewModel>()
         val state by viewModel.state.collectAsState()
 
+        var isMediaFilterVisible by rememberSaveable { mutableStateOf(true) }
+
         UpdateScreen(
             state = state,
             snackbarHostState = viewModel.snackbarHostState,
@@ -102,6 +107,8 @@ data object UpdatesTab : Tab {
             onCalendarClicked = { navigator.push(UpcomingScreen()) },
             onFilterClicked = viewModel::showFilterDialog,
             hasActiveFilters = state.hasActiveFilters,
+            isMediaFilterVisible = isMediaFilterVisible,
+            onMediaFilterVisibilityChange = { isMediaFilterVisible = it },
         )
 
         val onDismissDialog = { viewModel.setDialog(null) }
@@ -148,8 +155,16 @@ data object UpdatesTab : Tab {
             }
         }
 
-        LaunchedEffect(state.selectionMode) {
-            HomeScreen.showBottomNav(!state.selectionMode)
+        LaunchedEffect(state.selectionMode, isMediaFilterVisible) {
+            HomeScreen.showBottomNav(!state.selectionMode && isMediaFilterVisible)
+        }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                scope.launch {
+                    HomeScreen.showBottomNav(true)
+                }
+            }
         }
 
         LaunchedEffect(state.isLoading) {
