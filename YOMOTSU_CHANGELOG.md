@@ -3,6 +3,34 @@
 Este arquivo contém somente as mudanças importantes para quem usa o aplicativo.
 O workflow de lançamento lê automaticamente a seção correspondente à versão publicada.
 
+## 0.22.5
+
+🇧🇷 **Português (Brasil)**
+
+### 🚀 Melhorias
+- **Atualizações mais limpas ao rolar:** Os filtros de mídia (Todos, Mangá, Anime e Novel) agora recolhem ao rolar para baixo e voltam com animação ao rolar para cima. A barra de navegação inferior recolhe junto, liberando mais espaço para a lista.
+- **Mais → Sobre:** Atalhos para GitHub e Discord com ícones, posicionados após a Política de privacidade e centralizados na parte inferior da tela.
+
+### 🛠️ Correções
+- Corrigido o cabeçalho de Atualizações que deixava os títulos dos itens aparecerem por trás dos filtros ao rolar para cima.
+- A sincronização da Nuvem Telegram agora exibe uma mensagem de erro com o motivo da falha em vez de falhar silenciosamente (cancelamentos continuam sendo respeitados).
+- Atualizado o convite do Discord.
+
+---
+
+🇺🇸 **English**
+
+### 🚀 Improvements
+- **Cleaner Updates While Scrolling:** The media filters (All, Manga, Anime, and Novel) now collapse when scrolling down and animate back when scrolling up. The bottom navigation bar collapses along with them, freeing up more space for the list.
+- **More → About:** GitHub and Discord shortcuts with icons, placed after Privacy policy and centered at the bottom of the screen.
+
+### 🛠️ Fixes
+- Fixed the Updates header that let item titles show through behind the filters when scrolling up.
+- Telegram Cloud sync now shows an error message with the failure reason instead of failing silently (cancellations are still respected).
+- Updated the Discord invite.
+
+---
+
 ## 0.22.4
 
 🇧🇷 **Português (Brasil)**
