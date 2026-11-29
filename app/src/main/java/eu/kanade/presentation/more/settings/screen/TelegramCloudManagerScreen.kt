@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -116,7 +117,15 @@ class TelegramCloudManagerScreen : Screen() {
                                     isSyncing = true
                                     try {
                                         mangas = cloudManager.syncFromTelegram()
-                                    } catch (_: Exception) {
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        snackbarHostState.showSnackbar(
+                                            context.stringResource(
+                                                MR.strings.telegram_cloud_sync_error,
+                                                error.message ?: error.javaClass.simpleName,
+                                            ),
+                                        )
                                     } finally {
                                         isSyncing = false
                                     }

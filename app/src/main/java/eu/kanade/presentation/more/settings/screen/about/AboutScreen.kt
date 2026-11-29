@@ -43,11 +43,17 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.icons.CustomIcons
+import tachiyomi.presentation.core.icons.Discord
+import tachiyomi.presentation.core.icons.Github
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Instant
+
+private const val GITHUB_URL = "https://github.com/kiritsuguxs/yomotsu"
+private const val DISCORD_URL = "https://discord.gg/vNY8ep2UXh"
 
 object AboutScreen : Screen() {
 
@@ -135,6 +141,22 @@ object AboutScreen : Screen() {
                             onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
                         )
                     }
+                }
+
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.github),
+                        icon = CustomIcons.Github,
+                        onPreferenceClick = { uriHandler.openUri(GITHUB_URL) },
+                    )
+                }
+
+                item {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.discord),
+                        icon = CustomIcons.Discord,
+                        onPreferenceClick = { uriHandler.openUri(DISCORD_URL) },
+                    )
                 }
 
                 item {

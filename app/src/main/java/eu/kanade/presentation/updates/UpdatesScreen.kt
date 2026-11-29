@@ -1,6 +1,7 @@
 package eu.kanade.presentation.updates
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -21,6 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.components.AppBar
@@ -78,10 +83,23 @@ fun UpdateScreen(
     }
 
     var selectedMediaFilter by rememberSaveable { mutableStateOf("ALL") }
+    var isMediaFilterVisible by rememberSaveable { mutableStateOf(true) }
     val sourceManager = remember { Injekt.get<SourceManager>() }
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val groupUpdatesByTitle by uiPreferences.groupUpdatesByTitle.collectAsState()
     var expandedMangaIds by rememberSaveable { mutableStateOf(setOf<Long>()) }
+
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                when {
+                    available.y < -6f -> isMediaFilterVisible = false
+                    available.y > 6f -> isMediaFilterVisible = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     val filteredUiModels = remember(state.items, selectedMediaFilter, groupUpdatesByTitle, expandedMangaIds) {
         val filtered = if (selectedMediaFilter == "ALL") {
@@ -148,6 +166,7 @@ fun UpdateScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(nestedScrollConnection),
         topBar = { scrollBehavior ->
             UpdatesAppBar(
                 onCalendarClicked = { onCalendarClicked() },
@@ -156,6 +175,7 @@ fun UpdateScreen(
                 hasFilters = hasActiveFilters,
                 selectedMediaFilter = selectedMediaFilter,
                 onSelectMediaFilter = { selectedMediaFilter = it },
+                isMediaFilterVisible = isMediaFilterVisible,
                 actionModeCounter = state.selected.size,
                 onSelectAll = { onSelectAll(true) },
                 onInvertSelection = { onInvertSelection() },
@@ -238,6 +258,7 @@ private fun UpdatesAppBar(
     hasFilters: Boolean,
     selectedMediaFilter: String,
     onSelectMediaFilter: (String) -> Unit,
+    isMediaFilterVisible: Boolean,
     // For action mode
     actionModeCounter: Int,
     onSelectAll: () -> Unit,
@@ -291,11 +312,8 @@ private fun UpdatesAppBar(
             },
             scrollBehavior = scrollBehavior,
         )
-        if (actionModeCounter == 0) {
-            MediaFilterChips(
-                selectedMedia = selectedMediaFilter,
-                onSelectMedia = onSelectMediaFilter,
-            )
+        AnimatedVisibility(visible = actionModeCounter == 0 && isMediaFilterVisible) {
+            MediaFilterChips(selectedMedia = selectedMediaFilter, onSelectMedia = onSelectMediaFilter)
         }
     }
 }

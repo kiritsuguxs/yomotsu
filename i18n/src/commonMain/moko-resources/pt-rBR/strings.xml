@@ -574,6 +574,8 @@
     <string name="database_clean">Nada a ser limpo</string>
     <string name="extension_api_error">Erro ao obter as extensões disponíveis</string>
     <string name="privacy_policy">Política de privacidade</string>
+    <string name="github">GitHub</string>
+    <string name="discord">Discord</string>
     <string name="pref_update_only_completely_read">Pular itens com capítulos não lidos</string>
     <string name="library_errors_help">Para obter ajuda sobre como corrigir erros de atualização da biblioteca, veja %1$s</string>
     <string name="save_chapter_as_cbz">Salvar como arquivo CBZ</string>
