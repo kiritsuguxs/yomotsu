@@ -1,6 +1,6 @@
 package mihon.core.archive
 
-import android.system.Os
+import android.os.ParcelFileDescriptor
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import me.zhanghai.android.libarchive.ArchiveException
@@ -13,7 +13,7 @@ import mihon.core.archive.ArchiveEntry as MihonArchiveEntry
 internal class ArchiveInputStream private constructor(
     private val buffer: Long,
     private val size: Long,
-    private val sourceFd: FileDescriptor?,
+    private val sourceFd: Int?,
 ) : InputStream() {
     private val lock = Any()
 
@@ -24,7 +24,7 @@ internal class ArchiveInputStream private constructor(
 
     constructor(buffer: Long, size: Long) : this(buffer, size, null)
 
-    constructor(fd: FileDescriptor) : this(0L, 0L, Os.dup(fd))
+    constructor(fd: FileDescriptor) : this(0L, 0L, ParcelFileDescriptor.dup(fd).detachFd())
 
     init {
         try {
@@ -32,7 +32,7 @@ internal class ArchiveInputStream private constructor(
             Archive.readSupportFilterAll(archive)
             Archive.readSupportFormatAll(archive)
             if (sourceFd != null) {
-                Archive.readOpenFd(archive, FD_BLOCK_SIZE, sourceFd)
+                Archive.readOpenFd(archive, sourceFd, FD_BLOCK_SIZE)
             } else {
                 Archive.readOpenMemoryUnsafe(archive, buffer, size)
             }
@@ -91,7 +91,7 @@ internal class ArchiveInputStream private constructor(
             isClosed = true
             runCatching { Archive.readFree(archive) }
             if (sourceFd != null) {
-                runCatching { Os.close(sourceFd) }
+                runCatching { ParcelFileDescriptor.adoptFd(sourceFd).close() }
             }
         }
     }
@@ -105,6 +105,6 @@ internal class ArchiveInputStream private constructor(
     }
 
     private companion object {
-        const val FD_BLOCK_SIZE = 64 * 1024
+        const val FD_BLOCK_SIZE = 64L * 1024L
     }
 }
