@@ -90,8 +90,8 @@ internal class ArchiveInputStream private constructor(
             if (isClosed) return
             isClosed = true
             runCatching { Archive.readFree(archive) }
-            if (sourceFd != null) {
-                runCatching { ParcelFileDescriptor.adoptFd(sourceFd).close() }
+            sourceFd?.let { fd ->
+                runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
             }
         }
     }
