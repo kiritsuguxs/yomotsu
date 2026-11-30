@@ -94,6 +94,24 @@ class TelegramCloudManager(
     private val pendingDownloadTokens = ConcurrentHashMap<Int, MutableSet<String>>()
     private val indexMutex = Mutex()
 
+    private fun registerPendingDownload(
+        fileId: Int,
+        completer: CompletableDeferred<String>,
+    ): String {
+        val token = "${fileId}_${System.nanoTime()}"
+        pendingDownloads[token] = completer
+        pendingDownloadTokens.computeIfAbsent(fileId) { ConcurrentHashMap.newKeySet() }.add(token)
+        return token
+    }
+
+    private fun removePendingDownload(fileId: Int, token: String) {
+        pendingDownloads.remove(token)
+        pendingDownloadTokens[fileId]?.let { tokens ->
+            tokens.remove(token)
+            if (tokens.isEmpty()) pendingDownloadTokens.remove(fileId, tokens)
+        }
+    }
+
     companion object {
         private val uploadMutex = Mutex()
         private val BOT_TOKEN_REGEX = Regex("""\b\d{6,12}:[A-Za-z0-9_-]{30,}\b""")
@@ -976,10 +994,8 @@ class TelegramCloudManager(
         val ready = withTimeoutOrNull(15000) { isAuthReady.first { it }; true } ?: false
         if (!ready || fileId == 0) return null
 
-        val token = "${fileId}_${System.nanoTime()}"
         val completer = CompletableDeferred<String>()
-        pendingDownloads[token] = completer
-        pendingDownloadTokens.computeIfAbsent(fileId) { ConcurrentHashMap.newKeySet() }.add(token)
+        val token = registerPendingDownload(fileId, completer)
 
         tdClient?.send(TdApi.DownloadFile(fileId, 32, 0, 0, false)) { res ->
             if (res is TdApi.File && res.local.isDownloadingCompleted && res.local.path.isNotBlank()) {
@@ -999,11 +1015,7 @@ class TelegramCloudManager(
             logcat(LogPriority.ERROR, e) { "Excecao aguardando download do Telegram" }
             null
         } finally {
-            pendingDownloads.remove(token)
-            pendingDownloadTokens[fileId]?.let { tokens ->
-                tokens.remove(token)
-                if (tokens.isEmpty()) pendingDownloadTokens.remove(fileId)
-            }
+            removePendingDownload(fileId, token)
         }
     }
 
@@ -1156,7 +1168,7 @@ class TelegramCloudManager(
 
         // Solicita download com prioridade maxima na sessao atual
         val completer = CompletableDeferred<String>()
-        pendingDownloads[fileToDownload.id] = completer
+        val downloadToken = registerPendingDownload(fileToDownload.id, completer)
 
         tdClient?.send(TdApi.DownloadFile(fileToDownload.id, 32, 0, 0, false)) { res ->
             if (res is TdApi.File && res.local.isDownloadingCompleted && res.local.path.isNotBlank()) {
@@ -1177,7 +1189,7 @@ class TelegramCloudManager(
             logcat(LogPriority.ERROR, e) { "Excecao aguardando download do Telegram" }
             null
         } finally {
-            pendingDownloads.remove(fileToDownload.id)
+            removePendingDownload(fileToDownload.id, downloadToken)
         }
     }
 
@@ -1260,14 +1272,17 @@ class TelegramCloudManager(
                                 thumb.local.path
                             } else {
                                 val c = CompletableDeferred<String>()
-                                pendingDownloads[thumb.id] = c
+                                val downloadToken = registerPendingDownload(thumb.id, c)
                                 tdClient?.send(TdApi.DownloadFile(thumb.id, 32, 0, 0, false)) { res ->
                                     if (res is TdApi.File && res.local.isDownloadingCompleted && res.local.path.isNotBlank()) {
                                         c.complete(res.local.path)
                                     }
                                 }
-                                val p = withTimeoutOrNull(10000) { c.await() }
-                                pendingDownloads.remove(thumb.id)
+                                val p = try {
+                                    withTimeoutOrNull(10000) { c.await() }
+                                } finally {
+                                    removePendingDownload(thumb.id, downloadToken)
+                                }
                                 p
                             }
                             if (thumbPath != null) {
