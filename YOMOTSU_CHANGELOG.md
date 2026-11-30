@@ -3,6 +3,34 @@
 Este arquivo contém somente as mudanças importantes para quem usa o aplicativo.
 O workflow de lançamento lê automaticamente a seção correspondente à versão publicada.
 
+## 0.22.6
+
+🇧🇷 **Português (Brasil)**
+
+### 🚀 Melhorias
+- Melhorias de estabilidade, desempenho e restauração, com foco em proteger os dados existentes e manter a compatibilidade com backups antigos.
+- **Downloads e armazenamento:** gravação atômica, recuperação de arquivos temporários e tratamento de falhas na criação de arquivos e diretórios.
+- **Backup e restauração:** suporte a backups JSON, preservação de dados locais e progresso de leitura, restauração de categorias e validação antes de remover backups automáticos antigos.
+- **Biblioteca e mesclagem:** persistência do tipo de mídia e correções para grupos mesclados e atualizações com múltiplos tipos de conteúdo.
+- **Arquivos e EPUB:** leitura de arquivos grandes por streaming, geração de EPUB com menor uso de memória e cache de exportação.
+- **Telegram:** acesso mais seguro a arquivos, tolerância a falhas da biblioteca nativa e downloads concorrentes mais confiáveis.
+- **Rede e interface:** fallback de DNS, cache de capas em disco e ajustes de navegação em tablets.
+
+---
+
+🇺🇸 **English**
+
+### 🚀 Improvements
+- Stability, performance, and restore improvements focused on protecting existing data and preserving compatibility with older backups.
+- **Downloads and storage:** atomic writes, temporary-file recovery, and safer handling of file and directory creation failures.
+- **Backup and restore:** JSON backup support, preservation of local data and reading progress, category restoration, and validation before pruning older automatic backups.
+- **Library and merging:** persisted media types and fixes for merged groups and multi-content updates.
+- **Archives and EPUB:** streaming support for large archives, lower-memory EPUB generation, and export caching.
+- **Telegram:** safer file access, resilience to native library failures, and more reliable concurrent downloads.
+- **Networking and interface:** DNS fallback, on-disk cover caching, and tablet navigation adjustments.
+
+---
+
 ## 0.22.5
 
 🇧🇷 **Português (Brasil)**
