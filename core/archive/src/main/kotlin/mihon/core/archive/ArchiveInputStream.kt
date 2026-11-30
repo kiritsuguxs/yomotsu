@@ -4,6 +4,7 @@ import android.system.Os
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import me.zhanghai.android.libarchive.ArchiveException
+import java.io.FileDescriptor
 import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlin.concurrent.Volatile
@@ -12,7 +13,7 @@ import mihon.core.archive.ArchiveEntry as MihonArchiveEntry
 internal class ArchiveInputStream private constructor(
     private val buffer: Long,
     private val size: Long,
-    private val sourceFd: Int,
+    private val sourceFd: FileDescriptor?,
 ) : InputStream() {
     private val lock = Any()
 
@@ -21,17 +22,17 @@ internal class ArchiveInputStream private constructor(
 
     private val archive = Archive.readNew()
 
-    constructor(buffer: Long, size: Long) : this(buffer, size, -1)
+    constructor(buffer: Long, size: Long) : this(buffer, size, null)
 
-    constructor(fd: Int) : this(0L, 0L, Os.dup(fd))
+    constructor(fd: FileDescriptor) : this(0L, 0L, Os.dup(fd))
 
     init {
         try {
             Archive.setCharset(archive, Charsets.UTF_8.name().toByteArray())
             Archive.readSupportFilterAll(archive)
             Archive.readSupportFormatAll(archive)
-            if (sourceFd >= 0) {
-                Archive.readOpenFd(archive, sourceFd, FD_BLOCK_SIZE)
+            if (sourceFd != null) {
+                Archive.readOpenFd(archive, FD_BLOCK_SIZE, sourceFd)
             } else {
                 Archive.readOpenMemoryUnsafe(archive, buffer, size)
             }
@@ -89,7 +90,7 @@ internal class ArchiveInputStream private constructor(
             if (isClosed) return
             isClosed = true
             runCatching { Archive.readFree(archive) }
-            if (sourceFd >= 0) {
+            if (sourceFd != null) {
                 runCatching { Os.close(sourceFd) }
             }
         }
@@ -104,6 +105,6 @@ internal class ArchiveInputStream private constructor(
     }
 
     private companion object {
-        const val FD_BLOCK_SIZE = 64L * 1024L
+        const val FD_BLOCK_SIZE = 64 * 1024
     }
 }

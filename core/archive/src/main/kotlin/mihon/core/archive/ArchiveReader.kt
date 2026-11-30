@@ -5,6 +5,7 @@ import android.system.Os
 import android.system.OsConstants
 import me.zhanghai.android.libarchive.ArchiveException
 import java.io.Closeable
+import java.io.FileDescriptor
 import java.io.InputStream
 
 class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
@@ -15,7 +16,7 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     } else {
         0L
     }
-    private val ownedFd: Int = if (useMmap) -1 else Os.dup(pfd.fileDescriptor)
+    private val ownedFd: FileDescriptor? = if (useMmap) null else Os.dup(pfd.fileDescriptor)
 
     fun <T> useEntries(block: (Sequence<ArchiveEntry>) -> T): T = openStream().use {
         block(generateSequence { it.getNextEntry() })
@@ -42,15 +43,15 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
         return if (useMmap) {
             ArchiveInputStream(address, size)
         } else {
-            ArchiveInputStream(ownedFd)
+            ArchiveInputStream(checkNotNull(ownedFd))
         }
     }
 
     override fun close() {
         if (useMmap) {
             Os.munmap(address, size)
-        } else if (ownedFd >= 0) {
-            Os.close(ownedFd)
+        } else {
+            ownedFd?.let { Os.close(it) }
         }
     }
 
