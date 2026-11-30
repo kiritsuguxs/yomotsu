@@ -14,6 +14,7 @@ import kotlinx.datetime.toLocalDateTime
 import tachiyomi.data.Database
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.data.UpdateStrategyColumnAdapter
+import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -32,6 +33,7 @@ import kotlin.time.Clock
 class MangaRestorer(
     private val database: Database = Injekt.get(),
     private val getCategories: GetCategories = Injekt.get(),
+    private val createCategory: CreateCategoryWithName = Injekt.get(),
     private val getMangaByUrlAndSourceId: GetMangaByUrlAndSourceId = Injekt.get(),
     private val getChaptersByMangaId: GetChaptersByMangaId = Injekt.get(),
     private val updateManga: UpdateManga = Injekt.get(),
@@ -87,11 +89,23 @@ class MangaRestorer(
     }
 
     private suspend fun restoreExistingManga(manga: Manga, dbManga: Manga): Manga {
-        return if (manga.version > dbManga.version) {
-            updateManga(dbManga.copyFrom(manga).copy(id = dbManga.id))
+        val merged = if (manga.version > dbManga.version) {
+            dbManga.copyFrom(manga)
         } else {
-            updateManga(manga.copyFrom(dbManga).copy(id = dbManga.id))
+            manga.copyFrom(dbManga)
         }
+        return updateManga(
+            merged.copy(
+                id = dbManga.id,
+                // Never overwrite local notes/memo with empty values coming from a backup,
+                // but still adopt non-empty values from whichever side is newer.
+                notes = merged.notes.ifBlank { dbManga.notes }.ifBlank { manga.notes },
+                memo = merged.memo
+                    .takeIf { it.isNotEmpty() }
+                    ?: dbManga.memo.takeIf { it.isNotEmpty() }
+                    ?: manga.memo,
+            ),
+        )
     }
 
     private fun Manga.copyFrom(newer: Manga): Manga {
@@ -131,7 +145,7 @@ class MangaRestorer(
             mangaId = manga.id,
             updateStrategy = manga.updateStrategy.let(UpdateStrategyColumnAdapter::encode),
             version = manga.version,
-            isSyncing = 1,
+            isSyncing = 0,
             notes = manga.notes,
             memo = manga.memo.let(MemoColumnAdapter::encode),
         )
@@ -300,16 +314,19 @@ class MangaRestorer(
         backupCategories: List<BackupCategory>,
     ) {
         val dbCategories = getCategories.await()
-        val dbCategoriesByName = dbCategories.associateBy { it.name }
+        val dbCategoriesByName = dbCategories.associateBy { it.name }.toMutableMap()
 
         val backupCategoriesByOrder = backupCategories.associateBy { it.order }
 
         val mangaCategoriesToUpdate = categories.mapNotNull { backupCategoryOrder ->
-            backupCategoriesByOrder[backupCategoryOrder]?.let { backupCategory ->
-                dbCategoriesByName[backupCategory.name]?.let { dbCategory ->
-                    Pair(manga.id, dbCategory.id)
-                }
-            }
+            val backupCategory = backupCategoriesByOrder[backupCategoryOrder] ?: return@mapNotNull null
+            val dbCategory = dbCategoriesByName[backupCategory.name] ?: run {
+                // Always recreate missing categories instead of silently dropping them.
+                createCategory.await(backupCategory.name)
+                getCategories.await().firstOrNull { it.name == backupCategory.name }
+            } ?: return@mapNotNull null
+            dbCategoriesByName[backupCategory.name] = dbCategory
+            Pair(manga.id, dbCategory.id)
         }
 
         if (mangaCategoriesToUpdate.isNotEmpty()) {
@@ -383,11 +400,20 @@ class MangaRestorer(
                     return@mapNotNull null
                 }
 
-                // Update to an existing track
+                // Update to an existing track, restoring the full backup payload while
+                // never regressing local read progress.
                 dbTrack.copy(
-                    remoteId = track.remoteId,
-                    libraryId = track.libraryId,
+                    remoteId = track.remoteId.takeIf { it != 0L } ?: dbTrack.remoteId,
+                    libraryId = track.libraryId ?: dbTrack.libraryId,
+                    title = track.title.ifBlank { dbTrack.title },
                     lastChapterRead = max(dbTrack.lastChapterRead, track.lastChapterRead),
+                    totalChapters = max(dbTrack.totalChapters, track.totalChapters),
+                    status = track.status.takeIf { it != 0L } ?: dbTrack.status,
+                    score = track.score.takeIf { it > 0.0 } ?: dbTrack.score,
+                    remoteUrl = track.remoteUrl.ifBlank { dbTrack.remoteUrl },
+                    startDate = track.startDate.takeIf { it != 0L } ?: dbTrack.startDate,
+                    finishDate = track.finishDate.takeIf { it != 0L } ?: dbTrack.finishDate,
+                    private = track.private || dbTrack.private,
                 )
             }
             .partition { it.id > 0 }

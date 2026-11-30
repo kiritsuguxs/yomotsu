@@ -26,13 +26,15 @@ open class EntryMergeManager(
     suspend fun groupLibraryMembers(targetId: Long): List<Long> {
         if (!preferences.seriesMergingEnabled.get()) return listOf(targetId)
         val groupId = repository.getGroupId(contentType, targetId) ?: return listOf(targetId)
-        return repository.getFavoriteMembers(contentType, groupId)
+        // Use the persisted members so related ids stay correct even when a member
+        // is temporarily outside the library.
+        return repository.getMembers(contentType, groupId)
     }
 
     suspend fun libraryGroups(): List<List<Long>> {
         if (!preferences.seriesMergingEnabled.get()) return emptyList()
         return repository.getAllMemberships(contentType).values.distinct()
-            .map { repository.getFavoriteMembers(contentType, it) }
+            .map { repository.getMembers(contentType, it) }
     }
 
     fun relatedIdsChanges(): Flow<Unit> {

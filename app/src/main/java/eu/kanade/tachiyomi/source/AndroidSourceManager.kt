@@ -66,9 +66,18 @@ class AndroidSourceManager(
                             Injekt.get(),
                             Injekt.get(),
                         ),
-                        eu.kanade.tachiyomi.source.TelegramSource.ID to eu.kanade.tachiyomi.source.TelegramSource(context),
                     ),
                 )
+                // TDLib's native library can be unavailable on some devices/builds.
+                // Keep that optional source from preventing all other sources loading.
+                try {
+                    val telegramSource = eu.kanade.tachiyomi.source.TelegramSource(context)
+                    mutableMap[telegramSource.id] = telegramSource
+                } catch (e: LinkageError) {
+                    logcat(LogPriority.ERROR, e) { "Failed to load Telegram native library" }
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to initialize Telegram source" }
+                }
                 mangaExtensions.forEach { extension ->
                     extension.sources.forEach {
                         try {
@@ -118,7 +127,9 @@ class AndroidSourceManager(
 
     override fun getAll() = sourcesMapFlow.value.values.toList()
 
-    override fun getOnlineSources() = sourcesMapFlow.value.values.filter { it.id != LocalSource.ID && it.id != LocalAnimeSource.ID && it.id != eu.kanade.tachiyomi.source.TelegramSource.ID }
+    override fun getOnlineSources() = sourcesMapFlow.value.values.filter {
+        it.id != LocalSource.ID && it.id != LocalAnimeSource.ID && it.id != eu.kanade.tachiyomi.source.TelegramSource.ID
+    }
 
     override fun getStubSources(): List<StubSource> {
         val onlineSourceIds = getOnlineSources().map { it.id }

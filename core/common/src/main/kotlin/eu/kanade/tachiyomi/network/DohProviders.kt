@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.network
 
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.dnsoverhttps.DnsOverHttps
+import java.io.IOException
 import java.net.InetAddress
 
 /**
@@ -22,22 +24,39 @@ const val PREF_DOH_CONTROLD = 10
 const val PREF_DOH_NJALLA = 11
 const val PREF_DOH_SHECAN = 12
 
-fun OkHttpClient.Builder.dohCloudflare() = dns(
-    DnsOverHttps.Builder().client(build())
-        .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
-        .bootstrapDnsHosts(
-            InetAddress.getByName("162.159.36.1"),
-            InetAddress.getByName("162.159.46.1"),
-            InetAddress.getByName("1.1.1.1"),
-            InetAddress.getByName("1.0.0.1"),
-            InetAddress.getByName("162.159.132.53"),
-            InetAddress.getByName("2606:4700:4700::1111"),
-            InetAddress.getByName("2606:4700:4700::1001"),
-            InetAddress.getByName("2606:4700:4700::0064"),
-            InetAddress.getByName("2606:4700:4700::6400"),
-        )
-        .build(),
-)
+fun cloudflareDns(client: OkHttpClient): Dns = DnsOverHttps.Builder().client(client)
+    .url("https://cloudflare-dns.com/dns-query".toHttpUrl())
+    .bootstrapDnsHosts(
+        InetAddress.getByName("162.159.36.1"),
+        InetAddress.getByName("162.159.46.1"),
+        InetAddress.getByName("1.1.1.1"),
+        InetAddress.getByName("1.0.0.1"),
+        InetAddress.getByName("162.159.132.53"),
+        InetAddress.getByName("2606:4700:4700::1111"),
+        InetAddress.getByName("2606:4700:4700::1001"),
+        InetAddress.getByName("2606:4700:4700::0064"),
+        InetAddress.getByName("2606:4700:4700::6400"),
+    )
+    .build()
+
+fun OkHttpClient.Builder.dohCloudflare() = dns(cloudflareDns(build()))
+
+/**
+ * Uses [primary] for normal resolution and transparently retries through
+ * [fallback] (Cloudflare DoH) only when the configured DNS fails.
+ */
+class FallbackDns(
+    private val primary: Dns,
+    private val fallback: Dns,
+) : Dns {
+    override fun lookup(hostname: String): List<InetAddress> {
+        return try {
+            primary.lookup(hostname).ifEmpty { fallback.lookup(hostname) }
+        } catch (e: IOException) {
+            fallback.lookup(hostname)
+        }
+    }
+}
 
 fun OkHttpClient.Builder.dohGoogle() = dns(
     DnsOverHttps.Builder().client(build())

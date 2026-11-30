@@ -38,6 +38,8 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import okhttp3.MediaType.Companion.toMediaType
@@ -86,7 +88,10 @@ class TelegramCloudManager(
     private val apiHash = "b18441a1ff607e10a989891a5462e627"
 
     private val pendingUploads = ConcurrentHashMap<Long, PendingUpload>()
-    private val pendingDownloads = ConcurrentHashMap<Int, CompletableDeferred<String>>()
+    // Keyed by a per-request token so concurrent requests for the same file id can all
+    // complete instead of overwriting each other's deferred.
+    private val pendingDownloads = ConcurrentHashMap<String, CompletableDeferred<String>>()
+    private val pendingDownloadTokens = ConcurrentHashMap<Int, MutableSet<String>>()
     private val indexMutex = Mutex()
 
     companion object {
@@ -265,8 +270,10 @@ class TelegramCloudManager(
                 if (file.local.isDownloadingCompleted && file.local.path.isNotBlank()) {
                     val f = File(file.local.path)
                     if (f.exists() && f.length() > 0L) {
-                        val completer = pendingDownloads.remove(file.id)
-                        completer?.complete(file.local.path)
+                        val tokens = pendingDownloadTokens.remove(file.id)
+                        tokens?.forEach { token ->
+                            pendingDownloads.remove(token)?.complete(file.local.path)
+                        }
                     }
                 }
             }
@@ -969,8 +976,10 @@ class TelegramCloudManager(
         val ready = withTimeoutOrNull(15000) { isAuthReady.first { it }; true } ?: false
         if (!ready || fileId == 0) return null
 
+        val token = "${fileId}_${System.nanoTime()}"
         val completer = CompletableDeferred<String>()
-        pendingDownloads[fileId] = completer
+        pendingDownloads[token] = completer
+        pendingDownloadTokens.computeIfAbsent(fileId) { ConcurrentHashMap.newKeySet() }.add(token)
 
         tdClient?.send(TdApi.DownloadFile(fileId, 32, 0, 0, false)) { res ->
             if (res is TdApi.File && res.local.isDownloadingCompleted && res.local.path.isNotBlank()) {
@@ -990,7 +999,11 @@ class TelegramCloudManager(
             logcat(LogPriority.ERROR, e) { "Excecao aguardando download do Telegram" }
             null
         } finally {
-            pendingDownloads.remove(fileId)
+            pendingDownloads.remove(token)
+            pendingDownloadTokens[fileId]?.let { tokens ->
+                tokens.remove(token)
+                if (tokens.isEmpty()) pendingDownloadTokens.remove(fileId)
+            }
         }
     }
 
@@ -1001,6 +1014,7 @@ class TelegramCloudManager(
         val chapterNumOnly = cleanChapterName.replace(Regex("""(?i)cap[íi]tulo\s*"""), "").trim()
 
         while (iterations < 50) {
+            currentCoroutineContext().ensureActive()
             val messages = suspendCancellableCoroutine<Array<TdApi.Message>> { cont ->
                 tdClient?.send(TdApi.GetChatHistory(chatId, fromMessageId, 0, 100, false)) { result ->
                     if (result is TdApi.Messages) cont.resume(result.messages)
@@ -1657,6 +1671,7 @@ class TelegramCloudManager(
         var iterations = 0
 
         while (iterations < 100) {
+            currentCoroutineContext().ensureActive()
             val messages = suspendCancellableCoroutine<Array<TdApi.Message>> { cont ->
                 tdClient?.send(TdApi.GetChatHistory(targetChatId, fromMessageId, 0, 100, false)) { result ->
                     if (result is TdApi.Messages) cont.resume(result.messages)
@@ -1875,6 +1890,7 @@ class TelegramCloudManager(
             var foundMsg: TdApi.Message? = null
 
             while (iterations < 30) {
+                currentCoroutineContext().ensureActive()
                 val messages = kotlin.coroutines.suspendCoroutine<Array<TdApi.Message>> { cont ->
                     tdClient?.send(TdApi.GetChatHistory(targetChatId, fromMessageId, 0, 100, false)) { result ->
                         if (result is TdApi.Messages) cont.resumeWith(Result.success(result.messages))

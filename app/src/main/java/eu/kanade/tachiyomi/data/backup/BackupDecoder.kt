@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import okio.buffer
 import okio.gzip
@@ -29,23 +30,37 @@ class BackupDecoder(
                 require(2)
             }
             val id1id2 = peeked.readShort()
+            var isJson = false
             val backupString = when (id1id2.toInt()) {
                 0x1f8b -> source.gzip().buffer() // 0x1f8b is gzip magic bytes
                 MAGIC_JSON_SIGNATURE1, MAGIC_JSON_SIGNATURE2, MAGIC_JSON_SIGNATURE3 -> {
-                    throw IOException(context.stringResource(MR.strings.invalid_backup_file_json))
+                    isJson = true
+                    source
                 }
                 else -> source
             }.use { it.readByteArray() }
 
             try {
-                parser.decodeFromByteArray(Backup.serializer(), backupString)
+                if (isJson) {
+                    jsonParser.decodeFromString(Backup.serializer(), backupString.decodeToString())
+                } else {
+                    parser.decodeFromByteArray(Backup.serializer(), backupString)
+                }
             } catch (_: SerializationException) {
+                throw IOException(context.stringResource(MR.strings.invalid_backup_file_unknown))
+            } catch (_: IllegalArgumentException) {
                 throw IOException(context.stringResource(MR.strings.invalid_backup_file_unknown))
             }
         }
     }
 
     companion object {
+        private val jsonParser = Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+            coerceInputValues = true
+        }
+
         private const val MAGIC_JSON_SIGNATURE1 = 0x7b7d // `{}`
         private const val MAGIC_JSON_SIGNATURE2 = 0x7b22 // `{"`
         private const val MAGIC_JSON_SIGNATURE3 = 0x7b0a // `{\n`

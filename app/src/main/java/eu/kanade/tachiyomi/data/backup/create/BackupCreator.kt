@@ -65,17 +65,18 @@ class BackupCreator(
 
     suspend fun backup(uri: Uri, options: BackupOptions): String {
         var file: UniFile? = null
+        var oldBackupsToPrune: List<UniFile> = emptyList()
         try {
             file = if (isAutoBackup) {
                 // Get dir of file and create
                 val dir = UniFile.fromUri(context, uri)
 
-                // Delete older backups
-                dir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
+                // Keep the old backups until the new one is successfully written and
+                // validated, so a failed backup never destroys the previous ones.
+                oldBackupsToPrune = dir?.listFiles { _, filename -> FILENAME_REGEX.matches(filename) }
                     .orEmpty()
                     .sortedByDescending { it.name }
                     .drop(MAX_AUTO_BACKUPS - 1)
-                    .forEach { it.delete() }
 
                 // Create new file to place backup
                 dir?.createFile(getFilename())
@@ -124,14 +125,19 @@ class BackupCreator(
             }
             val fileUri = file.uri
 
-            // Make sure it's a valid backup file (only if readable)
-            runCatching {
+            // Don't remove older automatic backups unless the new file can be decoded.
+            val backupValidated = runCatching {
                 BackupFileValidator(context).validate(fileUri)
+                true
             }.onFailure { e ->
-                logcat(LogPriority.WARN, e) { "Validação de backup ignorada: ${e.message}" }
-            }
+                logcat(LogPriority.WARN, e) { "Backup escrito, mas a validação falhou; backups antigos foram mantidos" }
+            }.getOrDefault(false)
 
-            if (isAutoBackup) {
+            if (isAutoBackup && backupValidated) {
+                // Only prune older backups after the new one was written and validated.
+                oldBackupsToPrune.forEach { old ->
+                    if (old.uri != fileUri) runCatching { old.delete() }
+                }
                 backupPreferences.lastAutoBackupTimestamp.set(Clock.System.now().toEpochMilliseconds())
             }
 

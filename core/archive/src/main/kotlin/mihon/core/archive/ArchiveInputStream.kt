@@ -1,5 +1,6 @@
 package mihon.core.archive
 
+import android.system.Os
 import me.zhanghai.android.libarchive.Archive
 import me.zhanghai.android.libarchive.ArchiveEntry
 import me.zhanghai.android.libarchive.ArchiveException
@@ -8,7 +9,11 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.Volatile
 import mihon.core.archive.ArchiveEntry as MihonArchiveEntry
 
-internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
+internal class ArchiveInputStream private constructor(
+    private val buffer: Long,
+    private val size: Long,
+    private val sourceFd: Int,
+) : InputStream() {
     private val lock = Any()
 
     @Volatile
@@ -16,12 +21,20 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
 
     private val archive = Archive.readNew()
 
+    constructor(buffer: Long, size: Long) : this(buffer, size, -1)
+
+    constructor(fd: Int) : this(0L, 0L, Os.dup(fd))
+
     init {
         try {
             Archive.setCharset(archive, Charsets.UTF_8.name().toByteArray())
             Archive.readSupportFilterAll(archive)
             Archive.readSupportFormatAll(archive)
-            Archive.readOpenMemoryUnsafe(archive, buffer, size)
+            if (sourceFd >= 0) {
+                Archive.readOpenFd(archive, sourceFd, FD_BLOCK_SIZE)
+            } else {
+                Archive.readOpenMemoryUnsafe(archive, buffer, size)
+            }
         } catch (e: ArchiveException) {
             close()
             throw e
@@ -75,7 +88,10 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
         synchronized(lock) {
             if (isClosed) return
             isClosed = true
-            Archive.readFree(archive)
+            runCatching { Archive.readFree(archive) }
+            if (sourceFd >= 0) {
+                runCatching { Os.close(sourceFd) }
+            }
         }
     }
 
@@ -85,5 +101,9 @@ internal class ArchiveInputStream(buffer: Long, size: Long) : InputStream() {
             val isFile = ArchiveEntry.filetype(entry) == ArchiveEntry.AE_IFREG
             MihonArchiveEntry(name, isFile)
         }
+    }
+
+    private companion object {
+        const val FD_BLOCK_SIZE = 64L * 1024L
     }
 }

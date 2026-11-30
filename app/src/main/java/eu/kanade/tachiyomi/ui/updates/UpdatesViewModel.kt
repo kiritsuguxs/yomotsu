@@ -100,7 +100,11 @@ class UpdatesViewModel(
             val mergeStateFlow = combine(
                 libraryPreferences.seriesMergingEnabled.changes(),
                 mergeGroupRepository.getLibraryMembershipsAsFlow(tachiyomi.domain.merge.model.ContentType.MANGA),
-            ) { enabled, memberships -> enabled to memberships }
+                mergeGroupRepository.getLibraryMembershipsAsFlow(tachiyomi.domain.merge.model.ContentType.NOVEL),
+                mergeGroupRepository.getLibraryMembershipsAsFlow(tachiyomi.domain.merge.model.ContentType.ANIME),
+            ) { enabled, mangaMemberships, novelMemberships, animeMemberships ->
+                enabled to (mangaMemberships + novelMemberships + animeMemberships)
+            }
 
             combine(
                 // needed for SQL filters (unread, started, bookmarked, etc)
@@ -184,7 +188,7 @@ class UpdatesViewModel(
         val unitLookup = HashMap<Long, Pair<Long, tachiyomi.domain.merge.ChapterUnit>>()
         updatesByGroup.groupBy({ it.first }, { it.second }).forEach { (groupId, groupUpdates) ->
             val source = sourceManager.get(groupUpdates.first().sourceId)
-            val contentType = when {
+            val contentType = mergeGroupRepository.getGroup(groupId)?.contentType ?: when {
                 source is eu.kanade.tachiyomi.animesource.AnimeSource -> tachiyomi.domain.merge.model.ContentType.ANIME
                 source is eu.kanade.tachiyomi.novelsource.NovelSource || source is eu.kanade.tachiyomi.source.INovelSource -> tachiyomi.domain.merge.model.ContentType.NOVEL
                 else -> tachiyomi.domain.merge.model.ContentType.MANGA

@@ -55,6 +55,16 @@ class NetworkHelper(
             PREF_DOH_SHECAN -> builder.dohShecan()
             else -> builder
         }
+
+        // If the configured/system DNS fails, retry through Cloudflare DoH (1.1.1.1).
+        val configuredDns = builder.build().dns
+        val fallbackDns = cloudflareDns(
+            OkHttpClient.Builder()
+                .connectTimeout(30.seconds)
+                .readTimeout(30.seconds)
+                .build(),
+        )
+        builder.dns(FallbackDns(configuredDns, fallbackDns))
     }
 
     val client = clientBuilder

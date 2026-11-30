@@ -28,6 +28,17 @@ object NovelEpubExporter {
     private val downloadProvider: DownloadProvider by lazy { Injekt.get() }
     private val sourceManager: SourceManager by lazy { Injekt.get() }
 
+    private const val EXPORT_CACHE_TTL_MS = 24 * 60 * 60 * 1000L
+
+    private fun cleanupExportCache(exportDir: File) {
+        val cutoff = System.currentTimeMillis() - EXPORT_CACHE_TTL_MS
+        runCatching {
+            exportDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < cutoff) file.delete()
+            }
+        }
+    }
+
     private suspend fun collectAvailableChapters(
         manga: Manga,
         chapters: List<Chapter>,
@@ -107,6 +118,7 @@ object NovelEpubExporter {
                 .ifBlank { "novel_${manga.id}" }
 
             val exportDir = File(context.cacheDir, "epub_exports").apply { mkdirs() }
+            cleanupExportCache(exportDir)
             val epubFile = File(exportDir, "$safeTitle.epub")
             if (epubFile.exists()) epubFile.delete()
 
@@ -293,6 +305,7 @@ $spineItems
                 .ifBlank { "novel_${manga.id}" }
 
             val exportDir = File(context.cacheDir, "epub_exports").apply { mkdirs() }
+            cleanupExportCache(exportDir)
             val htmlFile = File(exportDir, "$safeTitle.html")
             val bookTitle = escapeXml(manga.title.ifBlank { "Novel" })
             val bookAuthor = escapeXml(manga.author ?: "Desconhecido")

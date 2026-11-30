@@ -59,6 +59,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -149,16 +151,25 @@ class MangaViewModel(
         resolveSources = { ids -> buildMergeSources(ids) },
     )
 
+    // Immutable snapshots guarded by a mutex so readers never observe a half-updated
+    // (mangas, chapters, stitch) triple while the merge group is refreshing.
+    private val mergeSnapshotMutex = Mutex()
+    @Volatile
     private var mergedMangasById: Map<Long, Manga> = emptyMap()
+    @Volatile
     private var pooledMergedChapters: List<Chapter> = emptyList()
+    @Volatile
     private var currentStitch: List<tachiyomi.domain.merge.ChapterUnit> = emptyList()
 
     private suspend fun expandChaptersForMergeGroup(chapters: List<Chapter>): List<Chapter> {
         if (!libraryPreferences.seriesMergingEnabled.get() || mergeGroup.relatedIds.size <= 1) return chapters
-        val stitch = currentStitch.ifEmpty { mergedChapterProvider.stitchOf(mangaId) }
+        val (stitchSnapshot, poolSnapshot) = mergeSnapshotMutex.withLock {
+            currentStitch to pooledMergedChapters
+        }
+        val stitch = stitchSnapshot.ifEmpty { mergedChapterProvider.stitchOf(mangaId) }
         val expandedIds = eu.kanade.domain.merge.expandToUnits(chapters.mapTo(HashSet()) { it.id }, stitch)
         if (expandedIds.size <= chapters.size) return chapters
-        val poolById = (pooledMergedChapters + chapters).associateBy { it.id }.toMutableMap()
+        val poolById = (poolSnapshot + chapters).associateBy { it.id }.toMutableMap()
         val missingIds = expandedIds - poolById.keys
         if (missingIds.isNotEmpty()) {
             mergeGroup.relatedIds.toList().forEach { memberId ->
@@ -288,21 +299,29 @@ class MangaViewModel(
                 .flatMapLatest { (groupState, mangaAndChapters) ->
                     val (manga, ownChapters) = mangaAndChapters
                     if (!libraryPreferences.seriesMergingEnabled.get() || groupState.ids.size <= 1) {
-                        mergedMangasById = mapOf(manga.id to manga)
-                        pooledMergedChapters = emptyList()
-                        currentStitch = emptyList()
+                        mergeSnapshotMutex.withLock {
+                            mergedMangasById = mapOf(manga.id to manga)
+                            pooledMergedChapters = emptyList()
+                            currentStitch = emptyList()
+                        }
                         flowOf(manga to ownChapters)
                     } else if (groupState.selected != null) {
                         val selectedId = groupState.selected
-                        pooledMergedChapters = emptyList()
-                        currentStitch = emptyList()
+                        mergeSnapshotMutex.withLock {
+                            pooledMergedChapters = emptyList()
+                            currentStitch = emptyList()
+                        }
                         if (selectedId == mangaId) {
-                            mergedMangasById = mapOf(manga.id to manga)
+                            mergeSnapshotMutex.withLock {
+                                mergedMangasById = mapOf(manga.id to manga)
+                            }
                             flowOf(manga to ownChapters)
                         } else {
                             getMangaAndChapters.subscribe(selectedId, applyScanlatorFilter = true)
                                 .map { pair ->
-                                    mergedMangasById = mapOf(pair.first.id to pair.first)
+                                    mergeSnapshotMutex.withLock {
+                                        mergedMangasById = mapOf(pair.first.id to pair.first)
+                                    }
                                     pair
                                 }
                         }
@@ -311,11 +330,13 @@ class MangaViewModel(
                             getMangaAndChapters.subscribe(id, applyScanlatorFilter = true)
                         }
                         combine(flows) { pairs ->
-                            mergedMangasById = pairs.associate { it.first.id to it.first }
                             val pooledChapters = pairs.flatMap { it.second }
                             val stitch = mergedChapterProvider.stitchOf(mangaId)
-                            pooledMergedChapters = pooledChapters
-                            currentStitch = stitch
+                            mergeSnapshotMutex.withLock {
+                                mergedMangasById = pairs.associate { it.first.id to it.first }
+                                pooledMergedChapters = pooledChapters
+                                currentStitch = stitch
+                            }
                             val mergedChapters = mergedChapterProvider.merged(pooledChapters, stitch)
                             val marks = eu.kanade.domain.merge.GroupMarks.of(
                                 pooled = pooledChapters,
@@ -390,7 +411,9 @@ class MangaViewModel(
 
         viewModelScope.launchIO {
             val manga = getMangaAndChapters.awaitManga(mangaId)
-            mergedMangasById = mapOf(manga.id to manga)
+            mergeSnapshotMutex.withLock {
+                mergedMangasById = mapOf(manga.id to manga)
+            }
             val chapters = getMangaAndChapters.awaitChapters(mangaId, applyScanlatorFilter = true)
                 .toChapterListItems(manga)
 

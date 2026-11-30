@@ -43,7 +43,6 @@ import logcat.LogPriority
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.storage.nameWithoutExtension
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
@@ -102,6 +101,7 @@ class DownloadCache(
     init {
         // Attempt to read cache file off the calling thread
         scope.launch {
+            cleanupStaleTempEntries()
             var loadedFromDisk = false
             rootDownloadsDirMutex.withLock {
                 try {
@@ -129,6 +129,33 @@ class DownloadCache(
         storageManager.changes
             .onEach { invalidateCache() }
             .launchIn(scope)
+    }
+
+    /**
+     * Removes leftover temporary entries (`*_tmp`, `*.tmp`) from previous crashed or
+     * interrupted downloads. Safe to run at startup because no download is in flight yet.
+     */
+    private fun cleanupStaleTempEntries() {
+        val roots = listOfNotNull(
+            storageManager.getDownloadsDirectory(),
+            storageManager.getAnimeDownloadsDirectory(),
+            storageManager.getNovelDownloadsDirectory(),
+        )
+        roots.forEach { root ->
+            runCatching { deleteTempEntriesRecursively(root) }
+                .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed to clean stale download temp entries" } }
+        }
+    }
+
+    private fun deleteTempEntriesRecursively(dir: UniFile) {
+        dir.listFiles()?.forEach { child ->
+            val name = child.name ?: return@forEach
+            if (name.endsWith("_tmp") || name.endsWith(".tmp")) {
+                runCatching { child.delete() }
+            } else if (child.isDirectory) {
+                deleteTempEntriesRecursively(child)
+            }
+        }
     }
 
     /**
@@ -453,9 +480,7 @@ class DownloadCache(
     }
 
     private fun notifyChanges() {
-        scope.launchNonCancellable {
-            _changes.send(Unit)
-        }
+        _changes.trySend(Unit)
         updateDiskCache()
     }
 

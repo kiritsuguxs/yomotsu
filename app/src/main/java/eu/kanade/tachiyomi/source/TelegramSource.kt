@@ -45,8 +45,11 @@ class TelegramSource(
             val url = chain.request().url.toString()
             if (url.startsWith("http://telegram-cache/")) {
                 val path = url.substringAfter("http://telegram-cache/")
-                val file = File(context.cacheDir, "telegram_pages/$path")
-                val body = if (file.exists()) {
+                val baseDir = File(context.cacheDir, "telegram_pages").canonicalFile
+                val file = File(baseDir, path).canonicalFile
+                val isInsideBase = file.path == baseDir.path ||
+                    file.path.startsWith(baseDir.path + File.separator)
+                val body = if (isInsideBase && file.isFile) {
                     file.readBytes()
                 } else {
                     ByteArray(0)

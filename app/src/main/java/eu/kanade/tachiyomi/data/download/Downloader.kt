@@ -375,7 +375,18 @@ class Downloader(
             )
             return
         }
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)!!
+        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)
+        if (tmpDir == null) {
+            logcat(LogPriority.ERROR) { "Could not create temporary download directory for ${download.chapter.name}" }
+            download.status = Download.State.ERROR
+            notifier.onError(
+                context.stringResource(MR.strings.storage_failed_to_create_download_directory),
+                download.chapter.name,
+                download.manga.title,
+                download.manga.id,
+            )
+            return
+        }
 
         try {
             // If the page list already exists, start from the file
@@ -669,7 +680,8 @@ class Downloader(
         dirname: String,
         tmpDir: UniFile,
     ) {
-        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")!!
+        val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
+            ?: throw IllegalStateException("Could not create CBZ archive for $dirname")
         ZipWriter(context, zip).use { writer ->
             tmpDir.listFiles()?.forEach { file ->
                 writer.write(file)

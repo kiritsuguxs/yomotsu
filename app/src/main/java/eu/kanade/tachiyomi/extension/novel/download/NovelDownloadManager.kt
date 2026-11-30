@@ -61,7 +61,29 @@ object NovelDownloadManager {
     val downloadingChapters: StateFlow<Set<Long>> = _downloadingChapters.asStateFlow()
 
     init {
+        cleanupStaleTempFiles()
         refreshDownloadedCache()
+    }
+
+    private fun cleanupStaleTempFiles() {
+        runCatching {
+            baseDir.walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".tmp") }
+                .forEach { it.delete() }
+        }.onFailure { e ->
+            logcat(LogPriority.WARN, e) { "Failed to clean stale novel temp files" }
+        }
+    }
+
+    private fun writeAtomic(target: File, content: String) {
+        val parent = target.parentFile ?: return
+        if (!parent.exists()) parent.mkdirs()
+        val tmp = File(parent, target.name + ".tmp")
+        tmp.writeText(content)
+        if (!tmp.renameTo(target)) {
+            target.writeText(content)
+            tmp.delete()
+        }
     }
 
     fun isChapterDownloading(chapterId: Long): Boolean = _downloadingChapters.value.contains(chapterId)
@@ -213,7 +235,7 @@ object NovelDownloadManager {
                 val raw = source.getChapterText(manga.url, chapter.url)
                 currentCoroutineContext().ensureActive()
                 if (raw.isBlank()) return@withContext false
-                file.writeText(raw)
+                writeAtomic(file, raw)
                 raw
             } else {
                 file.readText()

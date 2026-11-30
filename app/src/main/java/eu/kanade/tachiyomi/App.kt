@@ -16,6 +16,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.memory.MemoryCache
@@ -57,6 +58,7 @@ import logcat.LogcatLogger
 import mihon.core.migration.Migrator
 import mihon.core.migration.migrations.migrations
 import mihon.telemetry.TelemetryConfig
+import okio.Path.Companion.toPath
 import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
@@ -234,6 +236,13 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             memoryCache(
                 MemoryCache.Builder()
                     .maxSizePercent(context, if (isLowRam) 0.15 else 0.22)
+                    .build(),
+            )
+
+            diskCache(
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("coil_disk_cache").absolutePath.toPath())
+                    .maxSizeBytes((if (isLowRam) 64L else 256L) * 1024 * 1024)
                     .build(),
             )
 

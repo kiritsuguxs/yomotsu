@@ -133,7 +133,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.receiveAsFlow
+import logcat.LogPriority
 import org.jsoup.Jsoup
+import tachiyomi.core.common.util.system.logcat
 import java.net.URI
 import java.util.Date
 import kotlin.math.roundToInt
@@ -168,6 +170,30 @@ class NovelReaderActivity : ComponentActivity() {
                 "noscript|iframe|nav|header|footer|aside|ruby|rt|rp|sup|sub|font|center|pre|code|" +
                 "small|big|dl|dt|dd)\\b[^>]*>",
         )
+
+        // Only allow web URLs and small, image-typed inline data URIs. This keeps
+        // arbitrary/oversized data payloads out of the reader's image pipeline.
+        private const val MAX_INLINE_IMAGE_BASE64_CHARS = 4 * 1024 * 1024
+
+        private val ALLOWED_INLINE_IMAGE_PREFIXES = listOf(
+            "data:image/png;base64,",
+            "data:image/jpeg;base64,",
+            "data:image/jpg;base64,",
+            "data:image/gif;base64,",
+            "data:image/webp;base64,",
+        )
+
+        fun isAllowedNovelImageSource(src: String): Boolean {
+            if (src.startsWith("data:", ignoreCase = true)) {
+                val lower = src.lowercase()
+                if (ALLOWED_INLINE_IMAGE_PREFIXES.none { lower.startsWith(it) }) return false
+                val comma = src.indexOf(',')
+                if (comma < 0) return false
+                return src.length - comma - 1 <= MAX_INLINE_IMAGE_BASE64_CHARS
+            }
+            return src.startsWith("http://", ignoreCase = true) ||
+                src.startsWith("https://", ignoreCase = true)
+        }
 
         fun newIntent(context: Context, mangaId: Long, chapterId: Long): Intent {
             return Intent(context, NovelReaderActivity::class.java).apply {
@@ -273,10 +299,7 @@ class NovelReaderActivity : ComponentActivity() {
                         } else {
                             rawSrc
                         }
-                        val isAllowedScheme = resolved.startsWith("http://", ignoreCase = true) ||
-                            resolved.startsWith("https://", ignoreCase = true) ||
-                            resolved.startsWith("data:image/", ignoreCase = true)
-                        if (isAllowedScheme) {
+                        if (isAllowedNovelImageSource(resolved)) {
                             img.before("\n\n[[IMG:$resolved]]\n\n")
                         }
                     }
@@ -979,6 +1002,7 @@ class NovelReaderActivity : ComponentActivity() {
                         else -> 0f to 0L
                     }
 
+                    val previousLastPageRead = currentItem.chapter.lastPageRead
                     if (!currentItem.chapter.read && newlyFinishedItems.none { it.chapter.id == currentItem.chapter.id }) {
                         currentItem.chapter = currentItem.chapter.copy(lastPageRead = progressPercent)
                         if (progressPercent == 0L) {
@@ -1034,13 +1058,23 @@ class NovelReaderActivity : ComponentActivity() {
                         }
 
                         if (newlyFinishedItems.none { it.chapter.id == currentItem.chapter.id }) {
-                            updateChapter.await(
-                                ChapterUpdate(
-                                    id = currentItem.chapter.id,
-                                    read = currentItem.chapter.read,
-                                    lastPageRead = progressPercent,
-                                ),
-                            )
+                            val targetChapter = currentItem.chapter
+                            runCatching {
+                                updateChapter.await(
+                                    ChapterUpdate(
+                                        id = targetChapter.id,
+                                        read = targetChapter.read,
+                                        lastPageRead = progressPercent,
+                                    ),
+                                )
+                            }.onFailure { error ->
+                                // Persisting failed: roll the in-memory progress back so the
+                                // UI doesn't claim a position that was never stored.
+                                currentItem.chapter = targetChapter.copy(lastPageRead = previousLastPageRead)
+                                logcat(LogPriority.ERROR, error) {
+                                    "Failed to persist novel reading position; rolled back in-memory value"
+                                }
+                            }
                         }
 
                         upsertHistory.await(HistoryUpdate(currentItem.chapter.id, Date(), elapsedDeltaMs))

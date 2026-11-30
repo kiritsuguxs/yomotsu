@@ -9,14 +9,20 @@ import java.io.InputStream
 
 class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
     private val size = pfd.statSize
-    private val address = Os.mmap(0, size, OsConstants.PROT_READ, OsConstants.MAP_PRIVATE, pfd.fileDescriptor, 0)
+    private val useMmap = size > 0 && size <= MAX_MMAP_SIZE
+    private val address: Long = if (useMmap) {
+        Os.mmap(0, size, OsConstants.PROT_READ, OsConstants.MAP_PRIVATE, pfd.fileDescriptor, 0)
+    } else {
+        0L
+    }
+    private val ownedFd: Int = if (useMmap) -1 else Os.dup(pfd.fileDescriptor)
 
-    fun <T> useEntries(block: (Sequence<ArchiveEntry>) -> T): T = ArchiveInputStream(address, size).use {
+    fun <T> useEntries(block: (Sequence<ArchiveEntry>) -> T): T = openStream().use {
         block(generateSequence { it.getNextEntry() })
     }
 
     fun getInputStream(entryName: String): InputStream? {
-        val archive = ArchiveInputStream(address, size)
+        val archive = openStream()
         try {
             while (true) {
                 val entry = archive.getNextEntry() ?: break
@@ -32,7 +38,26 @@ class ArchiveReader(pfd: ParcelFileDescriptor) : Closeable {
         return null
     }
 
+    private fun openStream(): ArchiveInputStream {
+        return if (useMmap) {
+            ArchiveInputStream(address, size)
+        } else {
+            ArchiveInputStream(ownedFd)
+        }
+    }
+
     override fun close() {
-        Os.munmap(address, size)
+        if (useMmap) {
+            Os.munmap(address, size)
+        } else if (ownedFd >= 0) {
+            Os.close(ownedFd)
+        }
+    }
+
+    private companion object {
+        // Memory-mapping very large archives can exhaust the address space on 32-bit
+        // devices and makes the whole file resident, so stream those through a file
+        // descriptor instead.
+        const val MAX_MMAP_SIZE = 256L * 1024L * 1024L
     }
 }

@@ -65,6 +65,13 @@ class NovelJsRuntime(
     @Volatile
     var released = false
 
+    /**
+     * Set when a native QuickJS call times out. The runtime thread is likely stuck
+     * inside native code, so further calls and a native close() are unsafe.
+     */
+    @Volatile
+    private var wedged = false
+
     private val runtimeExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "NovelJsRuntime-$pluginId").apply { isDaemon = true }
     }
@@ -130,6 +137,11 @@ class NovelJsRuntime(
     override fun close() {
         if (released) return
         released = true
+        if (wedged) {
+            Log.w(LOG_TAG, "Skipping native close for wedged QuickJS runtime plugin id=$pluginId")
+            runtimeExecutor.shutdownNow()
+            return
+        }
         try {
             runOnRuntimeThread(timeoutMs = 2_000L) {
                 runCatching { nativeApi.domReleaseAll() }
@@ -230,6 +242,9 @@ class NovelJsRuntime(
     }
 
     private fun <T> runOnRuntimeThread(timeoutMs: Long? = null, block: () -> T): T {
+        if (wedged) {
+            throw IllegalStateException("JS runtime is wedged for plugin id=$pluginId")
+        }
         val future = runtimeExecutor.submit<T> { block() }
         return try {
             if (timeoutMs != null) {
@@ -245,6 +260,9 @@ class NovelJsRuntime(
                 else -> throw RuntimeException(cause)
             }
         } catch (e: TimeoutException) {
+            // The native call ignored the interrupt; mark the runtime as unusable so
+            // callers abandon this plugin instead of piling more work on a stuck thread.
+            wedged = true
             future.cancel(true)
             throw RuntimeException(
                 "JS runtime call timed out after ${timeoutMs ?: 0L}ms for plugin id=$pluginId",

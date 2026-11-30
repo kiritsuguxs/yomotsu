@@ -7,12 +7,22 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
+import java.io.File
+
+enum class StorageState {
+    OK,
+    FALLBACK,
+    UNAVAILABLE,
+}
 
 class StorageManager(
     private val context: Context,
@@ -21,7 +31,10 @@ class StorageManager(
 
     private val scope = CoroutineScope(Dispatchers.IO)
 
-    private var baseDir: UniFile? = getBaseDir(storagePreferences.baseStorageDirectory.get())
+    private val _storageState = MutableStateFlow(StorageState.OK)
+    val storageState: StateFlow<StorageState> = _storageState.asStateFlow()
+
+    private var baseDir: UniFile? = resolveBaseDir(storagePreferences.baseStorageDirectory.get())
     private val migrationLock = Any()
     @Volatile
     private var migratedUri: String? = null
@@ -35,9 +48,10 @@ class StorageManager(
             .distinctUntilChanged()
             .onEach { uri ->
                 val isInitial = migratedUri == null
-                baseDir = getBaseDir(uri)
+                baseDir = resolveBaseDir(uri)
                 baseDir?.let { parent ->
-                    setupDirectories(parent, uri)
+                    // Track the directory actually in use (which may be the fallback).
+                    setupDirectories(parent, parent.uri?.toString() ?: uri)
                 }
                 if (!isInitial) {
                     _changes.send(Unit)
@@ -116,6 +130,42 @@ class StorageManager(
             .takeIf { it?.exists() == true }
     }
 
+    /**
+     * Resolves the storage root, validating it with a real write probe instead of
+     * trusting [android.content.ContentResolver.persistedUriPermissions], which is
+     * unreliable on some Android 11+ devices. If the configured folder is not
+     * writable we fall back to the app-specific external directory.
+     */
+    private fun resolveBaseDir(uri: String): UniFile? {
+        val configured = getBaseDir(uri)
+        if (probeWritable(configured)) {
+            _storageState.value = StorageState.OK
+            return configured
+        }
+
+        val fallbackRoot = context.getExternalFilesDir(null) ?: context.filesDir
+        val fallback = UniFile.fromFile(File(fallbackRoot, FALLBACK_DIR_NAME))
+        if (probeWritable(fallback)) {
+            _storageState.value = StorageState.FALLBACK
+            return fallback
+        }
+
+        _storageState.value = StorageState.UNAVAILABLE
+        return configured
+    }
+
+    private fun probeWritable(dir: UniFile?): Boolean {
+        if (dir == null) return false
+        return runCatching {
+            val probe = dir.createFile(PROBE_FILE_NAME) ?: return@runCatching false
+            probe.openOutputStream()?.use { output ->
+                output.write(byteArrayOf(0x59))
+            } ?: return@runCatching false
+            probe.delete()
+            true
+        }.getOrDefault(false)
+    }
+
     fun getAutomaticBackupsDirectory(): UniFile? {
         return baseDir?.createDirectory(AUTOMATIC_BACKUPS_PATH)
     }
@@ -170,6 +220,8 @@ class StorageManager(
     }
 }
 
+private const val PROBE_FILE_NAME = ".yomotsu_write_probe"
+private const val FALLBACK_DIR_NAME = "Yomotsu"
 private const val AUTOMATIC_BACKUPS_PATH = "autobackup"
 private const val DOWNLOADS_PATH = "downloads"
 private const val ANIME_DOWNLOADS_PATH = "animes"
