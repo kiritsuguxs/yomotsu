@@ -54,6 +54,12 @@ interface MergeGroupRepository {
 
     suspend fun clearAll(contentType: ContentType)
 
+    /**
+     * Drops groups that no longer have any members (for example after library cleanup),
+     * keeping single-member groups intact until dissolved or re-linked.
+     */
+    suspend fun repairGroups()
+
     suspend fun setSourceOrder(contentType: ContentType, groupId: Long, orderedMemberIds: List<Long>)
 
     suspend fun clearSourceOrder(contentType: ContentType, groupId: Long)

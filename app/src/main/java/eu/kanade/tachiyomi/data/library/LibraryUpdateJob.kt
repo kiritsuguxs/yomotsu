@@ -79,6 +79,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     CoroutineWorker(context, workerParams) {
 
     private val sourceManager: SourceManager = Injekt.get()
+    private val entryMediaTypeRepository: tachiyomi.domain.manga.repository.EntryMediaTypeRepository = Injekt.get()
     private val libraryPreferences: LibraryPreferences = Injekt.get()
     private val downloadManager: DownloadManager = Injekt.get()
     private val animeDownloadManager: eu.kanade.tachiyomi.data.animedownload.AnimeDownloadManager = Injekt.get()
@@ -360,11 +361,14 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
 
             if (chaptersToDownload.isNotEmpty()) {
-                downloadChapters(manga, chaptersToDownload)
+                val storedType = entryMediaTypeRepository.get(manga.id)
+                downloadChapters(manga, chaptersToDownload, storedType)
                 val source = sourceManager.getOrStub(manga.source)
                 when {
-                    source is eu.kanade.tachiyomi.source.INovelSource -> {}
-                    source is eu.kanade.tachiyomi.animesource.AnimeSource -> hasAnimeDownloads = true
+                    storedType == tachiyomi.domain.merge.model.ContentType.NOVEL ||
+                        source is eu.kanade.tachiyomi.source.INovelSource -> {}
+                    storedType == tachiyomi.domain.merge.model.ContentType.ANIME ||
+                        source is eu.kanade.tachiyomi.animesource.AnimeSource -> hasAnimeDownloads = true
                     else -> hasMangaDownloads = true
                 }
             }
@@ -394,14 +398,20 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         }
     }
 
-    private fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
+    private fun downloadChapters(
+        manga: Manga,
+        chapters: List<Chapter>,
+        storedType: tachiyomi.domain.merge.model.ContentType? = null,
+    ) {
         // We don't want to start downloading while the library is updating, because websites
         // may don't like it and they could ban the user.
         val source = sourceManager.getOrStub(manga.source)
         when {
-            source is eu.kanade.tachiyomi.source.INovelSource ->
+            storedType == tachiyomi.domain.merge.model.ContentType.NOVEL ||
+                source is eu.kanade.tachiyomi.source.INovelSource ->
                 eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.downloadChapters(manga, chapters)
-            source is eu.kanade.tachiyomi.animesource.AnimeSource ->
+            storedType == tachiyomi.domain.merge.model.ContentType.ANIME ||
+                source is eu.kanade.tachiyomi.animesource.AnimeSource ->
                 animeDownloadManager.downloadChapters(manga, chapters, false)
             else ->
                 downloadManager.downloadChapters(manga, chapters, false)

@@ -232,6 +232,9 @@ class DomainModule : InjektModule {
 
         addSingletonFactory<MergeGroupRepository> { MergeGroupRepositoryImpl(get()) }
         addSingletonFactory<MergedChapterUnitRepository> { MergedChapterUnitRepositoryImpl(get()) }
+        addSingletonFactory<tachiyomi.domain.manga.repository.EntryMediaTypeRepository> {
+            tachiyomi.data.manga.EntryMediaTypeRepositoryImpl(get())
+        }
         addSingletonFactory { MangaChapterSettings(get()) }
         addSingletonFactory { MangaGroupCategories(get(), get()) }
         addSingletonFactory {

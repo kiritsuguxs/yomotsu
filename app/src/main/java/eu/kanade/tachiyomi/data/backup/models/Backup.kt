@@ -15,4 +15,5 @@ data class Backup(
     @ProtoNumber(107) var backupPrivateExtensions: List<BackupPrivateExtension> = emptyList(),
     @ProtoNumber(108) var backupNovelPlugins: List<BackupNovelPlugin> = emptyList(),
     @ProtoNumber(109) var backupMergeGroups: List<BackupMergeGroup> = emptyList(),
+    @ProtoNumber(110) var backupEntryMediaTypes: List<BackupEntryMediaType> = emptyList(),
 )
