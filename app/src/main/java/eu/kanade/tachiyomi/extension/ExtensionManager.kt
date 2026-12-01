@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.extension
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.drawable.toBitmap
 import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.api.ExtensionApi
@@ -67,6 +69,7 @@ class ExtensionManager(
     }
 
     private val iconMap = mutableMapOf<String, Drawable>()
+    private val iconBitmapMap = mutableMapOf<String, Bitmap>()
 
     private val installedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Installed>())
     val installedExtensionsFlow = installedExtensionMapFlow.mapExtensions(scope)
@@ -119,6 +122,16 @@ class ExtensionManager(
             ExtensionLoader.getExtensionPackageInfoFromPkgName(context, pkgName)?.applicationInfo
                 ?.loadIcon(context.packageManager)
         }.getOrNull()?.also { iconMap[pkgName] = it }
+    }
+
+    fun getAppIconBitmapForSource(sourceId: Long): Bitmap? {
+        val pkgName = getExtensionPackage(sourceId) ?: return null
+
+        return synchronized(iconBitmapMap) {
+            iconBitmapMap[pkgName] ?: getAppIconForSource(sourceId)
+                ?.toBitmap()
+                ?.also { iconBitmapMap[pkgName] = it }
+        }
     }
 
     private var availableExtensionsSourcesData: Map<Long, StubSource> = emptyMap()

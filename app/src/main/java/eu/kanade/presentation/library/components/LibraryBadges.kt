@@ -20,7 +20,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.presentation.core.components.Badge
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -85,7 +84,7 @@ internal fun LanguageBadge(
     } else if (sourceLanguage.isNotEmpty()) {
         val icon = try {
             val extensionManager = Injekt.get<ExtensionManager>()
-            sourceId?.let { extensionManager.getAppIconForSource(it)?.toBitmap()?.asImageBitmap() }
+            sourceId?.let { extensionManager.getAppIconBitmapForSource(it)?.asImageBitmap() }
         } catch (e: Throwable) {
             null
         }
