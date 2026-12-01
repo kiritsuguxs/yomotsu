@@ -61,15 +61,22 @@ object NovelDownloadManager {
     val downloadingChapters: StateFlow<Set<Long>> = _downloadingChapters.asStateFlow()
 
     init {
-        cleanupStaleTempFiles()
-        refreshDownloadedCache()
+        scope.launch {
+            cleanupStaleTempFiles()
+            refreshDownloadedCacheNow()
+        }
     }
 
     private fun cleanupStaleTempFiles() {
         runCatching {
-            baseDir.walkTopDown()
-                .filter { it.isFile && it.name.endsWith(".tmp") }
-                .forEach { it.delete() }
+            // Novel downloads use a flat manga/chapter layout. Avoid a recursive walk over
+            // every downloaded file during startup.
+            baseDir.listFiles()?.forEach { mangaFolder ->
+                if (!mangaFolder.isDirectory) return@forEach
+                mangaFolder.listFiles()
+                    ?.filter { it.isFile && it.name.endsWith(".tmp") }
+                    ?.forEach { it.delete() }
+            }
         }.onFailure { e ->
             logcat(LogPriority.WARN, e) { "Failed to clean stale novel temp files" }
         }
@@ -99,18 +106,22 @@ object NovelDownloadManager {
 
     fun refreshDownloadedCache() {
         scope.launch {
-            val ids = mutableSetOf<Long>()
-            baseDir.listFiles()?.forEach { mangaFolder ->
-                if (mangaFolder.isDirectory) {
-                    mangaFolder.listFiles()?.forEach { file ->
-                        if (file.extension == "txt" && file.length() > 0) {
-                            file.nameWithoutExtension.toLongOrNull()?.let { ids.add(it) }
-                        }
+            refreshDownloadedCacheNow()
+        }
+    }
+
+    private fun refreshDownloadedCacheNow() {
+        val ids = mutableSetOf<Long>()
+        baseDir.listFiles()?.forEach { mangaFolder ->
+            if (mangaFolder.isDirectory) {
+                mangaFolder.listFiles()?.forEach { file ->
+                    if (file.extension == "txt" && file.length() > 0) {
+                        file.nameWithoutExtension.toLongOrNull()?.let { ids.add(it) }
                     }
                 }
             }
-            _downloadedChapters.value = ids
         }
+        _downloadedChapters.value = ids
     }
 
     fun isChapterDownloaded(mangaId: Long, chapterId: Long): Boolean {
