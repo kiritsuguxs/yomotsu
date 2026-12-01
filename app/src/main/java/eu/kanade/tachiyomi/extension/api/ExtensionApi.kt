@@ -30,9 +30,11 @@ internal class ExtensionApi {
 
         val extensions = findExtensions()
 
-        val installedExtensions = ExtensionLoader.loadExtensions(context)
-            .filterIsInstance<LoadResult.Success>()
-            .map { it.extension }
+        val installedExtensions = withIOContext {
+            ExtensionLoader.loadExtensions(context)
+                .filterIsInstance<LoadResult.Success>()
+                .map { it.extension }
+        }
 
         val extensionsWithUpdate = mutableListOf<Extension.Installed>()
         for (installedExt in installedExtensions) {
