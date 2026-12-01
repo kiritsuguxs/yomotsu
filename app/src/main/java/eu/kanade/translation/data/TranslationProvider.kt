@@ -35,7 +35,7 @@ class TranslationProvider(
             return translationDir!!
                 .createDirectory(getSourceDirName(source))!!
                 .createDirectory(getMangaDirName(mangaTitle))!!
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Invalid translation directory" }
             throw Exception(
                 context.stringResource(

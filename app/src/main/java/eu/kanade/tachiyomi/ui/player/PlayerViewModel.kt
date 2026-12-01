@@ -2063,6 +2063,8 @@ class PlayerViewModel @JvmOverloads constructor(
                 )
 
                 this@PlayerViewModel.episodeId = currentEpisode.id!!
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { e.message ?: "Error getting links" }
             }
@@ -2251,6 +2253,8 @@ class PlayerViewModel @JvmOverloads constructor(
                         withTimeoutOrNull(3000) {
                             videoInformation.getVideoInformation(video.videoUrl, headers)
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         null
                     } ?: CodecInformation(

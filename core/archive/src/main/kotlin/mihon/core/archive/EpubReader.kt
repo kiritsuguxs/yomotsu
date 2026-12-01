@@ -80,10 +80,12 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
             val imageBasePath = getParentDirectory(entryPath)
 
             document.allElements.forEach {
-                when (it.tagName()) {
-                    "img" -> result.add(resolveZipPath(imageBasePath, it.attr("src")))
-                    "image" -> result.add(resolveZipPath(imageBasePath, it.attr("xlink:href")))
+                val imagePath = when (it.tagName()) {
+                    "img" -> it.attr("src")
+                    "image" -> it.attr("xlink:href")
+                    else -> return@forEach
                 }
+                if (imagePath.isNotBlank()) result.add(resolveZipPath(imageBasePath, imagePath))
             }
         }
 

@@ -48,7 +48,10 @@ class NovelSourceWrapper(
     override fun getHomeUrl(): String = plugin.site.ifBlank { baseUrl }
 
     override fun getMangaUrl(manga: SManga): String {
-        if (manga.url.startsWith("http://") || manga.url.startsWith("https://")) {
+        if (
+            manga.url.startsWith("http://", ignoreCase = true) ||
+            manga.url.startsWith("https://", ignoreCase = true)
+        ) {
             return manga.url
         }
         val cleanBase = baseUrl.trimEnd('/')
@@ -57,7 +60,10 @@ class NovelSourceWrapper(
     }
 
     override fun getChapterUrl(chapter: SChapter): String {
-        if (chapter.url.startsWith("http://") || chapter.url.startsWith("https://")) {
+        if (
+            chapter.url.startsWith("http://", ignoreCase = true) ||
+            chapter.url.startsWith("https://", ignoreCase = true)
+        ) {
             return chapter.url
         }
         val cleanBase = baseUrl.trimEnd('/')

@@ -39,7 +39,7 @@ object ImageUtil {
     fun isImage(name: String?, openStream: (() -> InputStream)? = null): Boolean {
         if (name == null) return false
 
-        val extension = name.substringAfterLast('.')
+        val extension = name.substringAfterLast('.').lowercase(Locale.ROOT)
         return ImageType.entries.any { it.extension == extension } || openStream?.let { findImageType(it) } != null
     }
 
@@ -65,7 +65,8 @@ object ImageUtil {
     }
 
     fun getExtensionFromMimeType(mime: String?, openStream: () -> InputStream): String {
-        val type = mime?.let { ImageType.entries.find { it.mime == mime } } ?: findImageType(openStream)
+        val type = mime?.let { value -> ImageType.entries.find { it.mime.equals(value, ignoreCase = true) } }
+            ?: findImageType(openStream)
         return type?.extension ?: "jpg"
     }
 
@@ -89,18 +90,28 @@ object ImageUtil {
     private fun getImageType(stream: InputStream): tachiyomi.decoder.ImageType? {
         val bytes = ByteArray(32)
 
-        val length = if (stream.markSupported()) {
-            stream.mark(bytes.size)
-            stream.read(bytes, 0, bytes.size).also { stream.reset() }
-        } else {
-            stream.read(bytes, 0, bytes.size)
+        val markSupported = stream.markSupported()
+        if (markSupported) stream.mark(bytes.size)
+        var length = 0
+        while (length < bytes.size) {
+            val read = stream.read(bytes, length, bytes.size - length)
+            when {
+                read < 0 -> break
+                read == 0 -> {
+                    val next = stream.read()
+                    if (next < 0) break
+                    bytes[length++] = next.toByte()
+                }
+                else -> length += read
+            }
         }
+        if (markSupported) stream.reset()
 
-        if (length == -1) {
+        if (length == 0) {
             return null
         }
 
-        return ImageDecoder.findType(bytes)
+        return ImageDecoder.findType(if (length == bytes.size) bytes else bytes.copyOf(length))
     }
 
     enum class ImageType(val mime: String, val extension: String) {

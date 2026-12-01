@@ -100,6 +100,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import eu.kanade.tachiyomi.extension.novel.NovelSourceWrapper
 import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -575,6 +576,8 @@ class NovelReaderActivity : ComponentActivity() {
                                     state.translatedBlocks = transBlocks
                                     state.isTranslating = false
                                 }
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (_: Exception) {
                                 withContext(Dispatchers.Main) {
                                     state.isTranslating = false
@@ -606,6 +609,8 @@ class NovelReaderActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
                             state.error = e.message ?: "Erro ao carregar texto"
@@ -1499,6 +1504,8 @@ class NovelReaderActivity : ComponentActivity() {
                                                                 item.translatedBlocks = transBlocks
                                                                 item.isTranslating = false
                                                             }
+                                                        } catch (e: CancellationException) {
+                                                            throw e
                                                         } catch (e: Exception) {
                                                             withContext(Dispatchers.Main) {
                                                                 item.isTranslating = false

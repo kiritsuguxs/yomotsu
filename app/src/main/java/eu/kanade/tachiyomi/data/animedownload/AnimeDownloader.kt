@@ -832,7 +832,7 @@ class AnimeDownloader(
 
     private suspend fun getDuration(videoUrl: String, headersValue: String): Float? {
         return withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 withTimeoutOrNull(5000L) {
                     val args = buildList {
                         if (headersValue.isNotBlank()) {
@@ -852,7 +852,11 @@ class AnimeDownloader(
                     FFmpegKitConfig.ffprobeExecute(session)
                     session.allLogsAsString.trim().toFloatOrNull()
                 }
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 

@@ -321,7 +321,8 @@ class ChapterTranslator(
             chapterPages.use {
                 val tmpName = "tmp-${translation.chapter.id}"
                 translationMangaDir.findFile(tmpName)?.delete()
-                val tmpFile = translationMangaDir.createFile(tmpName)!!
+                val tmpFile = translationMangaDir.createFile(tmpName)
+                    ?: error("Não foi possível criar o arquivo temporário da tradução.")
                 try {
                     withContext(Dispatchers.IO) {
                         chapterPages.pages.forEachIndexed { index, (fileName, streamFn) ->
@@ -765,7 +766,9 @@ class ChapterTranslator(
                 return ChapterPages(pages, reader)
             } catch (error: Throwable) { reader.close(); throw error }
         } else {
-            val pages = chapterPath.listFiles()!!.filter { ImageUtil.isImage(it.name) }
+            val pages = (chapterPath.listFiles()
+                ?: error("Não foi possível ler os arquivos do capítulo."))
+                .filter { ImageUtil.isImage(it.name) }
                 .map { entry -> Pair(entry.name!!) { entry.openInputStream() } }.toList()
             return ChapterPages(pages)
         }

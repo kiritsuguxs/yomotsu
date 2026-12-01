@@ -1,5 +1,6 @@
 package eu.kanade.translation.translator
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -83,9 +84,13 @@ class MLKitTranslator(
         )
 
         chunks.forEach { chunk ->
-            val contextualResult = runCatching {
+            val contextualResult = try {
                 translator.translate(buildMarkedMachineTranslationText(chunk)).await()
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             val parsedTranslations = contextualResult?.let {
                 parseMarkedMachineTranslations(it, chunk)
             }
@@ -100,9 +105,13 @@ class MLKitTranslator(
         }
 
         findSuspiciousDuplicateTranslationIndices(normalizedTexts, translations).forEach { index ->
-            val individualTranslation = runCatching {
+            val individualTranslation = try {
                 translator.translate(normalizedTexts[index]).await()
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (!individualTranslation.isNullOrBlank()) {
                 translations[index] = individualTranslation
             }

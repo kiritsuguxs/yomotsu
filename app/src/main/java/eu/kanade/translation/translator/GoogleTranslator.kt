@@ -5,6 +5,7 @@ import eu.kanade.translation.memory.TranslationCache
 import eu.kanade.translation.memory.TranslationGlossary
 import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -79,13 +80,17 @@ class GoogleTranslator(
 
         chunks.forEach { chunk ->
             val contextualInput = buildMarkedMachineTranslationText(chunk)
-            val contextualResult = runCatching {
+            val contextualResult = try {
                 translateText(
                     sourceLang = fromLang.code,
                     targetLang = toLang.translationApiCode(),
                     text = contextualInput,
                 )
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             val parsedTranslations = contextualResult?.let {
                 parseMarkedMachineTranslations(it, chunk)
             }
@@ -104,13 +109,17 @@ class GoogleTranslator(
         }
 
         findSuspiciousDuplicateTranslationIndices(normalizedTexts, translations).forEach { index ->
-            val individualTranslation = runCatching {
+            val individualTranslation = try {
                 translateText(
                     sourceLang = fromLang.code,
                     targetLang = toLang.translationApiCode(),
                     text = normalizedTexts[index],
                 )
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (!individualTranslation.isNullOrBlank()) {
                 translations[index] = individualTranslation
             }
