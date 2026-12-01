@@ -36,18 +36,21 @@ class ReleaseServiceImpl(
     }
 
     private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {
-        val map = release.assets.associate { asset ->
+        // The official release publishes the ARM64 APK both with and without its ABI suffix.
+        val officialApkName = "Yomotsu-${release.version.removePrefix("v")}.apk"
+        val apks = release.assets.filter { it.name.endsWith(".apk") }
+        val apksByBuildType = apks.filterNot { it.name == officialApkName }.associate { asset ->
             BUILD_TYPES.find { "-$it" in asset.name } to asset.downloadLink
         }
+        val officialApk = apks.firstOrNull { it.name == officialApkName }?.downloadLink
 
-        return if (!isFoss) {
-            map[Build.SUPPORTED_ABIS[0]]
-                ?: (if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) map["arm64-v8a"] else null)
-                ?: map[null]
-                ?: release.assets.firstOrNull { it.name.endsWith(".apk") }?.downloadLink
-        } else {
-            map[FOSS] ?: release.assets.firstOrNull { it.name.endsWith(".apk") }?.downloadLink
+        if (isFoss) {
+            apksByBuildType[FOSS]?.let { return it }
         }
+
+        return Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
+            apksByBuildType[abi] ?: officialApk.takeIf { abi == "arm64-v8a" }
+        } ?: apksByBuildType[null]
     }
 
     companion object {
