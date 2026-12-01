@@ -1,4 +1,29 @@
 # Novidades do Yomotsu
+## 0.22.7
+
+🇧🇷 **Português (Brasil)**
+
+### 🚀 Melhorias
+- **Desempenho e extensões:** verificação de atualizações de extensões fora da thread principal e cache dos ícones exibidos na Biblioteca.
+- **Downloads de novels:** limpeza de arquivos temporários e atualização do cache de capítulos em segundo plano, sem percorrer recursivamente toda a pasta de downloads.
+- **Tradução e cancelamento:** correções para que tarefas canceladas durante traduções, exportações de EPUB e carregamento de informações de vídeos não sejam tratadas como erros ou acionem fallbacks indevidos.
+- **Arquivos, imagens e EPUB:** tratamento mais seguro de EPUBs incompletos, referências de imagem vazias, arquivos de capítulo indisponíveis e falhas ao criar arquivos temporários. A detecção de imagens também foi ajustada para extensões e tipos MIME em maiúsculas e leituras parciais.
+- **Fontes de novels:** corrigido o reconhecimento de URLs HTTP e HTTPS com letras maiúsculas.
+- **Atualizações:** espaço adicional no fim da lista para que os últimos itens possam ser acessados sem ficarem encobertos pela navegação inferior.
+
+---
+
+🇺🇸 **English**
+
+### 🚀 Improvements
+- **Performance and extensions:** extension update checks now run off the main thread, and icons shown in the Library are cached.
+- **Novel downloads:** temporary-file cleanup and downloaded-chapter cache updates now run in the background, without recursively scanning the entire downloads directory.
+- **Translation and cancellation:** fixed cancelled tasks during translation, EPUB export, and video information loading so they are not treated as errors or trigger unintended fallbacks.
+- **Files, images, and EPUB:** safer handling of incomplete EPUBs, empty image references, unavailable chapter files, and temporary-file creation failures. Image detection was also improved for uppercase extensions and MIME types, and partial reads.
+- **Novel sources:** fixed recognition of HTTP and HTTPS URLs with uppercase letters.
+- **Updates:** added space at the end of the list so the final items can be reached without being covered by the bottom navigation bar.
+
+---
 
 Este arquivo contém somente as mudanças importantes para quem usa o aplicativo.
 O workflow de lançamento lê automaticamente a seção correspondente à versão publicada.
