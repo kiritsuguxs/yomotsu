@@ -99,17 +99,8 @@ object NovelTranslator {
             translationCache[scopedKey] = text
             return text
         }
-        // Backward-compatible read of pre-v0.22.3 unscoped cache file if not poisoned
-        val legacyFile = File(cacheDir, "$chapterId.txt")
-        if (legacyFile.exists()) {
-            val text = legacyFile.readText()
-            if (isInvalidCachedContent(text, originalText)) {
-                legacyFile.delete()
-                return null
-            }
-            translationCache[scopedKey] = text
-            return text
-        }
+        // Legacy cache has no language, engine, or glossary metadata. Keep the files,
+        // but never treat an unverified legacy translation as the current selection.
         return null
     }
 

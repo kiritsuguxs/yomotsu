@@ -77,7 +77,17 @@ class HistoryViewModel(
                         .map { it.toHistoryUiModels() }
                         .flowOn(Dispatchers.IO)
                 }
-                .collect { newList -> mutableState.update { it.copy(list = newList) } }
+                .collect { newList ->
+                    val storedTypes = withIOContext {
+                        Injekt.get<tachiyomi.domain.manga.repository.EntryMediaTypeRepository>().all()
+                    }
+                    val mediaTypes = newList.filterIsInstance<HistoryUiModel.Item>().associate { item ->
+                        item.item.mangaId to eu.kanade.domain.manga.resolveEntryContentType(
+                            sourceManager.get(item.item.coverData.sourceId), storedTypes[item.item.mangaId],
+                        )
+                    }
+                    mutableState.update { it.copy(list = newList, mediaTypes = mediaTypes) }
+                }
         }
     }
 
@@ -279,6 +289,7 @@ class HistoryViewModel(
 
     @Immutable
     data class State(
+        val mediaTypes: Map<Long, tachiyomi.domain.merge.model.ContentType> = emptyMap(),
         val searchQuery: String? = null,
         val list: List<HistoryUiModel>? = null,
         val dialog: Dialog? = null,

@@ -247,7 +247,8 @@ class UpdatesViewModel(
         }
     }
 
-    private fun List<UpdatesWithRelations>.toUpdateItems(): List<UpdatesItem> {
+    private suspend fun List<UpdatesWithRelations>.toUpdateItems(): List<UpdatesItem> {
+        val storedTypes = Injekt.get<tachiyomi.domain.manga.repository.EntryMediaTypeRepository>().all()
         val queuedDownloads = downloadManager.getQueuedDownloadsByChapterId()
         val animeDownloadManager = Injekt.get<eu.kanade.tachiyomi.data.animedownload.AnimeDownloadManager>()
         val novelDownloaded = eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.downloadedChapters.value
@@ -308,6 +309,7 @@ class UpdatesViewModel(
                 }
                 UpdatesItem(
                     update = update,
+                    contentType = eu.kanade.domain.manga.resolveEntryContentType(source, storedTypes[update.mangaId]),
                     downloadStateProvider = { downloadState },
                     downloadProgressProvider = { downloadProgress },
                     selected = update.chapterId in selectedChapterIds,
@@ -733,4 +735,5 @@ data class UpdatesItem(
     val downloadStateProvider: () -> Download.State,
     val downloadProgressProvider: () -> Int,
     val selected: Boolean = false,
+    val contentType: tachiyomi.domain.merge.model.ContentType = tachiyomi.domain.merge.model.ContentType.MANGA,
 )

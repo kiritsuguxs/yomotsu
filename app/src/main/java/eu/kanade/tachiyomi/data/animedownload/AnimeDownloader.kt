@@ -457,7 +457,7 @@ class AnimeDownloader(
             tmpDir.findFile("$filename.tmp")?.delete()
             tmpDir.findFile("$episodeOnlyFilename.tmp")?.delete()
             tmpDir.findFile("${filename}_tmp.mkv")?.delete()
-            tmpDir.renameTo(episodeDirname)
+            check(tmpDir.renameTo(episodeDirname)) { "Unable to finalize anime download directory" }
 
             cache.addChapter(episodeDirname, animeDir, download.anime)
 
@@ -694,7 +694,7 @@ class AnimeDownloader(
 
         return if (ReturnCode.isSuccess(session.returnCode)) {
             val file = tmpDir.findFile("$filename.tmp")?.apply {
-                renameTo("$filename.mkv")
+                check(renameTo("$filename.mkv")) { "Unable to finalize downloaded video" }
             }
             file ?: throw Exception("Downloaded file not found")
         } else {

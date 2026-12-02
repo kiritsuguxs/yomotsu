@@ -1,5 +1,9 @@
 package eu.kanade.presentation.history
 
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.util.plus
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
@@ -26,12 +30,10 @@ import eu.kanade.presentation.components.SearchToolbar
 import eu.kanade.presentation.components.relativeDateText
 import eu.kanade.presentation.history.components.HistoryItem
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
-import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.ui.history.HistoryViewModel
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.datetime.LocalDate
 import tachiyomi.domain.history.model.HistoryWithRelations
-import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.ListGroupHeader
@@ -39,8 +41,6 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 
 @Composable
 fun HistoryScreen(
@@ -53,20 +53,14 @@ fun HistoryScreen(
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
 ) {
     var selectedMediaFilter by rememberSaveable { mutableStateOf("ALL") }
-    val sourceManager = remember { Injekt.get<SourceManager>() }
-    val filteredList = remember(state.list, selectedMediaFilter) {
+    val filteredList = remember(state.list, selectedMediaFilter, state.mediaTypes) {
         val list = state.list ?: return@remember null
         if (selectedMediaFilter == "ALL") {
             list
         } else {
             val items = list.mapNotNull { if (it is HistoryUiModel.Item) it.item else null }
             val filtered = items.filter { history ->
-                val source = sourceManager.get(history.coverData.sourceId)
-                val mediaType = when {
-                    source is AnimeSource || source?.javaClass?.name?.contains("anime", ignoreCase = true) == true -> "ANIME"
-                    source is eu.kanade.tachiyomi.novelsource.NovelSource || source is eu.kanade.tachiyomi.source.INovelSource || source?.javaClass?.name?.contains("novel", ignoreCase = true) == true -> "NOVEL"
-                    else -> "MANGA"
-                }
+                val mediaType = state.mediaTypes[history.mangaId]?.name ?: "MANGA"
                 mediaType == selectedMediaFilter
             }
             filtered
@@ -84,7 +78,7 @@ fun HistoryScreen(
 
     Scaffold(
         topBar = { scrollBehavior ->
-            Column {
+            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
                 SearchToolbar(
                     titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                     searchQuery = state.searchQuery,
@@ -130,7 +124,7 @@ fun HistoryScreen(
             } else {
                 HistoryScreenContent(
                     history = it,
-                    contentPadding = contentPadding,
+                    contentPadding = contentPadding + PaddingValues(bottom = 84.dp),
                     onClickCover = { history -> onClickCover(history.mangaId) },
                     onClickResume = { history -> onClickResume(history.mangaId, history.chapterId) },
                     onClickDelete = { item -> onDialogChange(HistoryViewModel.Dialog.Delete(item)) },

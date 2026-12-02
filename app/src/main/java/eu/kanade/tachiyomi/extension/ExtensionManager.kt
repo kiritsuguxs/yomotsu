@@ -115,10 +115,10 @@ class ExtensionManager(
         }
     }
 
-    fun getAppIconForSource(sourceId: Long): Drawable? {
-        val pkgName = getExtensionPackage(sourceId) ?: return null
+    fun getAppIconForSource(sourceId: Long): Drawable? = synchronized(iconBitmapMap) {
+        val pkgName = getExtensionPackage(sourceId) ?: return@synchronized null
 
-        return iconMap[pkgName] ?: runCatching {
+        iconMap[pkgName] ?: runCatching {
             ExtensionLoader.getExtensionPackageInfoFromPkgName(context, pkgName)?.applicationInfo
                 ?.loadIcon(context.packageManager)
         }.getOrNull()?.also { iconMap[pkgName] = it }
@@ -335,6 +335,7 @@ class ExtensionManager(
      * @param extension The extension to be registered.
      */
     private fun registerNewExtension(extension: Extension.Installed) {
+        invalidateIcon(extension.pkgName)
         installedExtensionMapFlow.update { it + extension }
     }
 
@@ -344,7 +345,13 @@ class ExtensionManager(
      *
      * @param extension The extension to be registered.
      */
+    private fun invalidateIcon(pkgName: String) = synchronized(iconBitmapMap) {
+        iconMap.remove(pkgName)
+        iconBitmapMap.remove(pkgName)
+    }
+
     private fun registerUpdatedExtension(extension: Extension.Installed) {
+        invalidateIcon(extension.pkgName)
         installedExtensionMapFlow.update { it + extension }
     }
 
@@ -355,6 +362,7 @@ class ExtensionManager(
      * @param pkgName The package name of the uninstalled application.
      */
     private fun unregisterExtension(pkgName: String) {
+        invalidateIcon(pkgName)
         installedExtensionMapFlow.update { it - pkgName }
         untrustedExtensionMapFlow.update { it - pkgName }
     }

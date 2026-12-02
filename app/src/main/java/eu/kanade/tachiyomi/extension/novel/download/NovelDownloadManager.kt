@@ -25,6 +25,8 @@ import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.interactor.GetChapter
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
@@ -53,6 +55,7 @@ object NovelDownloadManager {
     private val downloadSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
     private val baseDir by lazy { File(app.filesDir, "novel_downloads").apply { mkdirs() } }
     private val activeJobs = ConcurrentHashMap<Long, Job>()
+    private val fileStateLock = Any()
 
     private val _downloadedChapters = MutableStateFlow<Set<Long>>(emptySet())
     val downloadedChapters: StateFlow<Set<Long>> = _downloadedChapters.asStateFlow()
@@ -62,8 +65,10 @@ object NovelDownloadManager {
 
     init {
         scope.launch {
-            cleanupStaleTempFiles()
-            refreshDownloadedCacheNow()
+            synchronized(fileStateLock) {
+                cleanupStaleTempFiles()
+                refreshDownloadedCacheNow()
+            }
         }
     }
 
@@ -82,15 +87,8 @@ object NovelDownloadManager {
         }
     }
 
-    private fun writeAtomic(target: File, content: String) {
-        val parent = target.parentFile ?: return
-        if (!parent.exists()) parent.mkdirs()
-        val tmp = File(parent, target.name + ".tmp")
-        tmp.writeText(content)
-        if (!tmp.renameTo(target)) {
-            target.writeText(content)
-            tmp.delete()
-        }
+    private fun writeAtomic(target: File, content: String) = synchronized(fileStateLock) {
+        NovelChapterFile.writeAtomic(target, content)
     }
 
     fun isChapterDownloading(chapterId: Long): Boolean = _downloadingChapters.value.contains(chapterId)
@@ -106,7 +104,7 @@ object NovelDownloadManager {
 
     fun refreshDownloadedCache() {
         scope.launch {
-            refreshDownloadedCacheNow()
+            synchronized(fileStateLock) { refreshDownloadedCacheNow() }
         }
     }
 
@@ -284,7 +282,11 @@ object NovelDownloadManager {
                 telegramCloudManager.uploadNovelChapter(manga, chapter, file)
             }
 
-            _downloadedChapters.update { it + chapter.id }
+            synchronized(fileStateLock) {
+                _downloadedChapters.update {
+                    if (file.exists() && file.length() > 0) it + chapter.id else it - chapter.id
+                }
+            }
 
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -322,32 +324,62 @@ object NovelDownloadManager {
         _downloadingChapters.update { it - chapterId }
     }
 
-    fun deleteChapter(mangaId: Long, chapterId: Long) {
-        cancelDownload(chapterId)
-        val file = getChapterFile(mangaId, chapterId)
-        if (file.exists()) {
-            file.delete()
+    suspend fun deleteChapter(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {
+        activeJobs.remove(chapterId)?.let {
+            it.cancel()
+            it.join()
         }
+        removeLocalChapter(mangaId, chapterId)
         NovelTranslator.clearCached(chapterId)
-        _downloadedChapters.update { it - chapterId }
+        _downloadingChapters.update { it - chapterId }
     }
 
-    fun deleteManga(mangaId: Long) {
+    /** Keep translation cache available for export after a confirmed cloud upload. */
+    suspend fun removeLocalChapter(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {
+        val manga = Injekt.get<GetManga>().await(mangaId)
+        val chapter = Injekt.get<GetChapter>().await(chapterId)
+        if (manga != null && chapter != null) {
+            findNovelDir(manga)?.findFile(
+                downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url),
+            )?.let { check(it.delete()) { "Unable to delete mirrored novel chapter" } }
+        }
+        synchronized(fileStateLock) {
+            val file = File(baseDir, "$mangaId/$chapterId.txt")
+            check(!file.exists() || file.delete()) { "Unable to delete novel chapter" }
+            _downloadedChapters.update { it - chapterId }
+        }
+    }
+
+    private fun findNovelDir(manga: Manga): UniFile? {
+        val source = sourceManager.getOrStub(manga.source)
+        return storageManager.getNovelDownloadsDirectory()
+            ?.findFile(downloadProvider.getSourceDirName(source))
+            ?.findFile(downloadProvider.getMangaDirName(manga.title))
+    }
+
+    suspend fun deleteManga(mangaId: Long) = withContext(Dispatchers.IO) {
+        val manga = Injekt.get<GetManga>().await(mangaId)
+        val databaseIds = Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>()
+            .await(mangaId).map { it.id }.toSet()
         val dir = File(baseDir, mangaId.toString())
-        if (dir.exists()) {
-            val deletedIds = dir.listFiles()
-                ?.mapNotNull { it.nameWithoutExtension.toLongOrNull() }
-                ?.toSet()
-                .orEmpty()
-            deletedIds.forEach {
-                activeJobs.remove(it)?.cancel()
-                NovelTranslator.clearCached(it)
+        val fileIds = synchronized(fileStateLock) {
+            dir.listFiles()?.mapNotNull { it.nameWithoutExtension.toLongOrNull() }?.toSet().orEmpty()
+        }
+        val chapterIds = databaseIds + fileIds
+        chapterIds.forEach { id ->
+            activeJobs.remove(id)?.let {
+                it.cancel()
+                it.join()
             }
-            dir.deleteRecursively()
-            if (deletedIds.isNotEmpty()) {
-                _downloadingChapters.update { it - deletedIds }
-                _downloadedChapters.update { it - deletedIds }
-            }
+        }
+        manga?.let { findNovelDir(it) }?.let {
+            check(it.delete()) { "Unable to delete mirrored novel downloads" }
+        }
+        synchronized(fileStateLock) {
+            check(!dir.exists() || dir.deleteRecursively()) { "Unable to delete novel downloads" }
+            chapterIds.forEach { NovelTranslator.clearCached(it) }
+            _downloadingChapters.update { it - chapterIds }
+            _downloadedChapters.update { it - chapterIds }
         }
     }
 }

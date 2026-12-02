@@ -227,9 +227,9 @@ class TelegramCloudManagerScreen : Screen() {
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(filteredMangas, key = { it.title }) { manga ->
-                            val isExpanded = expandedMap[manga.title] == true
-                            val isDownloadingThis = downloadingManga == manga.title
+                        items(filteredMangas, key = { it.key }) { manga ->
+                            val isExpanded = expandedMap[manga.key] == true
+                            val isDownloadingThis = downloadingManga == manga.key
 
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -275,7 +275,7 @@ class TelegramCloudManagerScreen : Screen() {
                                                 tint = MaterialTheme.colorScheme.error
                                             )
                                         }
-                                        IconButton(onClick = { expandedMap[manga.title] = !isExpanded }) {
+                                        IconButton(onClick = { expandedMap[manga.key] = !isExpanded }) {
                                             Icon(
                                                 imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                                                 contentDescription = null
@@ -304,9 +304,9 @@ class TelegramCloudManagerScreen : Screen() {
                                     Button(
                                         onClick = {
                                             scope.launch {
-                                                downloadingManga = manga.title
+                                                downloadingManga = manga.key
                                                 try {
-                                                    val success = cloudManager.downloadMangaToLocalSource(manga.title) { curr, tot ->
+                                                    val success = cloudManager.downloadMangaToLocalSource(manga.title, isNovel = manga.isNovel) { curr, tot ->
                                                         downloadProgress = curr to tot
                                                     }
                                                     if (success) {
@@ -334,7 +334,7 @@ class TelegramCloudManagerScreen : Screen() {
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             manga.chapters.forEach { chapter ->
-                                                val chapterKey = "${manga.title}_${chapter.name}"
+                                                val chapterKey = "${manga.key}_${chapter.name}"
                                                 val isThisChapterDownloading = downloadingChapterKey == chapterKey
 
                                                 Row(
@@ -354,7 +354,7 @@ class TelegramCloudManagerScreen : Screen() {
                                                                     downloadingChapterKey = chapterKey
                                                                     try {
                                                                         snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_downloading_single_chapter, chapter.name))
-                                                                        val ok = cloudManager.downloadSingleChapterToLocalSource(manga.title, chapter)
+                                                                        val ok = cloudManager.downloadSingleChapterToLocalSource(manga.title, chapter, isNovel = manga.isNovel)
                                                                         if (ok) {
                                                                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_saved, chapter.name))
                                                                         } else {
@@ -375,7 +375,7 @@ class TelegramCloudManagerScreen : Screen() {
                                                             onClick = {
                                                                 scope.launch {
                                                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_deleting_chapter, chapter.name))
-                                                                    cloudManager.deleteChapter(manga.title, chapter)
+                                                                    cloudManager.deleteChapter(manga.title, chapter, isNovel = manga.isNovel)
                                                                     mangas = cloudManager.getCloudIndex()
                                                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_deleted, chapter.name))
                                                                 }
@@ -403,7 +403,7 @@ class TelegramCloudManagerScreen : Screen() {
                                                                         downloadingChapterKey = chapterKey
                                                                         try {
                                                                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_downloading_single_chapter, chapter.name))
-                                                                            val ok = cloudManager.downloadSingleChapterToLocalSource(manga.title, chapter)
+                                                                            val ok = cloudManager.downloadSingleChapterToLocalSource(manga.title, chapter, isNovel = manga.isNovel)
                                                                             if (ok) {
                                                                                 snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_saved, chapter.name))
                                                                             } else {
@@ -458,7 +458,7 @@ class TelegramCloudManagerScreen : Screen() {
                             mangaToDelete = null
                             scope.launch {
                                 snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_deleting_manga, title))
-                                val ok = cloudManager.deleteManga(title)
+                                val ok = cloudManager.deleteManga(title, isNovel = target.isNovel)
                                 mangas = cloudManager.getCloudIndex()
                                 if (ok) {
                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_manga_deleted, title))

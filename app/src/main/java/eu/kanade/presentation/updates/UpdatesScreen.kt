@@ -58,11 +58,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.saveable.rememberSaveable
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.presentation.components.MediaFilterChips
-import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import eu.kanade.domain.ui.UiPreferences
 import tachiyomi.presentation.core.util.collectAsState
-import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import tachiyomi.presentation.core.theme.active
@@ -94,7 +92,6 @@ fun UpdateScreen(
     }
 
     var selectedMediaFilter by rememberSaveable { mutableStateOf("ALL") }
-    val sourceManager = remember { Injekt.get<SourceManager>() }
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val groupUpdatesByTitle by uiPreferences.groupUpdatesByTitle.collectAsState()
     var expandedMangaIds by rememberSaveable { mutableStateOf(setOf<Long>()) }
@@ -116,12 +113,7 @@ fun UpdateScreen(
             state.items
         } else {
             state.items.filter { item ->
-                val source = sourceManager.get(item.update.sourceId)
-                val mediaType = when {
-                    source is AnimeSource || source?.javaClass?.name?.contains("anime", ignoreCase = true) == true -> "ANIME"
-                    source is eu.kanade.tachiyomi.novelsource.NovelSource || source is eu.kanade.tachiyomi.source.INovelSource || source?.javaClass?.name?.contains("novel", ignoreCase = true) == true -> "NOVEL"
-                    else -> "MANGA"
-                }
+                val mediaType = item.contentType.name
                 mediaType == selectedMediaFilter
             }
         }
