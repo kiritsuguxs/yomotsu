@@ -4,6 +4,7 @@ internal object TelegramChapterIdentity {
     private val titleField = Regex("""(?im)^[ \t]*(?:📖[ \t]*)?(?:Obra|Title):[ \t]*(.*?)[ \t]*$""")
     private val chapterField = Regex("""(?im)^[ \t]*(?:📄[ \t]*)?(?:Cap[íi]tulo|Chapter):[ \t]*(.*?)[ \t]*$""")
     private val chapterPrefix = Regex("""(?i)^(?:cap[íi]tulo|chapter|cap\.?|ch\.?)\s*""")
+    private val chapterNumber = Regex("""\d+(?:\.\d+)?""")
     private val extension = Regex("""(?i)\.(?:cbz|zip|txt)$""")
 
     fun matches(caption: String, filename: String, title: String, chapter: String, isNovel: Boolean): Boolean {
@@ -30,7 +31,16 @@ internal object TelegramChapterIdentity {
     }
 
     private fun sameChapter(left: String, right: String): Boolean {
-        fun normalize(value: String): String = value.replace(extension, "").trim().replace(chapterPrefix, "").trim()
+        fun normalize(value: String): String {
+            val clean = value.replace(extension, "").trim().replace(chapterPrefix, "").trim()
+            if (!chapterNumber.matches(clean)) return clean
+            val withoutZeros = clean.trimStart('0')
+            return when {
+                withoutZeros.isEmpty() -> "0"
+                withoutZeros.startsWith('.') -> "0$withoutZeros"
+                else -> withoutZeros
+            }
+        }
         val normalized = normalize(left)
         return normalized.isNotBlank() && normalized.equals(normalize(right), ignoreCase = true)
     }

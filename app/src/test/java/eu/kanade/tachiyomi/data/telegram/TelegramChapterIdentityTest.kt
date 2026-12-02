@@ -15,6 +15,14 @@ class TelegramChapterIdentityTest {
     }
 
     @Test
+    fun `legacy leading zero chapter numbers remain compatible without prefix matches`() {
+        val caption = "#YomotsuNovel\n📖 Obra: Example\n📄 Capítulo: Capítulo 001"
+        assertTrue(TelegramChapterIdentity.matches(caption, "chapter.txt", "Example", "Capítulo 1", true))
+        assertFalse(TelegramChapterIdentity.matches(caption, "chapter.txt", "Example", "Capítulo 10", true))
+        assertFalse(TelegramChapterIdentity.matches(caption, "chapter.txt", "Example", "Capítulo 1.5", true))
+    }
+
+    @Test
     fun `same title does not cross between manga and novel`() {
         val caption = "#Yomotsu\n📖 Obra: Example\n📄 Capítulo: Capítulo 1"
         assertTrue(TelegramChapterIdentity.matches(caption, "chapter.cbz", "Example", "Capítulo 1", false))
