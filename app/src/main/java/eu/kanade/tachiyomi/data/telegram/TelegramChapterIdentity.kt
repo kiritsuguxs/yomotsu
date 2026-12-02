@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.data.telegram
 
 internal object TelegramChapterIdentity {
-    private val titleField = Regex("""(?im)^\s*(?:📖\s*)?(?:Obra|Title):\s*(.*?)\s*$""")
-    private val chapterField = Regex("""(?im)^\s*(?:📄\s*)?(?:Cap[íi]tulo|Chapter):\s*(.*?)\s*$""")
+    private val titleField = Regex("""(?im)^[ \t]*(?:📖[ \t]*)?(?:Obra|Title):[ \t]*(.*?)[ \t]*$""")
+    private val chapterField = Regex("""(?im)^[ \t]*(?:📄[ \t]*)?(?:Cap[íi]tulo|Chapter):[ \t]*(.*?)[ \t]*$""")
     private val chapterPrefix = Regex("""(?i)^(?:cap[íi]tulo|chapter|cap\.?|ch\.?)\s*""")
     private val extension = Regex("""(?i)\.(?:cbz|zip|txt)$""")
 
