@@ -1,5 +1,11 @@
 package eu.kanade.presentation.history
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.dp
@@ -19,6 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import eu.kanade.core.util.insertSeparators
@@ -51,8 +61,21 @@ fun HistoryScreen(
     onClickResume: (mangaId: Long, chapterId: Long) -> Unit,
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
+    isMediaFilterVisible: Boolean = true,
+    onMediaFilterVisibilityChange: (Boolean) -> Unit = {},
 ) {
     var selectedMediaFilter by rememberSaveable { mutableStateOf("ALL") }
+    val nestedScrollConnection = remember(onMediaFilterVisibilityChange) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                when {
+                    available.y < -6f -> onMediaFilterVisibilityChange(false)
+                    available.y > 6f -> onMediaFilterVisibilityChange(true)
+                }
+                return Offset.Zero
+            }
+        }
+    }
     val filteredList = remember(state.list, selectedMediaFilter, state.mediaTypes) {
         val list = state.list ?: return@remember null
         if (selectedMediaFilter == "ALL") {
@@ -77,6 +100,7 @@ fun HistoryScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(nestedScrollConnection),
         topBar = { scrollBehavior ->
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
                 SearchToolbar(
@@ -98,7 +122,11 @@ fun HistoryScreen(
                     },
                     scrollBehavior = scrollBehavior,
                 )
-                if (state.searchQuery == null) {
+                AnimatedVisibility(
+                    visible = state.searchQuery == null && isMediaFilterVisible,
+                    enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(150)),
+                    exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150)),
+                ) {
                     MediaFilterChips(
                         selectedMedia = selectedMediaFilter,
                         onSelectMedia = { selectedMediaFilter = it },

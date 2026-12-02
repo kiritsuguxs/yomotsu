@@ -5,10 +5,15 @@ import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -24,9 +29,11 @@ import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
+import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -68,6 +75,8 @@ data object HistoryTab : Tab {
         val context = LocalContext.current
         val viewModel = viewModel<HistoryViewModel>()
         val state by viewModel.state.collectAsState()
+        val scope = rememberCoroutineScope()
+        var isMediaFilterVisible by rememberSaveable { mutableStateOf(true) }
 
         HistoryScreen(
             state = state,
@@ -77,7 +86,19 @@ data object HistoryTab : Tab {
             onClickResume = viewModel::getNextChapterForManga,
             onDialogChange = viewModel::setDialog,
             onClickFavorite = viewModel::addFavorite,
+            isMediaFilterVisible = isMediaFilterVisible,
+            onMediaFilterVisibilityChange = { isMediaFilterVisible = it },
         )
+
+        LaunchedEffect(isMediaFilterVisible) {
+            HomeScreen.showBottomNav(isMediaFilterVisible)
+        }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                scope.launch { HomeScreen.showBottomNav(true) }
+            }
+        }
 
         val onDismissRequest = { viewModel.setDialog(null) }
         when (val dialog = state.dialog) {
