@@ -1,4 +1,44 @@
 # Novidades do Yomotsu
+## 0.22.8
+
+🇧🇷 **Português (Brasil)**
+
+### 🛠️ Correções e melhorias
+
+- **Exclusão de novels:** remover capítulos ou obras agora apaga também as cópias mantidas na pasta de downloads do Yomotsu.
+- **Gravação de capítulos:** protegida a substituição dos arquivos para preservar o capítulo anterior caso a gravação falhe.
+- **Identificação na nuvem:** mangás e novels com o mesmo título passam a ser separados no índice do Telegram.
+- **Restauração pelo Telegram:** corrigida a busca que podia confundir “Capítulo 1” com “Capítulo 10”, mantendo suporte a numerações como “001”.
+- **Estado dos downloads:** novels deixam de aparecer como baixadas após o Telegram remover seus arquivos locais.
+- **Histórico:** filtros e barra inferior recolhem ao descer e reaparecem ao subir. Ajustados o fundo do cabeçalho e o espaço inferior para evitar itens encobertos.
+- **Ícones das extensões:** o cache é renovado ao atualizar, reinstalar ou remover extensões, evitando ícones antigos na Biblioteca.
+- **Downloads de anime:** falhas ao renomear vídeos ou finalizar pastas agora são detectadas antes de marcar o episódio como concluído.
+- **Exportação EPUB e HTML:** corrigida a consulta ao cache para encontrar as traduções salvas da obra correta.
+- **Traduções antigas:** caches sem identificação de idioma, motor e glossário deixam de ser reutilizados indevidamente após mudanças nessas configurações.
+- **Cache de downloads:** sincronizadas as atualizações simultâneas para evitar que informações antigas substituam o estado mais recente.
+- **Filtros de mídia:** Histórico e Atualizações preservam a identificação de mangás, animes e novels mesmo sem a extensão instalada.
+
+---
+
+🇺🇸 **English**
+
+### 🛠️ Fixes and improvements
+
+- **Novel deletion:** removing chapters or series now also deletes their mirrored copies from the Yomotsu downloads folder.
+- **Chapter writes:** file replacement now preserves the previous chapter if writing fails.
+- **Cloud identification:** manga and novels sharing the same title are now separated in the Telegram index.
+- **Telegram restores:** fixed searches that could confuse “Chapter 1” with “Chapter 10”, while preserving support for numbering such as “001”.
+- **Download status:** novels no longer remain marked as downloaded after Telegram removes their local files.
+- **History:** filters and bottom navigation collapse when scrolling down and reappear when scrolling up. Header background and bottom spacing were adjusted to prevent obscured entries.
+- **Extension icons:** cached icons are refreshed when extensions are updated, reinstalled, or removed, preventing outdated Library icons.
+- **Anime downloads:** video renaming and folder finalization failures are now detected before marking episodes as completed.
+- **EPUB and HTML export:** corrected cache lookups to find saved translations for the appropriate series.
+- **Legacy translations:** caches without language, engine, and glossary metadata are no longer incorrectly reused after those settings change.
+- **Download cache:** concurrent refreshes were synchronized to prevent outdated information from replacing the latest state.
+- **Media filters:** History and Updates preserve manga, anime, and novel identification even when their extension is no longer installed.
+
+---
+
 ## 0.22.7
 
 🇧🇷 **Português (Brasil)**
