@@ -1014,7 +1014,7 @@ class ChapterTranslator(
                                 ComicTranslationContext(
                                     mangaTitle = translation.manga.title,
                                     chapterName = translation.chapter.name,
-                                    onProgress = { completedTranslatedPages, translatedTotalPages, _, _ ->
+                                    onProgress = { completedTranslatedPages, translatedTotalPages, completedBatches, totalBatches ->
                                         val safeTotal = totalPageCount.coerceAtLeast(1)
                                         val mappedPages = if (translatedTotalPages > 0 && translatedTotalPages < totalPageCount) {
                                             // Pages without translatable text are already done once translation advances
