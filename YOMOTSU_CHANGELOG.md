@@ -1,4 +1,46 @@
 # Novidades do Yomotsu
+## 0.22.9
+
+🇧🇷 **Português (Brasil)**
+
+### 🚀 Novidades e melhorias
+
+- **Biblioteca do Telegram:** use canais, grupos e tópicos como fonte de obras. Organize títulos, capas, metadados e capítulos, inclusive arquivos CBZ, ZIP, PDF e EPUB. As obras de canais aparecem na Biblioteca do Telegram junto aos backups na nuvem.
+- **Configuração do Telegram:** novas telas para conectar e testar bot e chat, escolher destinos, consultar o histórico e acompanhar os envios. A fila de upload pode ser retomada, cancelada ou repetida após falhas.
+- **Importação em lote:** prévia dos arquivos da fonte local, com identificação de duplicatas e tamanho antes de enviar para o Telegram.
+- **Modelos de OCR:** gerenciamento de modelos adicionais para coreano (PaddleOCR) e japonês (MangaOCR), com verificação de integridade e retomada de downloads. Novo OCR inteligente experimental para escolher o reconhecimento conforme o idioma e tentar alternativas quando necessário.
+- **Tradução de capítulos baixados:** processamento automático conforme o idioma e o tradutor escolhido nas configurações, incluindo provedores online quando selecionados. A fila, o progresso das páginas e pontos de retomada do OCR são preservados para continuar tarefas interrompidas.
+- **Tradução e imagens:** ajuste da concorrência conforme memória e temperatura; melhorias no agrupamento de texto, reconhecimento de blocos e limpeza local das áreas traduzidas.
+- **Perfil:** progresso e raridade das conquistas mais claros.
+- **Interface:** seletores de mídia mais compactos e alinhados na Biblioteca, Atualizações, Histórico e Navegar.
+
+### 🛠️ Correções e ajustes
+
+- **Arquivos e nuvem:** conferência da integridade remota antes de remover cópias locais e tratamento mais seguro de PDFs e EPUBs.
+- **Configurações de tradução:** removidas opções redundantes de Wi-Fi, carregamento, modo offline e autorização de tradutores online. A tradução automática por obra saiu do menu de três pontos; o glossário continua disponível.
+
+---
+
+🇺🇸 **English**
+
+### 🚀 New features and improvements
+
+- **Telegram Library:** use channels, groups, and topics as a source for series. Organize titles, covers, metadata, and chapters, including CBZ, ZIP, PDF, and EPUB files. Channel series appear alongside cloud backups in the Telegram Library.
+- **Telegram setup:** new screens to connect and test a bot and chat, select destinations, review history, and track uploads. The upload queue supports resuming, canceling, and retrying failed transfers.
+- **Batch import:** preview local source files, duplicates, and sizes before uploading them to Telegram.
+- **OCR models:** manage additional Korean (PaddleOCR) and Japanese (MangaOCR) models with integrity checks and resumable downloads. An experimental smart OCR mode selects recognition by language and tries alternatives when needed.
+- **Downloaded chapter translation:** automatically process chapters according to the language and translation provider selected in settings, including online providers when selected. The queue, page progress, and OCR checkpoints are saved so interrupted work can continue.
+- **Translation and images:** concurrency adapts to memory and temperature; improved text grouping, block recognition, and local cleanup of translated regions.
+- **Profile:** clearer achievement progress and rarity.
+- **Interface:** more compact, aligned media selectors across Library, Updates, History, and Browse.
+
+### 🛠️ Fixes and adjustments
+
+- **Files and cloud:** verify remote integrity before removing local copies and handle PDF and EPUB files more safely.
+- **Translation settings:** removed redundant Wi-Fi, charging, offline mode, and online provider authorization options. The per-series automatic translation action was removed from the three-dot menu; the glossary remains available.
+
+---
+
 ## 0.22.8
 
 🇧🇷 **Português (Brasil)**
