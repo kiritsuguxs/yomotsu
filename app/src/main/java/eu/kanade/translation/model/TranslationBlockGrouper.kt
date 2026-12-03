@@ -4,9 +4,15 @@ import kotlin.math.abs
 
 object TranslationBlockGrouper {
 
-    fun group(blocks: List<TranslationBlock>, strict: Boolean = false): MutableList<TranslationBlock> {
+    fun group(
+        blocks: List<TranslationBlock>,
+        strict: Boolean = false,
+        readingOrderMode: Int = 0,
+        panelBarrier: ((TranslationBlock, TranslationBlock) -> Boolean)? = null,
+    ): MutableList<TranslationBlock> {
         if (blocks.isEmpty()) return mutableListOf()
-        val pending = blocks.sortedWith(readingOrder).toMutableList()
+        val order = resolveOrderComparator(blocks, readingOrderMode)
+        val pending = blocks.sortedWith(order).toMutableList()
         val grouped = mutableListOf<TranslationBlock>()
         while (pending.isNotEmpty()) {
             var group = pending.removeAt(0)
@@ -17,23 +23,45 @@ object TranslationBlockGrouper {
                 val iterator = pending.listIterator()
                 while (iterator.hasNext()) {
                     val candidate = iterator.next()
-                    if (shouldMerge(group, candidate, strict)) {
+                    if (shouldMerge(group, candidate, strict, order, panelBarrier)) {
                         currentGroupBlocks.add(candidate)
-                        group = merge(group, candidate)
+                        group = merge(group, candidate, order)
                         iterator.remove()
                         changed = true
                     }
                 }
             } while (changed)
-            val orderedBlocks = currentGroupBlocks.sortedWith(readingOrder)
+            val orderedBlocks = currentGroupBlocks.sortedWith(order)
             group.text = orderedBlocks.joinToString(" ") { it.text.trim() }
             group.translation = orderedBlocks.map { it.translation.trim() }.filter(String::isNotEmpty).joinToString(" ")
             grouped += group
         }
-        return grouped.sortedWith(readingOrder).toMutableList()
+        return grouped.sortedWith(order).toMutableList()
     }
 
-    private fun shouldMerge(a: TranslationBlock, b: TranslationBlock, strict: Boolean): Boolean {
+    fun resolveOrderComparator(blocks: List<TranslationBlock>, readingOrderMode: Int): Comparator<TranslationBlock> {
+        val rtl = when (readingOrderMode) {
+            1 -> true
+            2 -> false
+            else -> blocks.asSequence()
+                .flatMap { it.text.asSequence() }
+                .any { char -> RTL_OR_MANGA_RANGES.any { range -> char.code in range } }
+        }
+        return compareBy<TranslationBlock> { it.y }
+            .thenComparator { first, second ->
+                if (rtl) second.x.compareTo(first.x) else first.x.compareTo(second.x)
+            }
+            .thenBy { it.y + it.height }
+    }
+
+    private fun shouldMerge(
+        a: TranslationBlock,
+        b: TranslationBlock,
+        strict: Boolean,
+        order: Comparator<TranslationBlock>,
+        panelBarrier: ((TranslationBlock, TranslationBlock) -> Boolean)?,
+    ): Boolean {
+        if (panelBarrier?.invoke(a, b) == true) return false
         // Each experimental block owns a separately permission-clipped cleanup mask.
         // Merging would make ownership ambiguous and could authorize unrelated glyph removal.
         if (a.dbnetCleanupMask != null || b.dbnetCleanupMask != null) return false
@@ -43,11 +71,11 @@ object TranslationBlockGrouper {
         if (abs(a.angle - b.angle) > MAX_ANGLE_DIFFERENCE) return false
         val visualSizeCompatible = visualTextSizeSimilar(a, b)
         val diagonallySeparated = areDiagonallySeparatedSources(a, b)
-        val openEnded = isOpenEndedContinuation(a, b)
+        val openEnded = isOpenEndedContinuation(a, b, order)
         val staggeredFinishedLobes = !openEnded && areStaggeredLobes(a, b)
         val paragraphGlyphGap = if (strict) MAX_PADDLE_PARAGRAPH_GLYPH_GAP else MAX_COMIC_PARAGRAPH_GLYPH_GAP
         val continuousParagraph = visualSizeCompatible && !diagonallySeparated && openEnded && shouldMergeByProximity(a, b, paragraphGlyphGap)
-        val connectorContinuation = visualSizeCompatible && !diagonallySeparated && !strict && endsWithConnector(a, b) && shouldMergeByProximity(a, b, MAX_CONNECTOR_GLYPH_GAP)
+        val connectorContinuation = visualSizeCompatible && !diagonallySeparated && !strict && endsWithConnector(a, b, order) && shouldMergeByProximity(a, b, MAX_CONNECTOR_GLYPH_GAP)
 
         if (a.balloonDetected || b.balloonDetected) {
             if (a.balloonDetected && b.balloonDetected) {
@@ -157,19 +185,19 @@ object TranslationBlockGrouper {
         return maxOf(first, second).coerceAtLeast(1f) / smaller
     }
 
-    private fun isOpenEndedContinuation(a: TranslationBlock, b: TranslationBlock): Boolean {
-        val first = listOf(a, b).sortedWith(readingOrder).first()
+    private fun isOpenEndedContinuation(a: TranslationBlock, b: TranslationBlock, order: Comparator<TranslationBlock>): Boolean {
+        val first = listOf(a, b).sortedWith(order).first()
         val normalized = first.text.trimEnd().dropLastWhile { it in "\"'”’)]}" }
         return normalized.lastOrNull()?.let { it !in ".!?…:;" } == true
     }
 
-    private fun endsWithConnector(a: TranslationBlock, b: TranslationBlock): Boolean {
-        val lastWord = connectorText(a, b).trimEnd().substringAfterLast(' ').trim { !it.isLetter() }.lowercase()
+    private fun endsWithConnector(a: TranslationBlock, b: TranslationBlock, order: Comparator<TranslationBlock>): Boolean {
+        val lastWord = connectorText(a, b, order).trimEnd().substringAfterLast(' ').trim { !it.isLetter() }.lowercase()
         return lastWord in continuationConnectors
     }
 
-    private fun connectorText(a: TranslationBlock, b: TranslationBlock): String {
-        val first = listOf(a, b).sortedWith(readingOrder).first()
+    private fun connectorText(a: TranslationBlock, b: TranslationBlock, order: Comparator<TranslationBlock>): String {
+        val first = listOf(a, b).sortedWith(order).first()
         return first.translation.takeIf(String::isNotBlank) ?: first.text
     }
 
@@ -190,8 +218,8 @@ object TranslationBlockGrouper {
         return verticalGap <= glyphHeight * maxGlyphGap && (overlapRatio >= MIN_HORIZONTAL_OVERLAP || centersAligned || horizontallyNear)
     }
 
-    private fun merge(a: TranslationBlock, b: TranslationBlock): TranslationBlock {
-        val ordered = listOf(a, b).sortedWith(readingOrder)
+    private fun merge(a: TranslationBlock, b: TranslationBlock, order: Comparator<TranslationBlock>): TranslationBlock {
+        val ordered = listOf(a, b).sortedWith(order)
         val source = enclosing(a.sourceRegion(), b.sourceRegion())
         val anyDetectedBalloon = a.balloonDetected || b.balloonDetected
         val mergedLayout = when {
@@ -227,6 +255,7 @@ object TranslationBlockGrouper {
             symHeight = weightedAverage(a.symHeight, a.text.length, b.symHeight, b.text.length), symWidth = weightedAverage(a.symWidth, a.text.length, b.symWidth, b.text.length), angle = weightedAverage(a.angle, a.text.length, b.angle, b.text.length),
             cleanupRegion = enclosing(a.cleanupRegion ?: a.defaultCleanupRegion(), b.cleanupRegion ?: b.defaultCleanupRegion()), layoutRegion = mergedLayout,
             backgroundColor = mergedBackground, foregroundColor = mergedForeground, balloonDetected = anyDetectedBalloon, geometryVersion = maxOf(a.geometryVersion, b.geometryVersion),
+            regionType = a.regionType ?: b.regionType,
             sourceRegions = a.sourceRegions.ifEmpty { listOf(a.sourceRegion()) } + b.sourceRegions.ifEmpty { listOf(b.sourceRegion()) },
             sourceCleanupRegions = (a.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE) +
                 b.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE)).map { it.region },
@@ -269,7 +298,7 @@ object TranslationBlockGrouper {
     private fun intersectionArea(first: TranslationRegion, second: TranslationRegion): Float { val w = (minOf(first.x + first.width, second.x + second.width) - maxOf(first.x, second.x)).coerceAtLeast(0f); val h = (minOf(first.y + first.height, second.y + second.height) - maxOf(first.y, second.y)).coerceAtLeast(0f); return w * h }
     private fun enclosingNullable(first: TranslationRegion?, second: TranslationRegion?): TranslationRegion? = when { first == null -> second; second == null -> first; else -> enclosing(first, second) }
     private fun enclosing(first: TranslationRegion, second: TranslationRegion): TranslationRegion { val l = minOf(first.x, second.x); val t = minOf(first.y, second.y); val r = maxOf(first.x + first.width, second.x + second.width); val b = maxOf(first.y + first.height, second.y + second.height); return TranslationRegion(l, t, r - l, b - t) }
-    private val readingOrder = compareBy<TranslationBlock> { it.y }.thenBy { it.x }
+    private val RTL_OR_MANGA_RANGES = listOf(0x0590..0x08FF, 0x3040..0x30FF, 0x3400..0x9FFF)
     private const val MAX_ANGLE_DIFFERENCE = 12f; private const val MIN_SHARED_BALLOON_RATIO = 0.15f; private const val DIAGONAL_SHARED_BALLOON_RATIO = 0.55f; private const val MAX_DIAGONAL_LOBE_OVERLAP = 0.25f; private const val MIN_DIAGONAL_CENTER_SHIFT_RATIO = 0.55f; private const val MAX_STAGGERED_LOBE_OVERLAP = 0.50f; private const val MIN_STAGGERED_CENTER_SHIFT_RATIO = 0.38f; private const val MAX_CENTER_OFFSET_RATIO = 0.65f; private const val MAX_GLYPH_GAP = 2.0f; private const val MAX_COMIC_PARAGRAPH_GLYPH_GAP = 2.8f; private const val MAX_PADDLE_PARAGRAPH_GLYPH_GAP = 2.6f; private const val MAX_CONNECTOR_GLYPH_GAP = 3.8f; private const val MAX_DETECTED_LAYOUT_GLYPH_GAP = 0.85f; private const val MIN_HORIZONTAL_OVERLAP = 0.15f; private const val MAX_COLOR_DISTANCE_SQUARED = 4_900; private const val MAX_VISUAL_SIZE_RATIO = 2.2f
     private val continuationConnectors = setOf("a", "an", "the", "of", "to", "in", "on", "at", "from", "for", "with", "by", "and", "or", "but", "my", "your", "his", "her", "our", "their", "this", "that", "o", "os", "as", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas", "ao", "aos", "à", "às", "para", "por", "com", "sem", "pelo", "pela", "num", "numa", "e", "ou", "mas", "meu", "minha", "seu", "sua", "nosso", "nossa", "que")
 }

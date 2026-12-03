@@ -58,7 +58,7 @@ object SettingsTranslationScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val translationPreferences = remember { Injekt.get<TranslationPreferences>() }
         val translationManager = remember { Injekt.get<TranslationManager>() }
-        val translationQueue by translationManager.queueState.collectAsState()
+        val translationQueue by translationManager.queueState.collectAsState(initial = emptyList())
         var llmModelPickerTarget by remember {
             mutableStateOf<Pair<TranslationLlmProvider, PreferenceData<String>>?>(null)
         }

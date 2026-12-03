@@ -1,5 +1,7 @@
 package eu.kanade.translation.recognizer
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -31,5 +33,17 @@ internal class OcrEngineManager(
             engine = null
             currentEngine?.release()
         }
+    }
+
+    suspend fun flush() {
+        mutex.withLock { engine?.flush() }
+    }
+
+    suspend fun releaseRescueCaches() {
+        mutex.withLock { engine?.releaseRescueCaches() }
+    }
+
+    fun releaseAsyncOnMemoryPressure(scope: CoroutineScope) {
+        scope.launch { runCatching { release() } }
     }
 }

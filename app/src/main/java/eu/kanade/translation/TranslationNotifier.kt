@@ -161,6 +161,36 @@ internal class TranslationNotifier(private val context: Context) {
         )
     }
 
+    fun onWaitingTranslator(manga: Manga, chapterName: String, resumeAtMs: Long) {
+        val secondsRemaining = ((resumeAtMs - System.currentTimeMillis()) / 1_000L).coerceAtLeast(1L)
+        showProgress(
+            manga = manga,
+            chapterName = chapterName,
+            progressText = context.stringResource(
+                ATMR.strings.translation_notification_waiting_translator,
+                secondsRemaining,
+            ),
+            chapterNumber = 1,
+            chapterTotal = 1,
+            progress = 0,
+            max = 0,
+            indeterminate = true,
+        )
+    }
+
+    fun onWaitingNetwork(manga: Manga, chapterName: String) {
+        showProgress(
+            manga = manga,
+            chapterName = chapterName,
+            progressText = context.stringResource(ATMR.strings.translation_notification_waiting_network),
+            chapterNumber = 1,
+            chapterTotal = 1,
+            progress = 0,
+            max = 0,
+            indeterminate = true,
+        )
+    }
+
     fun onError(manga: Manga, chapterName: String, error: Throwable) {
         errorBuilder
             .setContentTitle("${manga.title} - $chapterName".chop(45))

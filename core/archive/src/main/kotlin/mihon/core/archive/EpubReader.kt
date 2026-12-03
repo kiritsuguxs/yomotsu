@@ -3,9 +3,12 @@ package mihon.core.archive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.parser.Parser
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
-import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Wrapper over ArchiveReader to load files in epub format.
@@ -21,7 +24,21 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
      * Returns an input stream for reading the contents of the specified zip file entry.
      */
     fun getInputStream(entryName: String): InputStream? {
-        return reader.getInputStream(entryName)
+        val clean = sanitizeZipEntryPath(entryName)
+        return reader.getInputStream(clean)
+            ?: if (pathSeparator != "/") {
+                reader.getInputStream(clean.replace(pathSeparator, "/"))
+            } else {
+                null
+            }
+    }
+
+    fun getArchiveReader(): ArchiveReader = reader
+
+    fun readBoundedText(entryName: String, maxBytes: Long = MAX_ENTRY_BYTES): String? {
+        return getInputStream(entryName)?.use { stream ->
+            readBoundedBytes(stream, maxBytes).toString(StandardCharsets.UTF_8)
+        }
     }
 
     /**
@@ -43,7 +60,7 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
             val metaDoc = meta.use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
             val path = metaDoc.getElementsByTag("rootfile").first()?.attr("full-path")
             if (path != null) {
-                return path
+                return sanitizeZipEntryPath(path)
             }
         }
         return resolveZipPath("OEBPS", "content.opf")
@@ -51,9 +68,13 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
 
     /**
      * Returns the package document where all the files are listed.
+     *
+     * Missing/malformed OPF entries yield an empty document instead of crashing.
      */
     fun getPackageDocument(ref: String): Document {
-        return getInputStream(ref)!!.use { Jsoup.parse(it, null, "", Parser.xmlParser()) }
+        val stream = getInputStream(ref)
+            ?: throw IOException("Missing EPUB OPF package document: $ref")
+        return stream.use { Jsoup.parse(readBoundedBytes(it, MAX_ENTRY_BYTES).toString(StandardCharsets.UTF_8), "", Parser.xmlParser()) }
     }
 
     /**
@@ -65,7 +86,10 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
             .associateBy { it.attr("id") }
 
         val spine = document.select("spine > itemref").map { it.attr("idref") }
-        return spine.mapNotNull { pages[it] }.map { it.attr("href") }
+        return spine
+            .mapNotNull { pages[it] }
+            .map { it.attr("href") }
+            .filter { it.isNotBlank() && isSafeEntryPath(it) }
     }
 
     /**
@@ -76,20 +100,36 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
         val basePath = getParentDirectory(packageHref)
         pages.forEach { page ->
             val entryPath = resolveZipPath(basePath, page)
-            val document = getInputStream(entryPath)!!.use { Jsoup.parse(it, null, "") }
+            if (!isSafeEntryPath(entryPath)) return@forEach
+            val stream = getInputStream(entryPath) ?: return@forEach
+            val document = stream.use { Jsoup.parse(it, null, "") }
             val imageBasePath = getParentDirectory(entryPath)
 
             document.allElements.forEach {
-                val imagePath = when (it.tagName()) {
-                    "img" -> it.attr("src")
-                    "image" -> it.attr("xlink:href")
-                    else -> return@forEach
+                when (it.tagName()) {
+                    "img" -> resolveZipPath(imageBasePath, it.attr("src"))
+                        .takeIf(::isSafeEntryPath)
+                        ?.let(result::add)
+                    "image" -> resolveZipPath(imageBasePath, it.attr("xlink:href"))
+                        .takeIf(::isSafeEntryPath)
+                        ?.let(result::add)
                 }
-                if (imagePath.isNotBlank()) result.add(resolveZipPath(imageBasePath, imagePath))
             }
         }
 
         return result
+    }
+
+    /**
+     * Rejects entry paths that escape the archive root or are otherwise unusable.
+     */
+    private fun isSafeEntryPath(path: String): Boolean {
+        if (path.isBlank()) return false
+        val normalized = path.replace('\\', '/')
+        if (normalized.startsWith("/")) return false
+        val segments = normalized.split('/')
+        if (segments.any { it == ".." }) return false
+        return segments.none { it.isEmpty() || it == "." }
     }
 
     /**
@@ -106,33 +146,93 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
     }
 
     /**
-     * Resolves a zip path from base and relative components and a path separator.
+     * Resolves a zip path safely from base and relative components, blocking ZIP path traversal.
      */
     private fun resolveZipPath(basePath: String, relativePath: String): String {
-        if (relativePath.startsWith(pathSeparator)) {
-            // Path is absolute, so return as-is.
-            return relativePath
-        }
-
-        var fixedBasePath = basePath.replace(pathSeparator, File.separator)
-        if (!fixedBasePath.startsWith(File.separator)) {
-            fixedBasePath = "${File.separator}$fixedBasePath"
-        }
-
-        val fixedRelativePath = relativePath.replace(pathSeparator, File.separator)
-        val resolvedPath = File(fixedBasePath, fixedRelativePath).canonicalPath
-        return resolvedPath.replace(File.separator, pathSeparator).substring(1)
+        return resolveSafeZipPath(basePath, relativePath, pathSeparator)
     }
 
     /**
      * Gets the parent directory of a path.
      */
     private fun getParentDirectory(path: String): String {
-        val separatorIndex = path.lastIndexOf(pathSeparator)
+        val normalized = path.replace('\\', pathSeparator[0]).replace('/', pathSeparator[0])
+        val separatorIndex = normalized.lastIndexOf(pathSeparator)
         return if (separatorIndex >= 0) {
-            path.substring(0, separatorIndex)
+            normalized.substring(0, separatorIndex)
         } else {
             ""
+        }
+    }
+
+    companion object {
+        const val MAX_ENTRY_BYTES = 16L * 1024L * 1024L
+
+        internal fun readBoundedBytes(stream: InputStream, maxBytes: Long = MAX_ENTRY_BYTES): ByteArray {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val read = stream.read(buffer)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) {
+                    throw IOException("EPUB entry exceeds size limit of $maxBytes bytes")
+                }
+                out.write(buffer, 0, read)
+            }
+            return out.toByteArray()
+        }
+
+        fun resolveSafeZipPath(
+            basePath: String,
+            relativePath: String,
+            separator: String = "/",
+        ): String {
+            val stripped = relativePath
+                .substringBefore('#')
+                .substringBefore('?')
+                .trim()
+            val decoded = runCatching {
+                URLDecoder.decode(stripped, StandardCharsets.UTF_8.name())
+            }.getOrDefault(stripped)
+
+            if (decoded.contains('\u0000')) {
+                throw SecurityException("Null byte in EPUB entry path")
+            }
+
+            val isRootRelative = decoded.startsWith("/") || decoded.startsWith("\\")
+            val stack = ArrayDeque<String>()
+            if (!isRootRelative && basePath.isNotBlank()) {
+                for (seg in basePath.split('/', '\\')) {
+                    when (seg) {
+                        "", "." -> Unit
+                        ".." -> {
+                            if (stack.isNotEmpty()) stack.removeLast()
+                        }
+                        else -> stack.addLast(seg)
+                    }
+                }
+            }
+
+            for (seg in decoded.split('/', '\\')) {
+                when (seg) {
+                    "", "." -> Unit
+                    ".." -> {
+                        if (stack.isEmpty()) {
+                            throw SecurityException("EPUB path traversal blocked: $relativePath")
+                        }
+                        stack.removeLast()
+                    }
+                    else -> stack.addLast(seg)
+                }
+            }
+
+            return stack.joinToString(separator)
+        }
+
+        internal fun sanitizeZipEntryPath(rawPath: String, separator: String = "/"): String {
+            return resolveSafeZipPath("", rawPath, separator)
         }
     }
 }

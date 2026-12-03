@@ -30,6 +30,9 @@ data class TranslationBlock(
     var backgroundColor: Int? = null,
     var foregroundColor: Int? = null,
     var balloonDetected: Boolean = false,
+    var regionType: String? = null,
+    var contourLeftFractions: List<Float> = emptyList(),
+    var contourRightFractions: List<Float> = emptyList(),
     var geometryVersion: Int = 1,
     // Preserve the OCR footprints when several fragments become one paragraph.
     // Empty in older files and in blocks which have never been grouped.

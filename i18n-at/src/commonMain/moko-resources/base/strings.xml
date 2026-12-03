@@ -67,6 +67,8 @@
     <string name="translation_notification_text_progress">Translating the text from %1$d pages</string>
     <string name="translation_notification_text_batch_progress">Translating text: %1$d/%2$d batches (%3$d/%4$d pages)</string>
     <string name="translation_notification_inpaint_progress">AI text removal: page %1$d of %2$d</string>
+    <string name="translation_notification_waiting_translator">Waiting for translation provider (%1$d s)</string>
+    <string name="translation_notification_waiting_network">Waiting for a network connection</string>
     <string name="translation_notification_chapter_progress">Chapter %1$d of %2$d</string>
     <string name="translation_notification_error">Could not finish the translation</string>
 

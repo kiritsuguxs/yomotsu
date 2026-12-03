@@ -23,6 +23,9 @@ data class SpeechBubbleAnalysis(
     val backgroundColor: Int?,
     val foregroundColor: Int? = null,
     val balloonDetected: Boolean = false,
+    val regionType: String? = null,
+    val contourLeftFractions: List<Float> = emptyList(),
+    val contourRightFractions: List<Float> = emptyList(),
 )
 
 class SpeechBubbleAnalyzer(
@@ -62,6 +65,7 @@ class SpeechBubbleAnalyzer(
             backgroundColor = overlayColor,
             foregroundColor = overlayColor?.let(TranslationColors::contrastingForeground) ?: Color.BLACK,
             balloonDetected = detectedLayout != null,
+            regionType = if (detectedLayout != null) "balloon" else "text",
         )
     }
 

@@ -52,6 +52,14 @@ internal class AotInpaintClient(
     private var pending: CompletableDeferred<AotInpaintResult>? = null
     private var requestId = 0
 
+    fun hasLocalModels(): Boolean {
+        if (modelsReady) return true
+        val directory = File(context.filesDir, AotInpaintService.MODEL_RELATIVE_DIR)
+        return DbnetModelStore.INPAINTER_ASSETS.all { asset ->
+            File(directory, asset.name).let { it.isFile && it.length() == asset.size }
+        }
+    }
+
     private val receiver = Messenger(
         Handler(Looper.getMainLooper()) { message ->
             if (message.what == AotInpaintService.MSG_RESULT) {

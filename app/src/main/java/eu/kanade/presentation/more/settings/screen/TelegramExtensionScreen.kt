@@ -113,7 +113,6 @@ import eu.kanade.tachiyomi.data.telegram.TelegramWorkEntry
 import eu.kanade.tachiyomi.source.TelegramSource
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
-import eu.kanade.tachiyomi.ui.reader.LocalDocumentActivity
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -642,8 +641,7 @@ class TelegramExtensionScreen : Screen() {
                                                                             val file = manager.downloadDocument(channel.id, doc)
                                                                             if (file != null) {
                                                                                 val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.provider", file)
-                                                                                val intent = Intent(context, LocalDocumentActivity::class.java).apply {
-                                                                                    action = Intent.ACTION_VIEW
+                                                                                val intent = Intent(Intent.ACTION_VIEW).apply {
                                                                                     setDataAndType(uri, doc.mimeType.ifBlank { "*/*" })
                                                                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                                                 }

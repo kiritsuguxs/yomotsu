@@ -27,6 +27,7 @@ class TranslationProviderException(
     val retryable: Boolean,
     message: String,
     cause: Throwable? = null,
+    val retryAfterSeconds: Long? = null,
 ) : Exception(message, cause)
 
 object TranslationProviderFailureMapper {
