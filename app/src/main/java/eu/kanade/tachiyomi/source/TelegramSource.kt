@@ -35,7 +35,6 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.telegram.TelegramPreferences
-import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
@@ -44,6 +43,8 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
+
+private const val EPUB_CHAPTER_ANCHOR = "#epub_ch="
 
 class TelegramSource(
     private val context: Context,
@@ -349,7 +350,7 @@ class TelegramSource(
                             parsedBook.chapters.forEachIndexed { idx, epubCh ->
                                 chapters.add(
                                     SChapter.create().apply {
-                                        url = "$baseKey${LocalSource.EPUB_CHAPTER_ANCHOR}${epubCh.spineIndex}"
+                                        url = "$baseKey$EPUB_CHAPTER_ANCHOR${epubCh.spineIndex}"
                                         name = epubCh.title.ifBlank { "${item.displayTitle} (${idx + 1})" }
                                         date_upload = item.doc.dateEpochMillis
                                         chapter_number = (idx + 1).toFloat()
@@ -361,7 +362,7 @@ class TelegramSource(
                     }
                     chapters.add(
                         SChapter.create().apply {
-                            url = "$baseKey${LocalSource.EPUB_CHAPTER_ANCHOR}0"
+                            url = "$baseKey${EPUB_CHAPTER_ANCHOR}0"
                             name = item.displayTitle
                             date_upload = item.doc.dateEpochMillis
                             chapter_number = item.chapterNumber
@@ -411,7 +412,7 @@ class TelegramSource(
      */
     suspend fun openEpubUniFile(chapterUrl: String): UniFile? = withContext(Dispatchers.IO) {
         if (!chapterUrl.startsWith(EXT_CHAPTER_PREFIX)) return@withContext null
-        val clean = chapterUrl.removePrefix(EXT_CHAPTER_PREFIX).substringBefore(LocalSource.EPUB_CHAPTER_ANCHOR)
+        val clean = chapterUrl.removePrefix(EXT_CHAPTER_PREFIX).substringBefore(EPUB_CHAPTER_ANCHOR)
         val parts = clean.split("::", limit = 2)
         if (parts.size != 2) return@withContext null
         val channelId = parts[0]
@@ -423,7 +424,7 @@ class TelegramSource(
     override suspend fun getPageList(chapter: SChapter): List<Page> = withContext(Dispatchers.IO) {
         if (chapter.url.startsWith(EXT_CHAPTER_PREFIX)) {
             val cleanBeforeAnchor = chapter.url.removePrefix(EXT_CHAPTER_PREFIX)
-                .substringBefore(LocalSource.EPUB_CHAPTER_ANCHOR)
+                .substringBefore(EPUB_CHAPTER_ANCHOR)
             val subPathEncoded = cleanBeforeAnchor.substringAfter(EXT_SUB_PREFIX, "").takeIf { EXT_SUB_PREFIX in cleanBeforeAnchor }
             val keyPart = cleanBeforeAnchor.substringBefore(EXT_SUB_PREFIX)
             val parts = keyPart.split("::", limit = 2)

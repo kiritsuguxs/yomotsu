@@ -11,7 +11,6 @@ import androidx.core.graphics.createBitmap
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import tachiyomi.source.local.io.PdfCoverHelper
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
@@ -95,12 +94,20 @@ class PdfDocumentSession private constructor(
         private const val DEFAULT_MAX_SIDE_PX = 2048
         private const val MAX_STREAM_CACHE_BYTES = 512L * 1024L * 1024L
 
+        private fun isPdfHeader(buffer: ByteArray): Boolean =
+            buffer.size >= 5 &&
+                buffer[0] == '%'.code.toByte() &&
+                buffer[1] == 'P'.code.toByte() &&
+                buffer[2] == 'D'.code.toByte() &&
+                buffer[3] == 'F'.code.toByte() &&
+                buffer[4] == '-'.code.toByte()
+
         fun open(context: Context, uri: Uri): PdfDocumentSession {
             val resolver = context.contentResolver
             val headerOk = resolver.openInputStream(uri)?.use { input ->
                 val buf = ByteArray(5)
                 val read = input.read(buf)
-                read == 5 && PdfCoverHelper.isValidPdfHeader(buf)
+                read == 5 && isPdfHeader(buf)
             } ?: throw IOException("Não foi possível abrir o arquivo PDF")
 
             if (!headerOk) {

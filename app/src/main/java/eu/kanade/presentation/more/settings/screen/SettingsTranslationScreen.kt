@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +59,7 @@ object SettingsTranslationScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val translationPreferences = remember { Injekt.get<TranslationPreferences>() }
         val translationManager = remember { Injekt.get<TranslationManager>() }
-        val translationQueue by translationManager.queueState.collectAsState(initial = emptyList())
+        val translationQueue by translationManager.queueState.collectFlowAsState(initial = emptyList())
         var llmModelPickerTarget by remember {
             mutableStateOf<Pair<TranslationLlmProvider, PreferenceData<String>>?>(null)
         }

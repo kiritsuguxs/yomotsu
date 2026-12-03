@@ -333,7 +333,6 @@ class ChapterTranslator(
                 errorMessage = null,
             )
         }
-        TranslationCache.flush()
         if (!isRunning) releaseOcrEngineAsync()
     }
 
@@ -351,7 +350,6 @@ class ChapterTranslator(
             )
         }
         isPaused = true
-        TranslationCache.flush()
         releaseOcrEngineAsync()
     }
 
@@ -364,7 +362,6 @@ class ChapterTranslator(
         }
         TranslationConcurrencyController.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            TranslationCache.flush()
             if (!isRunning || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
                 ocrEngineManager.releaseAsyncOnMemoryPressure(scope)
             }
@@ -1017,10 +1014,7 @@ class ChapterTranslator(
                                 ComicTranslationContext(
                                     mangaTitle = translation.manga.title,
                                     chapterName = translation.chapter.name,
-                                    onProgress = { completedTranslatedPages, translatedTotalPages, completedBatches, totalBatches ->
-                                        if (completedBatches % 2 == 0) {
-                                            TranslationCache.flush()
-                                        }
+                                    onProgress = { completedTranslatedPages, translatedTotalPages, _, _ ->
                                         val safeTotal = totalPageCount.coerceAtLeast(1)
                                         val mappedPages = if (translatedTotalPages > 0 && translatedTotalPages < totalPageCount) {
                                             // Pages without translatable text are already done once translation advances
@@ -1122,7 +1116,6 @@ class ChapterTranslator(
                             completedPages = appliedPagesCount.coerceAtMost(totalPageCount),
                             totalPages = totalPageCount,
                         )
-                        TranslationCache.flush()
                         OcrChapterCheckpointStore.saveCheckpoint(
                             context = context,
                             chapterId = translation.chapter.id,
@@ -1196,7 +1189,6 @@ class ChapterTranslator(
                 totalPages = totalPageCount,
                 progressPercent = translation.progress.progressPercent,
             )
-            TranslationCache.flush()
             fileMutex.withLock {
                 saveTranslatedPages(translationMangaDir, saveFile, pages)
             }
@@ -1248,7 +1240,6 @@ class ChapterTranslator(
         val attempts = autoResumeAttemptsByChapter.getOrDefault(translation.chapter.id, 0)
         if ((isRateLimit || isNetworkError) && attempts < MAX_AUTO_RESUME_ATTEMPTS) {
             autoResumeAttemptsByChapter[translation.chapter.id] = attempts + 1
-            TranslationCache.flush()
 
             if (isRateLimit) {
                 val delayMs = ((providerException?.retryAfterSeconds ?: 20L).coerceIn(15L, 120L)) * 1000L
@@ -1625,7 +1616,6 @@ class ChapterTranslator(
             }
 
             val writeStart = System.nanoTime()
-            TranslationCache.flush()
             outputFile.parentFile?.mkdirs()
             fileMutex.withLock {
                 outputFile.outputStream().buffered().use { buffered ->
