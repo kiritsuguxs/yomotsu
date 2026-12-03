@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBarTitle
@@ -69,6 +70,11 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.telegram.CloudManga
 import eu.kanade.tachiyomi.data.telegram.LocalScanSeries
 import eu.kanade.tachiyomi.data.telegram.TelegramCloudManager
+import eu.kanade.tachiyomi.data.telegram.TelegramExtensionManager
+import eu.kanade.tachiyomi.source.TelegramSource
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import tachiyomi.domain.manga.interactor.NetworkToLocalManga
+import tachiyomi.domain.manga.model.Manga
 import androidx.compose.ui.platform.LocalContext
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -85,12 +91,15 @@ class TelegramCloudManagerScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val cloudManager = remember { Injekt.get<TelegramCloudManager>() }
+        val extensionManager = remember { Injekt.get<TelegramExtensionManager>() }
+        val networkToLocalManga = remember { Injekt.get<NetworkToLocalManga>() }
         val telegramPrefs = remember { Injekt.get<tachiyomi.domain.telegram.TelegramPreferences>() }
         val networkHelper = remember { Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>() }
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
 
         var mangas by remember { mutableStateOf(cloudManager.getCloudIndex()) }
+        val channelCatalog by extensionManager.catalogSnapshot.collectAsState()
         var searchQuery by remember { mutableStateOf<String?>(null) }
         var isSyncing by remember { mutableStateOf(false) }
         var downloadingManga by remember { mutableStateOf<String?>(null) }
@@ -114,7 +123,16 @@ class TelegramCloudManagerScreen : Screen() {
                 mangas.filter { it.title.contains(query, ignoreCase = true) }
             }
         }
+        val channelWorks = remember(channelCatalog.works, searchQuery) {
+            val query = searchQuery?.trim().orEmpty()
+            channelCatalog.works.filter { work ->
+                !work.ignored && (query.isEmpty() || work.title.contains(query, ignoreCase = true))
+            }
+        }
 
+        LaunchedEffect(Unit) {
+            extensionManager.ensureCatalogLoaded()
+        }
         LaunchedEffect(Unit) {
             cloudManager.initializeTdlib()
             mangas = cloudManager.getCloudIndex()
@@ -236,7 +254,7 @@ class TelegramCloudManagerScreen : Screen() {
                         }
                     }
                 }
-                if (mangas.isEmpty() && !isSyncing) {
+                if (mangas.isEmpty() && channelWorks.isEmpty() && !isSyncing) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -280,7 +298,7 @@ class TelegramCloudManagerScreen : Screen() {
                             Text(stringResource(MR.strings.telegram_cloud_sync_action))
                         }
                     }
-                } else if (filteredMangas.isEmpty() && !searchQuery.isNullOrBlank()) {
+                } else if (filteredMangas.isEmpty() && channelWorks.isEmpty() && !searchQuery.isNullOrBlank()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -314,6 +332,64 @@ class TelegramCloudManagerScreen : Screen() {
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (channelWorks.isNotEmpty()) {
+                            item(key = "channel_works_heading") {
+                                Text(
+                                    text = stringResource(MR.strings.tg_ext_tab_works),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            items(channelWorks, key = { "channel_${it.id}" }) { work ->
+                                Card(
+                                    onClick = {
+                                        scope.launch {
+                                            val candidate = Manga.create().copy(
+                                                url = "${TelegramSource.EXT_WORK_PREFIX}${work.id}",
+                                                title = work.title,
+                                                source = TelegramSource.ID,
+                                                description = work.description.ifBlank { null },
+                                                author = work.author.ifBlank { null },
+                                                artist = work.artist.ifBlank { null },
+                                                genre = (work.genres + work.tags + work.categories).distinct().ifEmpty { null },
+                                                status = work.status.toLong(),
+                                                thumbnailUrl = work.customCoverPath.takeIf { it.isNotBlank() && File(it).exists() }
+                                                    ?.let { "http://telegram-ext-cover/${work.id}" },
+                                            )
+                                            val local = networkToLocalManga(candidate)
+                                            navigator.push(MangaScreen(local.id, fromSource = true))
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(work.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                stringResource(MR.strings.tg_ext_chapters_count, channelCatalog.chapterCountByWorkId[work.id] ?: 0),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (filteredMangas.isNotEmpty() && channelWorks.isNotEmpty()) {
+                            item(key = "cloud_backups_heading") {
+                                Text(
+                                    text = stringResource(MR.strings.telegram_cloud_toolbar_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                         itemsIndexed(filteredMangas, key = { index, manga -> "${index}_${manga.title}" }) { _, manga ->
                             val isExpanded = expandedMap[manga.title] == true
                             val isDownloadingThis = downloadingManga == manga.title

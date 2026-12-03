@@ -147,6 +147,7 @@ private fun LibraryRegularToolbar(
             TopMediaSelector(
                 selectedMedia = selectedMedia,
                 onSelectMedia = onSelectMedia,
+                compact = true,
             )
         }
     }
