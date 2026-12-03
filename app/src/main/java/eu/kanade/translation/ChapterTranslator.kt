@@ -109,7 +109,6 @@ internal data class TextTranslatorConfiguration(
     val temperature: String,
     val maxOutputTokens: String,
     val deepLApiKey: String,
-    val strictOfflineMode: Boolean,
 ) {
     companion object {
         fun from(
@@ -130,8 +129,6 @@ internal data class TextTranslatorConfiguration(
                 temperature = preferences.translationEngineTemperature().get(),
                 maxOutputTokens = preferences.translationEngineMaxOutputTokens().get(),
                 deepLApiKey = preferences.deepLApiKey().get(),
-                strictOfflineMode = runCatching { preferences.translationStrictOfflineMode().get() }
-                    .getOrDefault(false),
             )
         }
     }
@@ -199,31 +196,23 @@ class ChapterTranslator(
     private val translatorMutex = Mutex()
     private var textTranslator: TextTranslator? = null
     private var textTranslatorConfiguration: TextTranslatorConfiguration? = null
-    private var textTranslatorOrigin: TranslationRequestOrigin? = null
-    private var textTranslatorConsent: Boolean? = null
 
     private suspend fun ensureTextTranslator(
         fromLang: TextRecognizerLanguage,
         toLang: TextTranslatorLanguage,
-        origin: TranslationRequestOrigin = TranslationRequestOrigin.USER_ACTION,
     ): TextTranslator = translatorMutex.withLock {
         val configuration = TextTranslatorConfiguration.from(
             preferences = translationPreferences,
             fromLang = fromLang,
             toLang = toLang,
         )
-        val consent = runCatching { translationPreferences.onlineTranslationConsentGranted().get() }.getOrDefault(false)
         if (textTranslator == null ||
-            textTranslatorConfiguration != configuration ||
-            textTranslatorOrigin != origin ||
-            textTranslatorConsent != consent
+            textTranslatorConfiguration != configuration
         ) {
             withContext(Dispatchers.IO) { textTranslator?.close() }
             textTranslator = TextTranslators.fromPref(translationPreferences.translationEngine())
-                .build(translationPreferences, fromLang, toLang, origin)
+                .build(translationPreferences, fromLang, toLang)
             textTranslatorConfiguration = configuration
-            textTranslatorOrigin = origin
-            textTranslatorConsent = consent
         }
         requireNotNull(textTranslator)
     }
@@ -385,7 +374,6 @@ class ChapterTranslator(
                 pending.progress.stage == TranslationStage.WAITING_NETWORK &&
                 (pending.origin == TranslationRequestOrigin.USER_ACTION ||
                     AutoTranslateDownloadPolicy.evaluateForDevice(
-                        context = context,
                         preferences = translationPreferences,
                         origin = pending.origin,
                         sourceLangRaw = pending.source.lang,
@@ -722,7 +710,7 @@ class ChapterTranslator(
         try {
             val chapterNumber = synchronized(sessionLock) { completedChaptersInSession + 1 }
             notifier.onPreparing(translation.manga, translation.chapter.name, chapterNumber, currentSessionTotal())
-            val translator = ensureTextTranslator(translation.fromLang, translation.toLang, translation.origin)
+            val translator = ensureTextTranslator(translation.fromLang, translation.toLang)
             val strictOcrGrouping = selectedOcrType == OcrEngineType.PADDLE_OCR || selectedOcrType == OcrEngineType.AUTO_SMART
             val readingOrderMode = runCatching { translationPreferences.ocrReadingOrderMode().get() }.getOrDefault(0)
             val translationMangaDir = provider.getMangaDir(translation.manga.title, translation.source)
@@ -1698,16 +1686,6 @@ class ChapterTranslator(
             pages[fileName]?.blocks?.any(AotPageInpainter::needsAotInpaint) == true
         }
         if (targetEntries.isEmpty()) return 0
-
-        val strictOffline = runCatching {
-            translationPreferences.translationStrictOfflineMode().get()
-        }.getOrDefault(false)
-        if (strictOffline && !aotInpaintClient.hasLocalModels()) {
-            logcat(LogPriority.INFO) {
-                "Strict offline mode active without local AOT-GAN models; falling back to local OpenCV cleanup"
-            }
-            return 0
-        }
 
         try {
             coroutineContext.ensureActive()

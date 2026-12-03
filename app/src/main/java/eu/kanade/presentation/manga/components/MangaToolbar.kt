@@ -52,8 +52,7 @@ fun MangaToolbar(
     onClickMigrate: (() -> Unit)?,
     onClickManageMergeSources: (() -> Unit)? = null,
     onClickEditNotes: () -> Unit,
-    automaticTranslationEnabled: Boolean,
-    onClickToggleAutomaticTranslation: (() -> Unit)? = null,
+    showTranslationGlossary: Boolean,
     onClickExportEpub: (() -> Unit)? = null,
     isAnime: Boolean = false,
     mangaDescription: String = "",
@@ -183,7 +182,7 @@ fun MangaToolbar(
                             ),
                         )
                     }
-                    if (!isAnime && onClickToggleAutomaticTranslation != null) {
+                    if (showTranslationGlossary) {
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(ATMR.strings.translation_glossary_title),
@@ -196,18 +195,6 @@ fun MangaToolbar(
                                         ),
                                     )
                                 },
-                            ),
-                        )
-                        add(
-                            AppBar.OverflowAction(
-                                title = stringResource(
-                                    if (automaticTranslationEnabled) {
-                                        MR.strings.action_disable_automatic_translation
-                                    } else {
-                                        MR.strings.action_enable_automatic_translation
-                                    },
-                                ),
-                                onClick = onClickToggleAutomaticTranslation,
                             ),
                         )
                     }

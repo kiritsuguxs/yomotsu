@@ -122,7 +122,6 @@ fun MangaScreen(
     onEditFetchIntervalClicked: (() -> Unit)?,
     onMigrateClicked: (() -> Unit)?,
     onEditNotesClicked: () -> Unit,
-    onToggleAutomaticTranslation: (() -> Unit)? = null,
     onExportEpubClicked: (() -> Unit)? = null,
     onClickManageMergeSources: (() -> Unit)? = null,
     onSelectMergeSource: ((Long?) -> Unit)? = null,
@@ -177,7 +176,6 @@ fun MangaScreen(
             onEditIntervalClicked = onEditFetchIntervalClicked,
             onMigrateClicked = onMigrateClicked,
             onEditNotesClicked = onEditNotesClicked,
-            onToggleAutomaticTranslation = onToggleAutomaticTranslation,
             onExportEpubClicked = onExportEpubClicked,
             onClickManageMergeSources = onClickManageMergeSources,
             onSelectMergeSource = onSelectMergeSource,
@@ -220,7 +218,6 @@ fun MangaScreen(
             onEditIntervalClicked = onEditFetchIntervalClicked,
             onMigrateClicked = onMigrateClicked,
             onEditNotesClicked = onEditNotesClicked,
-            onToggleAutomaticTranslation = onToggleAutomaticTranslation,
             onExportEpubClicked = onExportEpubClicked,
             onClickManageMergeSources = onClickManageMergeSources,
             onSelectMergeSource = onSelectMergeSource,
@@ -278,7 +275,6 @@ private fun MangaScreenSmallImpl(
     onSelectMergeSource: ((Long?) -> Unit)? = null,
     onSplitMergeSource: ((Long) -> Unit)? = null,
     onEditNotesClicked: () -> Unit,
-    onToggleAutomaticTranslation: (() -> Unit)? = null,
     onExportEpubClicked: (() -> Unit)? = null,
 
     // For bottom action menu
@@ -345,8 +341,9 @@ private fun MangaScreenSmallImpl(
                 onClickMigrate = onMigrateClicked,
                 onClickManageMergeSources = onClickManageMergeSources,
                 onClickEditNotes = onEditNotesClicked,
-                automaticTranslationEnabled = state.autoTranslateEnabled,
-                onClickToggleAutomaticTranslation = onToggleAutomaticTranslation,
+                showTranslationGlossary = !state.isAnime &&
+                    state.source !is eu.kanade.tachiyomi.source.INovelSource &&
+                    state.source !is eu.kanade.tachiyomi.novelsource.NovelSource,
                 onClickExportEpub = onExportEpubClicked,
                 isAnime = state.isAnime,
                 mangaDescription = state.manga.description.orEmpty(),
@@ -566,7 +563,6 @@ fun MangaScreenLargeImpl(
     onSelectMergeSource: ((Long?) -> Unit)? = null,
     onSplitMergeSource: ((Long) -> Unit)? = null,
     onEditNotesClicked: () -> Unit,
-    onToggleAutomaticTranslation: (() -> Unit)? = null,
     onExportEpubClicked: (() -> Unit)? = null,
 
     // For bottom action menu
@@ -626,8 +622,9 @@ fun MangaScreenLargeImpl(
                 onClickMigrate = onMigrateClicked,
                 onClickManageMergeSources = onClickManageMergeSources,
                 onClickEditNotes = onEditNotesClicked,
-                automaticTranslationEnabled = state.autoTranslateEnabled,
-                onClickToggleAutomaticTranslation = onToggleAutomaticTranslation,
+                showTranslationGlossary = !state.isAnime &&
+                    state.source !is eu.kanade.tachiyomi.source.INovelSource &&
+                    state.source !is eu.kanade.tachiyomi.novelsource.NovelSource,
                 onClickExportEpub = onExportEpubClicked,
                 isAnime = state.isAnime,
                 mangaDescription = state.manga.description.orEmpty(),

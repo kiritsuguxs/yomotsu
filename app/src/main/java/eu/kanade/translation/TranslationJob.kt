@@ -176,20 +176,13 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
             context: Context,
             delayMs: Long,
             requireNetwork: Boolean = false,
-            requireWifi: Boolean = false,
-            requireCharging: Boolean = false,
         ) {
             val builder = OneTimeWorkRequestBuilder<TranslationJob>()
                 .addTag(RESUME_TAG)
                 .setInitialDelay(delayMs.coerceAtLeast(2_000L), TimeUnit.MILLISECONDS)
-            if (requireNetwork || requireWifi || requireCharging) {
+            if (requireNetwork) {
                 val constraints = Constraints.Builder()
-                if (requireWifi) {
-                    constraints.setRequiredNetworkType(NetworkType.UNMETERED)
-                } else if (requireNetwork) {
-                    constraints.setRequiredNetworkType(NetworkType.CONNECTED)
-                }
-                if (requireCharging) constraints.setRequiresCharging(true)
+                constraints.setRequiredNetworkType(NetworkType.CONNECTED)
                 builder.setConstraints(constraints.build())
             }
             WorkManager.getInstance(context)
@@ -197,12 +190,9 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
         }
 
         fun schedulePolicyResume(context: Context) {
-            val preferences: tachiyomi.domain.translation.TranslationPreferences = Injekt.get()
             scheduleDelayedResume(
                 context = context,
                 delayMs = POLICY_RESUME_DELAY_MS,
-                requireWifi = preferences.autoTranslateOnlyWifi().get(),
-                requireCharging = preferences.autoTranslateOnlyCharging().get(),
             )
         }
 

@@ -126,7 +126,6 @@ class TranslationManager(
         val source = sourceManager.get(manga.source)
         if (source is AnimeSource || source is INovelSource) return
         val decision = AutoTranslateDownloadPolicy.evaluateForDevice(
-            context = context,
             preferences = translationPreferences,
             origin = origin,
             sourceLangRaw = source?.lang,

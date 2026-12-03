@@ -29,25 +29,17 @@ class TranslationPreferences(
         "auto_translate_source_languages",
         setOf("en", "ja", "ko", "zh"),
     )
-    fun autoTranslateOnlyWifi() = preferenceStore.getBoolean("auto_translate_only_wifi", false)
-    fun autoTranslateOnlyCharging() = preferenceStore.getBoolean("auto_translate_only_charging", false)
     fun autoTranslateMaxParallelPages() = preferenceStore.getInt("auto_translate_max_parallel_pages", 0)
     fun autoTranslateSourceRule(sourceId: Long) =
         preferenceStore.getInt("auto_translate_source_rule_$sourceId", 0)
     fun autoTranslateMangaRule(mangaId: Long) =
         preferenceStore.getInt("auto_translate_manga_rule_$mangaId", 0)
-    fun onlineTranslationConsentGranted() =
-        preferenceStore.getBoolean("yomotsu_online_translation_consent_v1", false)
-    fun translationStrictOfflineMode() =
-        preferenceStore.getBoolean("yomotsu_translation_strict_offline", false)
     fun hybridInpainting() = preferenceStore.getBoolean("yomotsu_hybrid_inpainting", false)
     fun ocrReadingOrderMode() = preferenceStore.getInt("yomotsu_ocr_reading_order_mode", 0)
     fun ocrPerformanceProfile() = preferenceStore.getInt("yomotsu_ocr_performance_profile", 0)
 
     fun autoTranslateNovels() = preferenceStore.getBoolean("auto_translate_novels", true)
     fun novelTranslationEngine() = preferenceStore.getInt("novel_translation_engine", 1)
-    fun autoTranslateManga(mangaId: Long) =
-        preferenceStore.getBoolean("auto_translate_manga_$mangaId", false)
     fun translateSoundEffects() = preferenceStore.getBoolean("translate_sound_effects", false)
     fun translateFromLanguage() = preferenceStore.getString("translate_language_from", "ENGLISH")
     fun translateToLanguage() = preferenceStore.getString("translate_language_to", "PORTUGUESE")

@@ -2,7 +2,6 @@ package eu.kanade.translation.translator
 
 import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
-import eu.kanade.translation.TranslationRequestOrigin
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.translation.TranslationLlmProvider
 import tachiyomi.domain.translation.TranslationPreferences
@@ -43,42 +42,17 @@ enum class TextTranslators(
         pref: TranslationPreferences = Injekt.get(),
         fromLang: TextRecognizerLanguage = TextRecognizerLanguage.fromPref(pref.translateFromLanguage()),
         toLang: TextTranslatorLanguage = TextTranslatorLanguage.fromPref(pref.translateToLanguage()),
-        origin: TranslationRequestOrigin = TranslationRequestOrigin.USER_ACTION,
     ): TextTranslator {
-        val strictOffline = pref.translationStrictOfflineMode().get()
-        val consentGranted = pref.onlineTranslationConsentGranted().get()
-        val effectiveEngine = when {
-            strictOffline && this != MLKIT -> MLKIT
-            origin == TranslationRequestOrigin.DOWNLOAD_COMPLETION &&
-                !consentGranted &&
-                this != MLKIT &&
-                toLang in TextTranslatorLanguage.mlkitSupportedLanguages() -> MLKIT
-            origin == TranslationRequestOrigin.DOWNLOAD_COMPLETION && !consentGranted && this != MLKIT ->
-                throw IllegalStateException(
-                    "A tradução automática está sem autorização para enviar texto a serviços online e o ML Kit não oferece esse idioma.",
-                )
-            else -> this
-        }
-        val localEngineWasForced = effectiveEngine == MLKIT && this != MLKIT
-        if (localEngineWasForced && toLang !in TextTranslatorLanguage.mlkitSupportedLanguages()) {
-            throw IllegalStateException(
-                "A tradução automática não tem autorização para usar serviços online e o idioma de destino não está disponível no ML Kit.",
-            )
-        }
-        val delegate = effectiveEngine.buildRaw(pref, fromLang, toLang)
+        val delegate = buildRaw(pref, fromLang, toLang)
         val fallback = TranslationFallbackEngine
             .fromValue(pref.translationFallbackEngine().get())
             .resolve(
-                primary = effectiveEngine,
+                primary = this,
                 mlKitTargetSupported = toLang in TextTranslatorLanguage.mlkitSupportedLanguages(),
             )
-            ?.takeUnless {
-                strictOffline && it != MLKIT ||
-                    origin == TranslationRequestOrigin.DOWNLOAD_COMPLETION && !consentGranted && it != MLKIT
-            }
         return ReliableTextTranslator(
             delegate = delegate,
-            retryFactory = { effectiveEngine.buildRaw(pref, fromLang, toLang) },
+            retryFactory = { buildRaw(pref, fromLang, toLang) },
             fallbackFactory = fallback?.let { engine ->
                 { engine.buildRaw(pref, fromLang, toLang) }
             },

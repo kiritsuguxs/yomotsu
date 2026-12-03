@@ -233,7 +233,6 @@ class MangaScreen(
                 navigator.push(MigrationConfigScreen(successState.manga.id))
             }.takeIf { successState.manga.favorite },
             onEditNotesClicked = { navigator.push(MangaNotesScreen(manga = successState.manga)) },
-            onToggleAutomaticTranslation = viewModel::toggleAutomaticTranslation.takeIf { !isNovel && !isAnime },
             onClickManageMergeSources = viewModel::showManageSourcesDialog.takeIf { successState.isMerged },
             onSelectMergeSource = viewModel::selectMergeSource.takeIf { successState.isMerged },
             onSplitMergeSource = { sourceId: Long -> viewModel.splitMergeSources(listOf(sourceId)) }.takeIf { successState.isMerged },

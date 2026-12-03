@@ -132,16 +132,6 @@ object SettingsTranslationScreen : SearchableSettings {
                     title = stringResource(ATMR.strings.pref_auto_translation_languages),
                     subtitle = "%s",
                 ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = translationPreferences.autoTranslateOnlyWifi(),
-                    title = stringResource(ATMR.strings.pref_auto_translation_wifi),
-                    subtitle = stringResource(ATMR.strings.pref_auto_translation_wifi_summary),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = translationPreferences.autoTranslateOnlyCharging(),
-                    title = stringResource(ATMR.strings.pref_auto_translation_charging),
-                    subtitle = stringResource(ATMR.strings.pref_auto_translation_charging_summary),
-                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = translationPreferences.autoTranslateMaxParallelPages(),
                     title = stringResource(ATMR.strings.pref_auto_translation_parallel),
@@ -408,16 +398,6 @@ object SettingsTranslationScreen : SearchableSettings {
                 Preference.PreferenceItem.EditTextPreference(
                     preference = translationPreferences.translationEngineMaxOutputTokens(),
                     title = stringResource(ATMR.strings.pref_engine_max_output),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = translationPreferences.translationStrictOfflineMode(),
-                    title = stringResource(ATMR.strings.pref_translation_offline_only),
-                    subtitle = stringResource(ATMR.strings.pref_translation_offline_only_summary),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = translationPreferences.onlineTranslationConsentGranted(),
-                    title = stringResource(ATMR.strings.pref_translation_online_consent),
-                    subtitle = stringResource(ATMR.strings.pref_translation_online_consent_summary),
                 ),
             ),
         )

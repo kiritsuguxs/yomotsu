@@ -245,7 +245,6 @@ class MangaViewModel(
 
     private val selectedPositions: Array<Int> = arrayOf(-1, -1) // first and last selected index in list
     private val selectedChapterIds: HashSet<Long> = HashSet()
-    private val autoTranslationPreference = translationPreferences.autoTranslateManga(mangaId)
 
     /**
      * Helper function to update the UI state only if it's currently in success state
@@ -278,14 +277,6 @@ class MangaViewModel(
                     )
                 }
             }
-        }
-
-        viewModelScope.launchIO {
-            autoTranslationPreference.changes()
-                .distinctUntilChanged()
-                .collectLatest { enabled ->
-                    updateSuccessState { state -> state.copy(autoTranslateEnabled = enabled) }
-                }
         }
 
         viewModelScope.launchIO {
@@ -436,7 +427,6 @@ class MangaViewModel(
                     isRefreshingData = needRefreshInfo || needRefreshChapter,
                     dialog = null,
                     hideMissingChapters = libraryPreferences.hideMissingChapters.get(),
-                    autoTranslateEnabled = autoTranslationPreference.get(),
                     isMergeRankingOverridden = mergeManager.isRankingOverridden(mangaId),
                 )
             }
@@ -1151,11 +1141,6 @@ class MangaViewModel(
         }
     }
 
-    fun toggleAutomaticTranslation() {
-        if (isAnime) return
-        autoTranslationPreference.set(!autoTranslationPreference.get())
-    }
-
     fun translateDownloadedChapters() {
         if (isAnime) return
         val state = successState ?: return
@@ -1797,7 +1782,6 @@ class MangaViewModel(
             val dialog: Dialog? = null,
             val hasPromptedToAddBefore: Boolean = false,
             val hideMissingChapters: Boolean = false,
-            val autoTranslateEnabled: Boolean = false,
             val mergeSources: List<ManageMergeSourceRow> = emptyList(),
             val selectedMergeSource: Long? = null,
             val isMergeRankingOverridden: Boolean = false,

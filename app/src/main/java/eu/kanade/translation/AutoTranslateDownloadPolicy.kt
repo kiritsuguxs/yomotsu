@@ -1,11 +1,5 @@
 package eu.kanade.translation
 
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import android.os.BatteryManager
 import tachiyomi.domain.translation.TranslationPreferences
 
 enum class AutoTranslateDecisionReason {
@@ -32,7 +26,7 @@ data class AutoTranslateDecision(
 /**
  * Policy governing automatic chapter translation after downloads finish, reconciling
  * source/target language normalization (never auto-translating when equal), per-manga and
- * per-source overrides, global toggle, and Wi-Fi/charging constraints.
+ * per-source overrides and the global toggle.
  */
 object AutoTranslateDownloadPolicy {
 
@@ -75,11 +69,6 @@ object AutoTranslateDownloadPolicy {
         allowedSourceLanguages: Set<String>,
         perSourceRule: Int,
         perMangaRule: Int,
-        legacyPerMangaEnabled: Boolean,
-        onlyWifi: Boolean,
-        onlyCharging: Boolean,
-        isWifiConnected: Boolean,
-        isCharging: Boolean,
     ): AutoTranslateDecision {
         val normSrc = normalizeLanguageCode(sourceLangRaw)
         val normDst = normalizeLanguageCode(targetLangRaw)
@@ -97,7 +86,7 @@ object AutoTranslateDownloadPolicy {
             return AutoTranslateDecision(false, AutoTranslateDecisionReason.MANGA_RULE_NEVER, normSrc, normDst)
         }
         val allowReason: AutoTranslateDecisionReason? = when {
-            perMangaRule == RULE_ALWAYS || legacyPerMangaEnabled ->
+            perMangaRule == RULE_ALWAYS ->
                 AutoTranslateDecisionReason.ALLOWED_BY_MANGA_RULE
             perSourceRule == RULE_NEVER ->
                 return AutoTranslateDecision(false, AutoTranslateDecisionReason.SOURCE_RULE_NEVER, normSrc, normDst)
@@ -120,18 +109,10 @@ object AutoTranslateDownloadPolicy {
             }
         }
 
-        if (onlyWifi && !isWifiConnected) {
-            return AutoTranslateDecision(false, AutoTranslateDecisionReason.WAITING_FOR_WIFI, normSrc, normDst)
-        }
-        if (onlyCharging && !isCharging) {
-            return AutoTranslateDecision(false, AutoTranslateDecisionReason.WAITING_FOR_CHARGING, normSrc, normDst)
-        }
-
         return AutoTranslateDecision(true, allowReason!!, normSrc, normDst)
     }
 
     fun evaluateForDevice(
-        context: Context,
         preferences: TranslationPreferences,
         origin: TranslationRequestOrigin,
         sourceLangRaw: String?,
@@ -146,25 +127,6 @@ object AutoTranslateDownloadPolicy {
             allowedSourceLanguages = preferences.autoTranslateSourceLanguages().get(),
             perSourceRule = preferences.autoTranslateSourceRule(sourceId).get(),
             perMangaRule = preferences.autoTranslateMangaRule(mangaId).get(),
-            legacyPerMangaEnabled = preferences.autoTranslateManga(mangaId).get(),
-            onlyWifi = preferences.autoTranslateOnlyWifi().get(),
-            onlyCharging = preferences.autoTranslateOnlyCharging().get(),
-            isWifiConnected = isOnUnmeteredWifi(context),
-            isCharging = isDeviceCharging(context),
         )
-    }
-
-    private fun isOnUnmeteredWifi(context: Context): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-    }
-
-    private fun isDeviceCharging(context: Context): Boolean {
-        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        return status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
     }
 }
