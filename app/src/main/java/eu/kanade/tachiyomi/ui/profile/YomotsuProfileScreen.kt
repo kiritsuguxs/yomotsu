@@ -54,6 +54,7 @@ class YomotsuProfileScreen : Screen() {
                     totalWatchDurationMs = currentState.totalWatchDurationMs,
                     unlockedAchievements = currentState.unlockedAchievements,
                     lockedAchievements = currentState.lockedAchievements,
+                    achievementStats = currentState.achievementStats,
                     equippedTitle = currentState.equippedTitle,
                     unlockedTitles = currentState.unlockedTitles,
                     avatarUri = currentState.avatarUri,

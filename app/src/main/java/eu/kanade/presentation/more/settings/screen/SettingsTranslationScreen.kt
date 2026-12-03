@@ -13,8 +13,12 @@ import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import eu.kanade.translation.translator.TextTranslatorLanguage
 import eu.kanade.translation.translator.TextTranslators
 import eu.kanade.translation.translator.TranslationFallbackEngine
+import eu.kanade.translation.TranslationManager
+import eu.kanade.translation.model.Translation
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import tachiyomi.core.common.preference.Preference as PreferenceData
 import tachiyomi.domain.translation.TranslationLlmProvider
 import tachiyomi.domain.translation.TranslationPreferences
@@ -53,6 +57,8 @@ object SettingsTranslationScreen : SearchableSettings {
     @Composable
     override fun getPreferences(): List<Preference> {
         val translationPreferences = remember { Injekt.get<TranslationPreferences>() }
+        val translationManager = remember { Injekt.get<TranslationManager>() }
+        val translationQueue by translationManager.queueState.collectAsState()
         var llmModelPickerTarget by remember {
             mutableStateOf<Pair<TranslationLlmProvider, PreferenceData<String>>?>(null)
         }
@@ -95,8 +101,61 @@ object SettingsTranslationScreen : SearchableSettings {
                 translationPreferences = translationPreferences,
                 onLlmModelPicker = { provider, pref -> llmModelPickerTarget = provider to pref },
             ),
+            getAutoTranslationGroup(translationPreferences),
             getOcrEngineGroup(translationPreferences),
-            getTranslatioAdvancedGroup(translationPreferences),
+            getTranslatioAdvancedGroup(translationPreferences, translationQueue),
+        )
+    }
+
+    @Composable
+    private fun getAutoTranslationGroup(
+        translationPreferences: TranslationPreferences,
+    ): Preference.PreferenceGroup {
+        val sourceLanguages = linkedMapOf(
+            "en" to stringResource(ATMR.strings.language_english),
+            "ja" to stringResource(ATMR.strings.language_japanese),
+            "ko" to stringResource(ATMR.strings.language_korean),
+            "zh" to stringResource(ATMR.strings.language_chinese),
+        )
+        return Preference.PreferenceGroup(
+            title = stringResource(ATMR.strings.pref_auto_translation_downloads),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.autoTranslateAfterDownload(),
+                    title = stringResource(ATMR.strings.pref_auto_translation_downloads),
+                    subtitle = stringResource(ATMR.strings.pref_auto_translation_downloads_summary),
+                ),
+                Preference.PreferenceItem.MultiSelectListPreference(
+                    preference = translationPreferences.autoTranslateSourceLanguages(),
+                    entries = sourceLanguages.toImmutableMap(),
+                    title = stringResource(ATMR.strings.pref_auto_translation_languages),
+                    subtitle = "%s",
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.autoTranslateOnlyWifi(),
+                    title = stringResource(ATMR.strings.pref_auto_translation_wifi),
+                    subtitle = stringResource(ATMR.strings.pref_auto_translation_wifi_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.autoTranslateOnlyCharging(),
+                    title = stringResource(ATMR.strings.pref_auto_translation_charging),
+                    subtitle = stringResource(ATMR.strings.pref_auto_translation_charging_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = translationPreferences.autoTranslateMaxParallelPages(),
+                    title = stringResource(ATMR.strings.pref_auto_translation_parallel),
+                    entries = mapOf(
+                        0 to stringResource(ATMR.strings.pref_ocr_order_auto),
+                        1 to "1",
+                        2 to "2",
+                        3 to "3",
+                        4 to "4",
+                        6 to "6",
+                        8 to "8",
+                        10 to "10",
+                    ).toImmutableMap(),
+                ),
+            ),
         )
     }
 
@@ -178,6 +237,7 @@ object SettingsTranslationScreen : SearchableSettings {
     private fun getOcrEngineGroup(
         translationPreferences: TranslationPreferences,
     ): Preference.PreferenceGroup {
+        val navigator = LocalNavigator.currentOrThrow
         return Preference.PreferenceGroup(
             title = stringResource(ATMR.strings.pref_group_ocr),
             preferenceItems = persistentListOf(
@@ -197,6 +257,34 @@ object SettingsTranslationScreen : SearchableSettings {
                     preference = translationPreferences.inpainterAot(),
                     title = stringResource(ATMR.strings.pref_inpainter_aot),
                     subtitle = stringResource(ATMR.strings.pref_inpainter_aot_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.hybridInpainting(),
+                    title = stringResource(ATMR.strings.pref_translation_hybrid_inpainting),
+                    subtitle = stringResource(ATMR.strings.pref_translation_hybrid_inpainting_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = translationPreferences.ocrReadingOrderMode(),
+                    title = stringResource(ATMR.strings.pref_ocr_reading_order),
+                    entries = mapOf(
+                        0 to stringResource(ATMR.strings.pref_ocr_order_auto),
+                        1 to stringResource(ATMR.strings.pref_ocr_order_rtl),
+                        2 to stringResource(ATMR.strings.pref_ocr_order_ltr),
+                    ).toImmutableMap(),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = translationPreferences.ocrPerformanceProfile(),
+                    title = stringResource(ATMR.strings.pref_ocr_performance_profile),
+                    entries = mapOf(
+                        0 to stringResource(ATMR.strings.pref_ocr_order_auto),
+                        1 to stringResource(ATMR.strings.pref_ocr_profile_light),
+                        2 to stringResource(ATMR.strings.pref_ocr_profile_quality),
+                    ).toImmutableMap(),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(ATMR.strings.ocr_models_title),
+                    subtitle = stringResource(ATMR.strings.ocr_models_summary),
+                    onClick = { navigator.push(SettingsOcrModelsScreen) },
                 ),
             ),
         )
@@ -299,10 +387,19 @@ object SettingsTranslationScreen : SearchableSettings {
     @Composable
     private fun getTranslatioAdvancedGroup(
         translationPreferences: TranslationPreferences,
+        translationQueue: List<Translation>,
     ): Preference.PreferenceGroup {
+        val waiting = translationQueue.count {
+            it.status == Translation.State.QUEUE || it.status == Translation.State.TRANSLATING
+        }
+        val completed = translationQueue.count { it.status == Translation.State.TRANSLATED }
         return Preference.PreferenceGroup(
             title = stringResource(ATMR.strings.pref_group_advanced),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(ATMR.strings.pref_translation_queue),
+                    subtitle = stringResource(ATMR.strings.pref_translation_queue_summary, waiting, completed),
+                ),
                 Preference.PreferenceItem.EditTextPreference(
                     preference = translationPreferences.translationEngineTemperature(),
                     title = stringResource(ATMR.strings.pref_engine_temperature),
@@ -310,6 +407,16 @@ object SettingsTranslationScreen : SearchableSettings {
                 Preference.PreferenceItem.EditTextPreference(
                     preference = translationPreferences.translationEngineMaxOutputTokens(),
                     title = stringResource(ATMR.strings.pref_engine_max_output),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.translationStrictOfflineMode(),
+                    title = stringResource(ATMR.strings.pref_translation_offline_only),
+                    subtitle = stringResource(ATMR.strings.pref_translation_offline_only_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = translationPreferences.onlineTranslationConsentGranted(),
+                    title = stringResource(ATMR.strings.pref_translation_online_consent),
+                    subtitle = stringResource(ATMR.strings.pref_translation_online_consent_summary),
                 ),
             ),
         )
@@ -350,6 +457,7 @@ object SettingsTranslationScreen : SearchableSettings {
         return when (engine) {
             OcrEngineType.ML_KIT -> stringResource(ATMR.strings.ocr_mlkit)
             OcrEngineType.PADDLE_OCR -> stringResource(ATMR.strings.ocr_paddle_english)
+            OcrEngineType.AUTO_SMART -> stringResource(ATMR.strings.ocr_auto_smart)
         }
     }
 

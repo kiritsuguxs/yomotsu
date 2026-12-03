@@ -88,6 +88,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import eu.kanade.presentation.util.toDurationString
 import eu.kanade.tachiyomi.data.profile.AchievementCategory
+import eu.kanade.tachiyomi.data.profile.AchievementStats
 import eu.kanade.tachiyomi.data.profile.ProfilePresetAvatar
 import eu.kanade.tachiyomi.data.profile.ProfilePresetBanner
 import eu.kanade.tachiyomi.data.profile.ProfilePresets
@@ -130,6 +131,7 @@ fun UserProfileScreen(
     totalWatchDurationMs: Long = 0L,
     unlockedAchievements: List<YomotsuAchievement>,
     lockedAchievements: List<YomotsuAchievement>,
+    achievementStats: AchievementStats = AchievementStats(),
     equippedTitle: YomotsuTitle,
     unlockedTitles: List<YomotsuTitle>,
     avatarUri: String?,
@@ -1245,14 +1247,14 @@ fun UserProfileScreen(
             // CONQUISTAS DESBLOQUEADAS
             items(displayUnlocked) { achievement ->
                 Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    AchievementItem(achievement, isUnlocked = true)
+                    AchievementItem(achievement, isUnlocked = true, stats = achievementStats)
                 }
             }
 
             // CONQUISTAS BLOQUEADAS
             items(displayLocked) { achievement ->
                 Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    AchievementItem(achievement, isUnlocked = false)
+                    AchievementItem(achievement, isUnlocked = false, stats = achievementStats)
                 }
             }
         }
@@ -1348,13 +1350,15 @@ fun StatBox(
 }
 
 @Composable
-fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean) {
+fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats: AchievementStats) {
     val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isUnlocked) 0.1f else 0.05f)
     val contentColor = if (isUnlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val icon = if (isUnlocked) achievement.category.icon else Icons.Outlined.Lock
 
     val localizedName = getLocalizedAchievementName(achievement)
     val localizedDesc = getLocalizedAchievementDesc(achievement)
+    val (currentProgress, targetProgress) = achievement.progress(stats)
+    val progressFraction = currentProgress.toFloat() / targetProgress.coerceAtLeast(1)
 
     val modifier = Modifier.fillMaxWidth()
 
@@ -1372,6 +1376,29 @@ fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean) {
                 Column {
                     Text(localizedName, fontWeight = FontWeight.Bold, color = contentColor, fontSize = 16.sp)
                     Text(localizedDesc, fontSize = 12.sp, color = contentColor)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = getAchievementTierName(achievement.tier),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = achievement.tier.color,
+                        )
+                        Text(
+                            text = stringResource(MR.strings.profile_achievement_progress, currentProgress, targetProgress),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { progressFraction.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                        color = achievement.tier.color,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
                 }
             }
         }
@@ -1389,10 +1416,41 @@ fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean) {
                 Column {
                     Text(localizedName, fontWeight = FontWeight.Bold, color = contentColor, fontSize = 16.sp)
                     Text(localizedDesc, fontSize = 12.sp, color = contentColor)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = getAchievementTierName(achievement.tier),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(MR.strings.profile_achievement_progress, currentProgress, targetProgress),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { progressFraction.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                        color = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun getAchievementTierName(tier: eu.kanade.tachiyomi.data.profile.Tier): String = when (tier) {
+    eu.kanade.tachiyomi.data.profile.Tier.BRONZE -> stringResource(MR.strings.achievement_rarity_bronze)
+    eu.kanade.tachiyomi.data.profile.Tier.PRATA -> stringResource(MR.strings.achievement_rarity_silver)
+    eu.kanade.tachiyomi.data.profile.Tier.OURO -> stringResource(MR.strings.achievement_rarity_gold)
+    eu.kanade.tachiyomi.data.profile.Tier.RUBI -> stringResource(MR.strings.achievement_rarity_ruby)
 }
 
 @Composable

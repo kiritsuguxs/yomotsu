@@ -148,6 +148,7 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation(projects.ppocrSdk)
+    implementation(libs.onnxruntime.android)
     // Telegram TDLib (MTProto)
     implementation("com.github.tdlibx:td:1.8.6")
     implementation(libs.androidx.palette)

@@ -15,6 +15,8 @@ import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.model.Translation
 import eu.kanade.translation.model.TranslationBlock
 import eu.kanade.translation.model.TranslationPageEditor
+import eu.kanade.translation.model.TranslationProgress
+import eu.kanade.translation.model.TranslationStage
 import eu.kanade.translation.model.applyCustomizationGeometry
 import eu.kanade.translation.model.defaultCleanupRegion
 import eu.kanade.translation.model.defaultLayoutRegion
@@ -22,12 +24,12 @@ import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import eu.kanade.translation.translator.ComicTranslationContext
 import eu.kanade.translation.translator.TextTranslatorLanguage
 import eu.kanade.translation.translator.TextTranslators
-import tachiyomi.domain.translation.TranslationLlmProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
@@ -45,6 +47,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
+import tachiyomi.domain.translation.TranslationLlmProvider
 import tachiyomi.domain.translation.TranslationPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -61,14 +64,26 @@ class TranslationManager(
     private val translator = ChapterTranslator(context, provider, fileMutex = translationFileMutex)
     private val editorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    init {
+        activeInstance = this
+    }
+
     val isRunning: Boolean
         get() = translator.isRunning
+
+    val isPaused: Boolean
+        get() = translator.isPaused
 
     val queueState
         get() = translator.queueState
 
     fun translatorStart() = translator.start()
     fun translatorStop(reason: String? = null) = translator.stop(reason)
+    internal fun translatorStopOnSystemInterruption() = translator.stopOnSystemInterruption()
+    suspend fun ensureQueueRestored(): Int = translator.restorePersistedQueue()
+    fun hasNonPausedResumableJobs(): Boolean = translator.hasNonPausedResumableJobs()
+    fun hasPolicyDeferredJobs(): Boolean = translator.hasPolicyDeferredJobs()
+    fun wakeWaitingNetworkJobs(): Boolean = translator.wakeWaitingNetworkJobs()
 
     fun startTranslation() {
         if (queueState.value.isEmpty()) return
@@ -83,6 +98,10 @@ class TranslationManager(
     fun clearQueue() {
         translator.clearQueue()
         TranslationJob.stop(context)
+    }
+
+    fun trimMemory(level: Int) {
+        translator.trimMemory(level)
     }
 
     internal fun onTranslationWorkerFinished() {
@@ -106,10 +125,32 @@ class TranslationManager(
     ) {
         val source = sourceManager.get(manga.source)
         if (source is AnimeSource || source is INovelSource) return
-        val autoTranslateEnabled = translationPreferences.autoTranslateManga(manga.id).get()
-        if (!TranslationLaunchPolicy.canStart(origin, autoTranslateEnabled)) return
-        chapters.forEach { chapter -> translator.queueChapter(manga, chapter) }
-        startTranslation()
+        val decision = AutoTranslateDownloadPolicy.evaluateForDevice(
+            context = context,
+            preferences = translationPreferences,
+            origin = origin,
+            sourceLangRaw = source?.lang,
+            sourceId = manga.source,
+            mangaId = manga.id,
+        )
+        val shouldDeferForDevice = decision.reason == AutoTranslateDecisionReason.WAITING_FOR_WIFI ||
+            decision.reason == AutoTranslateDecisionReason.WAITING_FOR_CHARGING
+        if (!decision.shouldTranslate && !shouldDeferForDevice) {
+            android.util.Log.i(
+                "YomotsuAutoTranslate",
+                "Skipping chapter batch manga=${manga.title} origin=$origin reason=${decision.reason}",
+            )
+            return
+        }
+        chapters.forEach { chapter ->
+            translator.queueChapter(manga, chapter, origin)
+            if (shouldDeferForDevice) translator.deferAutoChapter(chapter.id, decision.reason)
+        }
+        if (shouldDeferForDevice) {
+            TranslationJob.schedulePolicyResume(context)
+        } else {
+            startTranslation()
+        }
     }
 
     fun getChapterTranslationStatus(
@@ -126,7 +167,90 @@ class TranslationManager(
         val translation = getQueuedTranslationOrNull(chapterId)
         if (translation != null) return translation.status
         if (isChapterTranslated(chapterName, scanlator, title, sourceId)) return Translation.State.TRANSLATED
+        val persisted = translator.getPersistedJobOrNull(chapterId)
+        if (persisted != null) {
+            return when (persisted.state) {
+                PersistedTranslationState.PENDING,
+                PersistedTranslationState.EXTRACTING_OCR,
+                PersistedTranslationState.TRANSLATING,
+                PersistedTranslationState.RENDERING,
+                PersistedTranslationState.FINALIZING,
+                PersistedTranslationState.WAITING_NETWORK,
+                PersistedTranslationState.WAITING_TRANSLATOR,
+                PersistedTranslationState.PAUSED,
+                -> Translation.State.QUEUE
+                PersistedTranslationState.FAILED -> Translation.State.ERROR
+                PersistedTranslationState.COMPLETED -> Translation.State.NOT_TRANSLATED
+                PersistedTranslationState.CANCELLED -> Translation.State.NOT_TRANSLATED
+            }
+        }
         return Translation.State.NOT_TRANSLATED
+    }
+
+    fun getChapterTranslationProgress(
+        chapterId: Long,
+        chapterName: String,
+        scanlator: String?,
+        title: String,
+        sourceId: Long,
+    ): TranslationProgress {
+        val source = sourceManager.get(sourceId)
+        if (source == null || source is AnimeSource || source is INovelSource) {
+            return TranslationProgress()
+        }
+        val live = getQueuedTranslationOrNull(chapterId)
+        if (live != null) return live.progress
+
+        val persisted = translator.getPersistedJobOrNull(chapterId)
+        if (isChapterTranslated(chapterName, scanlator, title, sourceId)) {
+            val pages = persisted?.totalPages?.takeIf { it > 0 } ?: 0
+            return TranslationProgress(
+                stage = TranslationStage.COMPLETED,
+                completedPages = pages,
+                totalPages = pages,
+                progressPercent = 100,
+            )
+        }
+        if (persisted == null || persisted.state == PersistedTranslationState.CANCELLED || persisted.state == PersistedTranslationState.COMPLETED) {
+            return TranslationProgress()
+        }
+        val stage = when (persisted.state) {
+            PersistedTranslationState.PENDING -> TranslationStage.QUEUED
+            PersistedTranslationState.EXTRACTING_OCR -> TranslationStage.RECOGNIZING_TEXT
+            PersistedTranslationState.TRANSLATING -> TranslationStage.TRANSLATING
+            PersistedTranslationState.RENDERING -> TranslationStage.APPLYING_TRANSLATION
+            PersistedTranslationState.FINALIZING -> TranslationStage.FINALIZING
+            PersistedTranslationState.WAITING_NETWORK -> TranslationStage.WAITING_NETWORK
+            PersistedTranslationState.WAITING_TRANSLATOR -> TranslationStage.WAITING_TRANSLATOR
+            PersistedTranslationState.PAUSED -> TranslationStage.PAUSED
+            PersistedTranslationState.FAILED -> TranslationStage.FAILED
+            PersistedTranslationState.COMPLETED -> TranslationStage.COMPLETED
+            PersistedTranslationState.CANCELLED -> TranslationStage.IDLE
+        }
+        val completed = persisted.completedStagePages.takeIf { it > 0 } ?: persisted.completedPages.size
+        return TranslationProgress(
+            stage = stage,
+            completedPages = completed.coerceIn(0, persisted.totalPages.coerceAtLeast(completed)),
+            totalPages = persisted.totalPages,
+            progressPercent = persisted.progressPercent,
+            resumeAtMs = persisted.resumeAtMs,
+            detailMessage = persisted.errorMessage,
+        )
+    }
+
+    fun resumeQueuedChapter(chapterId: Long): Boolean {
+        val resumed = translator.resumeChapterNow(chapterId)
+        if (resumed) startTranslation()
+        return resumed
+    }
+
+    internal fun stageProgressDemoEntries(
+        manga: Manga,
+        source: Source,
+        chapters: List<Chapter>,
+        stageSpecs: List<Triple<Translation.State, TranslationStage, Triple<Int, Int, Long?>>>,
+    ) {
+        translator.stageProgressDemoEntries(manga, source, chapters, stageSpecs)
     }
 
     fun isChapterTranslated(
@@ -224,7 +348,17 @@ class TranslationManager(
                 onResult = onResult,
             )
         },
-        updateBlockCustomization = { blockIndex, translation, backgroundColor, foregroundColor, widthScale, heightScale, offsetX, offsetY, onResult ->
+        updateBlockCustomization = {
+                blockIndex,
+                translation,
+                backgroundColor,
+                foregroundColor,
+                widthScale,
+                heightScale,
+                offsetX,
+                offsetY,
+                onResult,
+            ->
             updateBlockCustomization(
                 chapterName = chapterName,
                 scanlator = scanlator,
@@ -262,7 +396,10 @@ class TranslationManager(
                 require(cleanTranslation.isNotEmpty()) { "A tradução não pode ficar vazia." }
                 val added = translationFileMutex.withLock {
                     val file = provider.findTranslationFile(chapterName, scanlator, mangaTitle, source)
-                        ?: provider.getMangaDir(mangaTitle, source).createFile(provider.getTranslationFileName(chapterName, scanlator))
+                        ?: provider.getMangaDir(
+                            mangaTitle,
+                            source,
+                        ).createFile(provider.getTranslationFileName(chapterName, scanlator))
                         ?: error("Não foi possível criar o arquivo de tradução deste capítulo.")
                     val pages = readStoredPages(file).toMutableMap()
                     val page = pages.getOrPut(pageKey) {
@@ -422,7 +559,10 @@ class TranslationManager(
                         blockIndex = blockIndex,
                     ).copy(translation = "")
                 }
-                val fromLang = TextRecognizerLanguage.fromPref(translationPreferences.translateFromLanguage())
+                val fromLang = TextRecognizerLanguage.fromPref(
+                    translationPreferences.translateFromLanguage(),
+                    sourceLangCode = source.lang,
+                )
                 val toLang = TextTranslatorLanguage.fromPref(translationPreferences.translateToLanguage())
                 val comicContext = ComicTranslationContext(mangaTitle, chapterName)
                 // Retranslate means the user wants a fresh engine result. Remove
@@ -711,19 +851,34 @@ class TranslationManager(
     fun statusFlow(): Flow<Translation> = queueState
         .flatMapLatest { translations ->
             translations
-                .map { translation ->
-                    translation.statusFlow.drop(1).map { translation }
+                .flatMap { translation ->
+                    listOf(
+                        translation.statusFlow.drop(1).map { translation to translation.status to translation.progress },
+                        translation.progressFlow.drop(1).map { translation to translation.status to translation.progress },
+                    )
                 }
                 .merge()
+                .distinctUntilChanged()
+                .map { (pair, _) -> pair.first }
         }
         .onStart {
             emitAll(
-                queueState.value.filter { translation -> translation.status == Translation.State.TRANSLATING }.asFlow(),
+                queueState.value.filter { translation ->
+                    translation.status == Translation.State.TRANSLATING ||
+                        translation.progress.stage != TranslationStage.IDLE
+                }.asFlow(),
             )
         }
 
-    private companion object {
-        const val MANUAL_CHARACTERS_PER_LINE = 24f
+    companion object {
+        @Volatile
+        private var activeInstance: TranslationManager? = null
+
+        fun trimMemoryIfInitialized(level: Int) {
+            activeInstance?.trimMemory(level)
+        }
+
+        private const val MANUAL_CHARACTERS_PER_LINE = 24f
         const val MAX_MANUAL_TEXT_LINES = 4
         const val MANUAL_CHARACTER_WIDTH_RATIO = 0.013f
         const val MIN_MANUAL_WIDTH_RATIO = 0.22f

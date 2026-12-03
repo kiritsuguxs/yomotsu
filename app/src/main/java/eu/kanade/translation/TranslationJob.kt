@@ -1,20 +1,32 @@
 package eu.kanade.translation
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.PowerManager
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.translation.model.Translation
+import eu.kanade.translation.model.TranslationStage
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.TimeUnit
 
 class TranslationJob(context: Context, workerParams: WorkerParameters) : CoroutineWorker(context, workerParams) {
 
@@ -32,43 +44,125 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
     )
 
     override suspend fun doWork(): Result {
+        translationManager.ensureQueueRestored()
+        translationManager.wakeWaitingNetworkJobs()
         setForegroundSafely()
+
+        val wakeLock = runCatching {
+            val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG)?.apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }.getOrNull()
 
         var idleChecks = 0
         var initialStartRequested = true
-        try {
-            while (!isStopped) {
-                val translations = translationManager.queueState.value
-                val hasPendingChapters = translations.any {
-                    it.status == Translation.State.QUEUE || it.status == Translation.State.TRANSLATING
-                }
-                if (!translationManager.isRunning && (initialStartRequested || hasPendingChapters)) {
-                    translationManager.translatorStart()
-                    initialStartRequested = false
-                }
-
-                if (hasPendingChapters || translationManager.isRunning) {
+        val powerReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (translationManager.hasPolicyDeferredJobs() && translationManager.wakeWaitingNetworkJobs()) {
                     idleChecks = 0
-                } else {
-                    idleChecks++
-                    if (idleChecks >= IDLE_CHECKS_BEFORE_FINISH) break
+                    if (!translationManager.isRunning) translationManager.translatorStart()
                 }
-                delay(STATUS_POLL_INTERVAL_MS)
+            }
+        }
+        var powerReceiverRegistered = false
+        try {
+            powerReceiverRegistered = runCatching {
+                applicationContext.registerReceiver(
+                    powerReceiver,
+                    IntentFilter(Intent.ACTION_POWER_CONNECTED),
+                )
+                true
+            }.getOrDefault(false)
+            coroutineScope {
+                val networkJob = applicationContext.networkStateFlow()
+                    .onEach { net ->
+                        if (net.isOnline && translationManager.wakeWaitingNetworkJobs()) {
+                            idleChecks = 0
+                            if (!translationManager.isRunning) {
+                                translationManager.translatorStart()
+                            }
+                        }
+                    }
+                    .launchIn(this)
+
+                try {
+                    while (!isStopped) {
+                        if (wakeLock?.isHeld == false) {
+                            runCatching { wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS) }
+                        }
+                        val now = System.currentTimeMillis()
+                        val translations = translationManager.queueState.value
+                        val hasActiveChapters = translations.any {
+                            it.status == Translation.State.TRANSLATING ||
+                                (it.status == Translation.State.QUEUE && !isDeferredWaiting(it, now))
+                        }
+                        if (!translationManager.isRunning && (initialStartRequested || hasActiveChapters)) {
+                            translationManager.translatorStart()
+                            initialStartRequested = false
+                        }
+
+                        if (hasActiveChapters || translationManager.isRunning) {
+                            idleChecks = 0
+                        } else {
+                            idleChecks++
+                            if (idleChecks >= IDLE_CHECKS_BEFORE_FINISH) break
+                        }
+                        delay(STATUS_POLL_INTERVAL_MS)
+                    }
+                } finally {
+                    networkJob.cancel()
+                }
             }
         } finally {
+            if (powerReceiverRegistered) {
+                runCatching { applicationContext.unregisterReceiver(powerReceiver) }
+            }
+            runCatching {
+                if (wakeLock?.isHeld == true) wakeLock.release()
+            }
             if (isStopped) {
-                translationManager.translatorStop("Translation worker stopped")
+                translationManager.translatorStopOnSystemInterruption()
+                if (!translationManager.isPaused && translationManager.hasNonPausedResumableJobs()) {
+                    scheduleDelayedResume(applicationContext, 3_000L, requireNetwork = false)
+                }
             }
             translationManager.onTranslationWorkerFinished()
             notifier.dismissProgress()
+            if (!isStopped && !translationManager.isPaused && translationManager.hasNonPausedResumableJobs()) {
+                if (translationManager.hasPolicyDeferredJobs()) {
+                    schedulePolicyResume(applicationContext)
+                } else {
+                    scheduleDelayedResume(
+                        context = applicationContext,
+                        delayMs = RETRY_RESUME_DELAY_MS,
+                        requireNetwork = true,
+                    )
+                }
+            }
         }
         return Result.success()
     }
 
+    private fun isDeferredWaiting(translation: Translation, nowMs: Long): Boolean {
+        val progress = translation.progress
+        return when (progress.stage) {
+            TranslationStage.WAITING_TRANSLATOR -> (progress.resumeAtMs ?: Long.MAX_VALUE) > nowMs
+            TranslationStage.WAITING_NETWORK, TranslationStage.PAUSED -> true
+            else -> false
+        }
+    }
+
     companion object {
         private const val TAG = "ChapterTranslator"
-        private const val STATUS_POLL_INTERVAL_MS = 250L
-        private const val IDLE_CHECKS_BEFORE_FINISH = 4
+        private const val RESUME_TAG = "ChapterTranslatorResume"
+        private const val WAKE_LOCK_TAG = "Yomotsu:TranslationJob"
+        private const val WAKE_LOCK_TIMEOUT_MS = 30L * 60L * 1000L
+        private const val STATUS_POLL_INTERVAL_MS = 150L
+        private const val IDLE_CHECKS_BEFORE_FINISH = 2
+        private const val POLICY_RESUME_DELAY_MS = 2_000L
+        private const val RETRY_RESUME_DELAY_MS = 15L * 60L * 1000L
 
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<TranslationJob>()
@@ -78,8 +172,43 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
                 .enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
         }
 
+        fun scheduleDelayedResume(
+            context: Context,
+            delayMs: Long,
+            requireNetwork: Boolean = false,
+            requireWifi: Boolean = false,
+            requireCharging: Boolean = false,
+        ) {
+            val builder = OneTimeWorkRequestBuilder<TranslationJob>()
+                .addTag(RESUME_TAG)
+                .setInitialDelay(delayMs.coerceAtLeast(2_000L), TimeUnit.MILLISECONDS)
+            if (requireNetwork || requireWifi || requireCharging) {
+                val constraints = Constraints.Builder()
+                if (requireWifi) {
+                    constraints.setRequiredNetworkType(NetworkType.UNMETERED)
+                } else if (requireNetwork) {
+                    constraints.setRequiredNetworkType(NetworkType.CONNECTED)
+                }
+                if (requireCharging) constraints.setRequiresCharging(true)
+                builder.setConstraints(constraints.build())
+            }
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(RESUME_TAG, ExistingWorkPolicy.REPLACE, builder.build())
+        }
+
+        fun schedulePolicyResume(context: Context) {
+            val preferences: tachiyomi.domain.translation.TranslationPreferences = Injekt.get()
+            scheduleDelayedResume(
+                context = context,
+                delayMs = POLICY_RESUME_DELAY_MS,
+                requireWifi = preferences.autoTranslateOnlyWifi().get(),
+                requireCharging = preferences.autoTranslateOnlyCharging().get(),
+            )
+        }
+
         fun stop(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(TAG)
+            WorkManager.getInstance(context).cancelUniqueWork(RESUME_TAG)
         }
     }
 }

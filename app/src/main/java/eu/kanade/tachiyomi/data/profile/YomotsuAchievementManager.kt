@@ -67,6 +67,31 @@ data class YomotsuAchievement(
     fun isUnlocked(chaptersRead: Int, mangasInLibrary: Int, downloads: Int): Boolean {
         return isUnlocked(AchievementStats(chaptersRead = chaptersRead, mangasInLibrary = mangasInLibrary, downloads = downloads))
     }
+
+    fun progress(stats: AchievementStats): Pair<Int, Int> {
+        val target = Regex("\\d+").find(description)?.value?.toIntOrNull() ?: 1
+        val current = when (category) {
+            AchievementCategory.READING -> stats.chaptersRead
+            AchievementCategory.COLLECTION -> stats.mangasInLibrary
+            AchievementCategory.DOWNLOADS -> stats.downloads
+            AchievementCategory.NOVEL -> when {
+                id.startsWith("novel_read") -> stats.novelChaptersRead
+                id.startsWith("novel_lib") -> stats.novelsInLibrary
+                id.startsWith("novel_dl") -> stats.novelDownloads
+                else -> 0
+            }
+            AchievementCategory.ANIME -> when {
+                id.startsWith("anime_watch") -> stats.episodesWatched
+                id.startsWith("anime_lib") -> stats.animesInLibrary
+                id.startsWith("anime_dl") -> stats.animeDownloads
+                else -> 0
+            }
+            AchievementCategory.HARDCORE,
+            AchievementCategory.SPECIAL,
+            -> if (isUnlocked(stats)) target else 0
+        }
+        return current.coerceAtLeast(0).coerceAtMost(target) to target
+    }
 }
 
 object YomotsuAchievementManager {

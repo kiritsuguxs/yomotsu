@@ -5,6 +5,7 @@ import tachiyomi.core.common.preference.Preference
 enum class OcrEngineType(val preferenceValue: Int) {
     ML_KIT(0),
     PADDLE_OCR(1),
+    AUTO_SMART(2),
     ;
 
     fun supports(language: TextRecognizerLanguage): Boolean = true

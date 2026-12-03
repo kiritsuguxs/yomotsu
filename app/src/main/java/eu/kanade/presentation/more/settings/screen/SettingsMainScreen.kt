@@ -208,10 +208,10 @@ object SettingsMainScreen : Screen() {
             screen = SettingsDownloadScreen,
         ),
         Item(
-            titleRes = MR.strings.pref_telegram_cloud,
-            subtitleRes = MR.strings.pref_telegram_cloud, // Can reuse the same string for subtitle for now
+            titleRes = MR.strings.pref_telegram,
+            subtitleRes = MR.strings.pref_telegram_summary,
             icon = Icons.Outlined.CloudUpload,
-            screen = SettingsTelegramCloudScreen,
+            screen = SettingsTelegramScreen,
         ),
         Item(
             titleRes = ATMR.strings.pref_category_translations,

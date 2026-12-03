@@ -13,6 +13,7 @@ object OcrEngineFactory {
         return when (type) {
             OcrEngineType.ML_KIT -> MlKitOcrEngine(context, language)
             OcrEngineType.PADDLE_OCR -> PaddleOcrEngine(context, language)
+            OcrEngineType.AUTO_SMART -> SmartOcrEngine(context, language)
         }
     }
 }
