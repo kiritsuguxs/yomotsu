@@ -466,7 +466,7 @@ class TelegramSource(
         val chatId = preferences.chatId.get().toLongOrNull() ?: return@withContext emptyList()
 
         telegramCloudManager.showNotification("Telegram", "Baixando capítulo da nuvem...", ongoing = true)
-        val downloadedPath = telegramCloudManager.downloadChapterFile(mangaTitle, cloudChapter, chatId)
+        val downloadedPath = telegramCloudManager.downloadChapterFile(mangaTitle, cloudChapter, chatId, isNovel = cloudManga.isNovel)
         if (downloadedPath.isNullOrBlank()) {
             telegramCloudManager.showNotification("Telegram", "Falha ao baixar da nuvem.", autoDismiss = true)
             return@withContext emptyList()

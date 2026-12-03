@@ -486,7 +486,7 @@ class TelegramCloudManagerScreen : Screen() {
                                                             onClick = {
                                                                 scope.launch {
                                                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_deleting_chapter, chapter.name))
-                                                                    cloudManager.deleteChapter(manga.title, chapter)
+                                                                    cloudManager.deleteChapter(manga.title, chapter, isNovel = manga.isNovel)
                                                                     mangas = cloudManager.getCloudIndex()
                                                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_deleted, chapter.name))
                                                                 }
@@ -569,7 +569,7 @@ class TelegramCloudManagerScreen : Screen() {
                             mangaToDelete = null
                             scope.launch {
                                 snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_deleting_manga, title))
-                                val ok = cloudManager.deleteManga(title)
+                                val ok = cloudManager.deleteManga(title, isNovel = target.isNovel)
                                 mangas = cloudManager.getCloudIndex()
                                 if (ok) {
                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_manga_deleted, title))

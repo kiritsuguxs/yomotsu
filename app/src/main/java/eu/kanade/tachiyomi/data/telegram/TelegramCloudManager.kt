@@ -162,7 +162,12 @@ data class CloudManga(
     val coverUrl: String = "",
     val chapters: MutableList<CloudChapter> = mutableListOf(),
     val isNovel: Boolean = false,
-)
+) {
+    val key: String get() = "${if (isNovel) "novel" else "manga"}:${title.lowercase(java.util.Locale.ROOT)}"
+
+    fun matches(title: String, isNovel: Boolean): Boolean =
+        this.isNovel == isNovel && this.title.equals(title, ignoreCase = true)
+}
 
 class TelegramCloudManager(
     private val context: Context,
@@ -914,10 +919,10 @@ class TelegramCloudManager(
         }
     }
 
-    suspend fun removeChapterFromIndex(mangaTitle: String, chapterName: String) = indexMutex.withLock {
+    suspend fun removeChapterFromIndex(mangaTitle: String, chapterName: String, isNovel: Boolean = false) = indexMutex.withLock {
         withContext(Dispatchers.IO) {
             val current = getCloudIndex().toMutableList()
-            val manga = current.find { it.title.equals(mangaTitle, ignoreCase = true) } ?: return@withContext
+            val manga = current.find { it.matches(mangaTitle, isNovel) } ?: return@withContext
             manga.chapters.removeAll { it.name.equals(chapterName, ignoreCase = true) }
             if (manga.chapters.isEmpty()) {
                 current.remove(manga)
@@ -967,7 +972,7 @@ class TelegramCloudManager(
     ) = indexMutex.withLock {
         withContext(Dispatchers.IO) {
             val current = getCloudIndex().toMutableList()
-            var manga = current.find { it.title.equals(mangaTitle, ignoreCase = true) }
+            var manga = current.find { it.matches(mangaTitle, isNovel) }
             if (manga == null) {
                 manga = CloudManga(
                     title = mangaTitle,
@@ -985,11 +990,6 @@ class TelegramCloudManager(
                 if (manga.coverUrl.isBlank() && coverUrl.isNotBlank()) {
                     mIdx = current.indexOf(manga)
                     manga = manga.copy(coverUrl = coverUrl)
-                    current[mIdx] = manga
-                }
-                if (!manga.isNovel && isNovel) {
-                    mIdx = current.indexOf(manga)
-                    manga = manga.copy(isNovel = true)
                     current[mIdx] = manga
                 }
             }
@@ -1023,7 +1023,7 @@ class TelegramCloudManager(
         }
     }
 
-    suspend fun deleteChapter(mangaTitle: String, chapter: CloudChapter): Boolean = withContext(Dispatchers.IO) {
+    suspend fun deleteChapter(mangaTitle: String, chapter: CloudChapter, isNovel: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val chatId = preferences.chatId.get().toLongOrNull() ?: 0L
         if (chatId != 0L && chapter.messageId != 0L) {
             val targetId = if (chapter.messageId in 1..1048575L) chapter.messageId shl 20 else chapter.messageId
@@ -1035,15 +1035,15 @@ class TelegramCloudManager(
                 logcat(LogPriority.ERROR, e) { "Erro ao deletar mensagem no Telegram" }
             }
         }
-        removeChapterFromIndex(mangaTitle, chapter.name)
+        removeChapterFromIndex(mangaTitle, chapter.name, isNovel)
         true
     }
 
-    suspend fun deleteManga(mangaTitle: String): Boolean = indexMutex.withLock {
+    suspend fun deleteManga(mangaTitle: String, isNovel: Boolean = false): Boolean = indexMutex.withLock {
         withContext(Dispatchers.IO) {
             val chatId = preferences.chatId.get().toLongOrNull() ?: 0L
             val current = getCloudIndex().toMutableList()
-            val manga = current.find { it.title.equals(mangaTitle, ignoreCase = true) } ?: return@withContext false
+            val manga = current.find { it.matches(mangaTitle, isNovel) } ?: return@withContext false
 
             if (chatId != 0L) {
                 val msgIds = manga.chapters.map { chap ->
@@ -1356,11 +1356,9 @@ class TelegramCloudManager(
         }
     }
 
-    suspend fun findMessageInChat(chatId: Long, mangaTitle: String, chapterName: String): TdApi.Message? {
+    suspend fun findMessageInChat(chatId: Long, mangaTitle: String, chapterName: String, isNovel: Boolean = false): TdApi.Message? {
         var fromMessageId = 0L
         var iterations = 0
-        val cleanChapterName = chapterName.removeSuffix(".cbz").removeSuffix(".zip").trim()
-        val chapterNumOnly = cleanChapterName.replace(Regex("""(?i)cap[íi]tulo\s*"""), "").trim()
 
         while (iterations < 50) {
             val messages = suspendCancellableCoroutine<Array<TdApi.Message>> { cont ->
@@ -1376,11 +1374,7 @@ class TelegramCloudManager(
                 if (content is TdApi.MessageDocument) {
                     val caption = content.caption.text
                     val fn = content.document.fileName ?: ""
-                    val combined = "$caption $fn"
-                    val matchesTitle = combined.contains(mangaTitle, ignoreCase = true)
-                    val matchesCap = combined.contains(cleanChapterName, ignoreCase = true) ||
-                        (chapterNumOnly.isNotBlank() && Regex("""(?i)\bcap(?:[íi]tulo)?\s*0*$chapterNumOnly\b""").containsMatchIn(combined))
-                    matchesTitle && matchesCap
+                    TelegramChapterIdentity.matches(caption, fn, mangaTitle, chapterName, isNovel)
                 } else false
             }
             if (found != null) return found
@@ -1395,7 +1389,8 @@ class TelegramCloudManager(
     suspend fun downloadChapterFile(
         mangaTitle: String,
         chapter: CloudChapter,
-        chatId: Long
+        chatId: Long,
+        isNovel: Boolean = false,
     ): String? {
         lastDownloadError = null
 
@@ -1451,14 +1446,14 @@ class TelegramCloudManager(
 
         // Se falhar ou messageId for 0, varre o historico recente do canal
         if (message == null && chatId != 0L) {
-            message = findMessageInChat(chatId, mangaTitle, chapter.name)
+            message = findMessageInChat(chatId, mangaTitle, chapter.name, isNovel)
             if (message != null) {
                 val foundDoc = (message.content as? TdApi.MessageDocument)?.document?.document
                 val foundFileId = foundDoc?.id ?: 0
                 val foundRemoteId = foundDoc?.remote?.id ?: ""
                 CoroutineScope(Dispatchers.IO).launch {
                     val current = getCloudIndex().toMutableList()
-                    val m = current.find { it.title.equals(mangaTitle, ignoreCase = true) }
+                    val m = current.find { it.matches(mangaTitle, isNovel) }
                     val ch = m?.chapters?.find { it.name.equals(chapter.name, ignoreCase = true) }
                     if (ch != null) {
                         val updated = ch.copy(
@@ -1710,7 +1705,7 @@ class TelegramCloudManager(
         val cleanName = chapter.name.removeSuffix(".cbz").removeSuffix(".zip").removeSuffix(".pdf").removeSuffix(".epub")
         val chapterFilename = DiskUtil.buildValidFilename(cleanName) + targetExt
 
-        val downloadedPath = downloadChapterFile(mangaTitle, chapter, targetChatId)
+        val downloadedPath = downloadChapterFile(mangaTitle, chapter, targetChatId, isNovel = cloudManga.isNovel)
         if (downloadedPath.isNullOrBlank()) return@withContext false
 
         val sourceFile = File(downloadedPath)
@@ -1779,7 +1774,7 @@ class TelegramCloudManager(
                     continue
                 }
 
-                val downloadedPath = downloadChapterFile(mangaTitle, chapter, targetChatId) ?: continue
+                val downloadedPath = downloadChapterFile(mangaTitle, chapter, targetChatId, isNovel = cloudManga?.isNovel == true) ?: continue
                 val sourceFile = File(downloadedPath)
                 if (sourceFile.exists() && sourceFile.length() > 0L) {
                     existingFile?.delete()
@@ -1851,7 +1846,7 @@ class TelegramCloudManager(
             showNotification("Nuvem Telegram", "Restaurando da Nuvem: $mangaTitle - $chapterName", ongoing = true)
             var success = false
             try {
-                val downloadedPath = downloadChapterFile(mangaTitle, cloudChapter, targetChatId)
+                val downloadedPath = downloadChapterFile(mangaTitle, cloudChapter, targetChatId, isNovel = cloudManga?.isNovel == true)
                 if (downloadedPath.isNullOrBlank()) {
                     showNotification("Nuvem Telegram", "Falha ao restaurar: $mangaTitle - $chapterName", autoDismiss = true)
                     return@withContext false
