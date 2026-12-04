@@ -2,14 +2,11 @@ package eu.kanade.tachiyomi.extension.util
 
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
-import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.extension.installer.Installer
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +38,6 @@ internal class ExtensionInstaller(
     private val scope = CoroutineScope(Dispatchers.IO)
     private val activeJobs = mutableMapOf<String, Job>()
     private val activeSteps = mutableMapOf<Long, MutableStateFlow<InstallStep>>()
-    private val extensionInstaller = Injekt.get<BasePreferences>().extensionInstaller
-
     private val httpClient: OkHttpClient = Injekt.get<NetworkHelper>().client
 
     /**
@@ -53,6 +48,7 @@ internal class ExtensionInstaller(
      * @param extension The extension to install.
      * @param isUpdateForPrivatelyInstalled If this is an update for a privately installed extension
      */
+    @Suppress("UNUSED_PARAMETER")
     fun downloadAndInstall(
         url: String,
         extension: Extension,
@@ -81,7 +77,7 @@ internal class ExtensionInstaller(
                 }
 
                 step.value = InstallStep.Installing
-                installApk(downloadId, tmpFile, isUpdateForPrivatelyInstalled, isAnime = extension.isAnime)
+                installApk(downloadId, tmpFile)
             } catch (e: CancellationException) {
                 tmpFile.delete()
                 throw e
@@ -106,47 +102,9 @@ internal class ExtensionInstaller(
             }
     }
 
-    /**
-     * Starts an intent to install the extension at the given uri.
-     *
-     * @param tempFile The file of the extension to install. Delete after use.
-     * @param isUpdateForPrivatelyInstalled If this install is an update for a privately installed extension
-     */
-    private suspend fun installApk(
-        downloadId: Long,
-        tempFile: File,
-        isUpdateForPrivatelyInstalled: Boolean = false,
-        isAnime: Boolean = false,
-    ) {
-        if (isUpdateForPrivatelyInstalled || isAnime || extensionInstaller.get() == BasePreferences.ExtensionInstaller.PRIVATE) {
-            installApkPrivately(downloadId, tempFile)
-            return
-        }
-
-        when (val installer = extensionInstaller.get()) {
-            BasePreferences.ExtensionInstaller.LEGACY -> {
-                val intent = Intent(context, ExtensionInstallActivity::class.java)
-                    .setDataAndType(tempFile.getUriCompat(context), APK_MIME)
-                    .putExtra(EXTRA_DOWNLOAD_ID, downloadId)
-                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-
-                context.startActivity(intent)
-            }
-
-            BasePreferences.ExtensionInstaller.PRIVATE -> {
-                installApkPrivately(downloadId, tempFile)
-            }
-
-            else -> {
-                val intent = ExtensionInstallService.getIntent(
-                    context,
-                    downloadId,
-                    tempFile.getUriCompat(context),
-                    installer,
-                )
-                ContextCompat.startForegroundService(context, intent)
-            }
-        }
+    private suspend fun installApk(downloadId: Long, tempFile: File) {
+        // Keep downloaded extensions in Yomotsu's private storage without opening the system installer.
+        installApkPrivately(downloadId, tempFile)
     }
 
     private suspend fun installApkPrivately(downloadId: Long, tempFile: File) {

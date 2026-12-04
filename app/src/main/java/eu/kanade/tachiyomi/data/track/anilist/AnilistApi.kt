@@ -202,10 +202,11 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
 
     suspend fun findLibManga(track: Track, userid: Int): Track? {
         return withIOContext {
+            val mediaType = if (track.tracking_url.contains("/anime", ignoreCase = true)) "ANIME" else "MANGA"
             val query = $$"""
-            |query ($id: Int!, $manga_id: Int!) {
+            |query ($id: Int!, $manga_id: Int!, $type: MediaType!) {
                 |Page {
-                    |mediaList(userId: $id, type: MANGA, mediaId: $manga_id) {
+                    |mediaList(userId: $id, type: $type, mediaId: $manga_id) {
                         |id
                         |status
                         |scoreRaw: score(format: POINT_100)
@@ -232,6 +233,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                             |format
                             |status
                             |chapters
+                            |episodes
                             |description
                             |startDate {
                                 |year
@@ -262,6 +264,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                 putJsonObject("variables") {
                     put("id", userid)
                     put("manga_id", track.remote_id)
+                    put("type", mediaType)
                 }
             }
             with(json) {

@@ -71,6 +71,7 @@ data class ALUserManga(
         last_chapter_read = chaptersRead.toDouble()
         library_id = libraryId
         total_chapters = manga.totalChapters
+        tracking_url = manga.toTrack().tracking_url
         private = this@ALUserManga.private
     }
 
