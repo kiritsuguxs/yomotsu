@@ -84,6 +84,24 @@ class OcrModelManager(private val context: Context) {
             requiresArm64 = false,
         ),
         PackSpec(
+            id = PACK_PPOCR_MEDIUM_V6,
+            title = "PaddleOCR PP-OCRv6 Medium",
+            subtitle = "Maior precisão para EN/JA/ZH; pacote opcional (~139 MB). Selecione nas preferências de OCR.",
+            relativeDir = PADDLE_MEDIUM_RELATIVE_DIR,
+            assets = PADDLE_MEDIUM_ASSETS,
+            bundled = false,
+            requiresArm64 = false,
+        ),
+        PackSpec(
+            id = PACK_BABERU,
+            title = "Baberu OCR (balões)",
+            subtitle = "Especialista em balões EN/JA/ZH (~122 MB); usa Paddle para localizar o texto.",
+            relativeDir = BABERU_RELATIVE_DIR,
+            assets = BABERU_ASSETS,
+            bundled = false,
+            requiresArm64 = false,
+        ),
+        PackSpec(
             id = PACK_MANGA_OCR_JP,
             title = "Manga-OCR Mobile (Especialista Japonês)",
             subtitle = "Resgate offline para japonês vertical, furigana e fontes estilizadas (~64,7 MB, Apache-2.0)",
@@ -342,11 +360,40 @@ class OcrModelManager(private val context: Context) {
     companion object {
         const val PACK_PPOCR_BUNDLED = "ppocr_v6_bundled"
         const val PACK_PPOCR_KO_V5 = "ppocr_korean_v5"
+        const val PACK_PPOCR_MEDIUM_V6 = "ppocr_medium_v6"
+        const val PACK_BABERU = "baberu_ocr"
         const val PACK_MANGA_OCR_JP = "manga_ocr_mobile_jp"
         const val PACK_DBNET_V3 = "dbnet_v3_native"
         const val PACK_AOT_INPAINT = "aot_gan_inpainter"
 
         const val MANGA_OCR_RELATIVE_DIR = "models/manga-ocr-mobile"
+        const val PADDLE_MEDIUM_RELATIVE_DIR = "models/paddle-medium-v6"
+        const val BABERU_RELATIVE_DIR = "models/baberu-ocr"
+
+        private const val PADDLE_DET_REV = "61323801669c338b7891481ec7bac61ce31b576a"
+        private const val PADDLE_REC_REV = "50c7eacafc52fa7bcf4194e8cd08e46f8558504b"
+        private const val BABERU_REV = "b9868433dbda3ed9ba1357d008599ff4ada873d5"
+
+        val PADDLE_MEDIUM_ASSETS = listOf(
+            DbnetModelAsset("det.onnx", "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/$PADDLE_DET_REV/inference.onnx", 62_032_837L, "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1"),
+            DbnetModelAsset("rec.onnx", "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/$PADDLE_REC_REV/inference.onnx", 76_554_979L, "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"),
+            DbnetModelAsset("rec.yml", "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/$PADDLE_REC_REV/inference.yml", 150_580L, "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129"),
+        )
+
+        val BABERU_ASSETS = listOf(
+            DbnetModelAsset("vision_int4.onnx", "https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/$BABERU_REV/onnx/vision_int4.onnx", 52_293_486L, "1967ecef502e4c1e1e7c512ea0a2e06396b39ded87a8a9cc77bd7db2e981a361"),
+            DbnetModelAsset("decoder_prefill_int8.onnx", "https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/$BABERU_REV/onnx/decoder_prefill_int8.onnx", 35_133_596L, "187a59cb61d3870f1f97c9eb027eb34ff19d023fba801cda113a13870be0b724"),
+            DbnetModelAsset("decoder_step_int8.onnx", "https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/$BABERU_REV/onnx/decoder_step_int8.onnx", 34_715_466L, "46640b0b3db77f0f0eef660bbe5dc9126a5e0fb49eb2786b2edba7b0371d9769"),
+            DbnetModelAsset("vocab.json", "https://huggingface.co/genshiai-daichi/baberu-ocr/resolve/$BABERU_REV/tokenizer/vocab.json", 130_761L, "681de4eb83154a397af49e2ddae4705041b12a22e16fe00860b829e889e5f47c"),
+        )
+
+        fun isPaddleMediumInstalled(context: Context): Boolean = assetsInstalled(context, PADDLE_MEDIUM_RELATIVE_DIR, PADDLE_MEDIUM_ASSETS)
+        fun isBaberuInstalled(context: Context): Boolean = assetsInstalled(context, BABERU_RELATIVE_DIR, BABERU_ASSETS)
+
+        private fun assetsInstalled(context: Context, dirName: String, assets: List<DbnetModelAsset>): Boolean {
+            val dir = File(context.applicationContext.filesDir, dirName)
+            return assets.all { asset -> File(dir, asset.name).let { it.isFile && it.length() == asset.size } }
+        }
 
         val KOREAN_PPOCRV5_ASSETS = listOf(
             DbnetModelAsset(

@@ -190,7 +190,9 @@
     <string name="pref_translation_offline_only_summary">Block online translators and keep translation on this device.</string>
     <string name="pref_translation_online_consent">Allow online translators for downloads</string>
     <string name="pref_translation_online_consent_summary">Send recognized text to an online service during automatic translation.</string>
-    <string name="ocr_auto_smart">Smart offline OCR (experimental)</string>
+    <string name="ocr_auto_smart">Smart offline OCR</string>
+    <string name="ocr_paddle_medium">PaddleOCR v6 Medium (download required)</string>
+    <string name="ocr_baberu">Baberu OCR, manga balloons (download required)</string>
     <string name="pref_ocr_profile_light">Low memory</string>
     <string name="pref_ocr_profile_quality">Higher quality</string>
     <string name="pref_translation_queue">Translation queue</string>

@@ -50,6 +50,12 @@ data class ModelConfig(
             val lines = content.replace("\r\n", "\n").replace('\r', '\n').lines()
             val postProcessLine = lines.indexOfFirst { it.trim() == "PostProcess:" }
             if (postProcessLine < 0) {
+                // Script-specific Paddle models publish a plain, one-character-per-line dictionary.
+                if (assetPath.endsWith(".txt", ignoreCase = true)) {
+                    return lines.filter { it.isNotEmpty() }
+                        .takeIf { it.isNotEmpty() }
+                        ?: throw OCRError.ConfigParseFailed("Empty dictionary in $assetPath")
+                }
                 throw OCRError.ConfigParseFailed("Missing PostProcess in $assetPath")
             }
 

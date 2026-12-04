@@ -439,6 +439,8 @@ object SettingsTranslationScreen : SearchableSettings {
             OcrEngineType.ML_KIT -> stringResource(ATMR.strings.ocr_mlkit)
             OcrEngineType.PADDLE_OCR -> stringResource(ATMR.strings.ocr_paddle_english)
             OcrEngineType.AUTO_SMART -> stringResource(ATMR.strings.ocr_auto_smart)
+            OcrEngineType.PADDLE_MEDIUM -> stringResource(ATMR.strings.ocr_paddle_medium)
+            OcrEngineType.BABERU -> stringResource(ATMR.strings.ocr_baberu)
         }
     }
 

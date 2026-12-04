@@ -128,8 +128,12 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
                     scheduleDelayedResume(applicationContext, 3_000L, requireNetwork = false)
                 }
             }
-            translationManager.onTranslationWorkerFinished()
-            notifier.dismissProgress()
+            // A delayed resume worker may finish while the active chapter worker is still running.
+            // Its cleanup must not clear the other worker's progress notification/state.
+            if (!translationManager.isRunning) {
+                translationManager.onTranslationWorkerFinished()
+                notifier.dismissProgress()
+            }
             if (!isStopped && !translationManager.isPaused && translationManager.hasNonPausedResumableJobs()) {
                 if (translationManager.hasPolicyDeferredJobs()) {
                     schedulePolicyResume(applicationContext)

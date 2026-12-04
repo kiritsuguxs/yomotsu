@@ -6,9 +6,14 @@ enum class OcrEngineType(val preferenceValue: Int) {
     ML_KIT(0),
     PADDLE_OCR(1),
     AUTO_SMART(2),
+    PADDLE_MEDIUM(3),
+    BABERU(4),
     ;
 
-    fun supports(language: TextRecognizerLanguage): Boolean = true
+    fun supports(language: TextRecognizerLanguage): Boolean = when (this) {
+        PADDLE_MEDIUM, BABERU -> language != TextRecognizerLanguage.KOREAN
+        else -> true
+    }
 
     companion object {
         fun fromPreferenceValue(value: Int): OcrEngineType =

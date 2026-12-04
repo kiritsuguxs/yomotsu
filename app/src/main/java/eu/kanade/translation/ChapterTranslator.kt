@@ -711,7 +711,7 @@ class ChapterTranslator(
             val chapterNumber = synchronized(sessionLock) { completedChaptersInSession + 1 }
             notifier.onPreparing(translation.manga, translation.chapter.name, chapterNumber, currentSessionTotal())
             val translator = ensureTextTranslator(translation.fromLang, translation.toLang)
-            val strictOcrGrouping = selectedOcrType == OcrEngineType.PADDLE_OCR || selectedOcrType == OcrEngineType.AUTO_SMART
+            val strictOcrGrouping = selectedOcrType != OcrEngineType.ML_KIT
             val readingOrderMode = runCatching { translationPreferences.ocrReadingOrderMode().get() }.getOrDefault(0)
             val translationMangaDir = provider.getMangaDir(translation.manga.title, translation.source)
             val saveFile = provider.getTranslationFileName(translation.chapter.name, translation.chapter.scanlator)
@@ -1361,7 +1361,7 @@ class ChapterTranslator(
         val totalStart = System.nanoTime()
         val translator = ensureTextTranslator(fromLang, toLang)
         val translatorEngineName = TextTranslators.fromPref(translationPreferences.translationEngine()).name
-        val strictOcrGrouping = ocrType == OcrEngineType.PADDLE_OCR || ocrType == OcrEngineType.AUTO_SMART
+        val strictOcrGrouping = ocrType != OcrEngineType.ML_KIT
         val readingOrderMode = runCatching { translationPreferences.ocrReadingOrderMode().get() }.getOrDefault(0)
         val localSource = sourceManager.get(LocalSource.ID) ?: error("LocalSource unavailable")
         val mangaObj = Manga.create().copy(id = -kotlin.math.abs(chapterId), title = mangaTitle, source = localSource.id)

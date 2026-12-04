@@ -135,8 +135,29 @@ object SettingsOcrModelsScreen : Screen {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        text = "Os modelos baixados ficam disponíveis no aparelho. Escolha o modo de OCR na tela anterior; o pacote coreano é usado automaticamente para textos em coreano.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                items(packs, key = { it.id }) { pack ->
+                item {
+                    Text("Disponíveis no aparelho", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                items(packs.filter { it.state == ModelPackState.BUNDLED || it.state == ModelPackState.INSTALLED }, key = { "installed_${it.id}" }) { pack ->
+                    ModelPackCard(
+                        pack = pack,
+                        formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
+                        formattedInstalled = Formatter.formatShortFileSize(context, pack.installedBytes),
+                        onDownload = { manager.downloadPack(pack.id) },
+                        onPause = { manager.pauseOrCancel(pack.id) },
+                        onRemove = { manager.removePack(pack.id) },
+                    )
+                }
+                item {
+                    Text("Modelos para baixar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                items(packs.filter { it.state != ModelPackState.BUNDLED && it.state != ModelPackState.INSTALLED }, key = { "download_${it.id}" }) { pack ->
                     ModelPackCard(
                         pack = pack,
                         formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),

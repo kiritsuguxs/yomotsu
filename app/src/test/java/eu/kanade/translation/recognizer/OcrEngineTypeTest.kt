@@ -38,6 +38,18 @@ class OcrEngineTypeTest {
     }
 
     @Test
+    fun `optional engines retain stable preference ids and reject Korean`() {
+        assertEquals(OcrEngineType.PADDLE_MEDIUM, OcrEngineType.fromPreferenceValue(3))
+        assertEquals(OcrEngineType.BABERU, OcrEngineType.fromPreferenceValue(4))
+        for (type in listOf(OcrEngineType.PADDLE_MEDIUM, OcrEngineType.BABERU)) {
+            assertTrue(type.supports(TextRecognizerLanguage.ENGLISH))
+            assertTrue(type.supports(TextRecognizerLanguage.JAPANESE))
+            assertTrue(type.supports(TextRecognizerLanguage.CHINESE))
+            assertFalse(type.supports(TextRecognizerLanguage.KOREAN))
+        }
+    }
+
+    @Test
     fun `ml kit supports every existing source language`() {
         assertTrue(TextRecognizerLanguage.entries.all(OcrEngineType.ML_KIT::supports))
     }

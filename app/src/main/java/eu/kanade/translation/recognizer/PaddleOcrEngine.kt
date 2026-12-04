@@ -18,8 +18,9 @@ class PaddleOcrEngine(
     context: Context,
     override val language: TextRecognizerLanguage,
     private val detLimitSideLen: Int = 960,
+    private val medium: Boolean = false,
 ) : OcrEngine {
-    override val type = OcrEngineType.PADDLE_OCR
+    override val type = if (medium) OcrEngineType.PADDLE_MEDIUM else OcrEngineType.PADDLE_OCR
 
     private val appContext = context.applicationContext
     private val mutex = Mutex()
@@ -41,7 +42,17 @@ class PaddleOcrEngine(
                 val customRecConfig = java.io.File(langDir, "inference.yml").takeIf { it.exists() }
                     ?: java.io.File(langDir, "dict.txt")
                 val ocrConfig = com.paddle.ocr.PaddleOCRConfig(detLimitSideLen = detLimitSideLen)
-                val instance = if (customRecModel.exists() && customRecConfig.exists()) {
+                val mediumDir = java.io.File(appContext.filesDir, OcrModelManager.PADDLE_MEDIUM_RELATIVE_DIR)
+                val instance = if (medium) {
+                    PaddleOCR.create(
+                        appContext,
+                        ocrConfig,
+                        com.paddle.ocr.EngineConfig(),
+                        detModelAssetPath = java.io.File(mediumDir, "det.onnx").absolutePath,
+                        recModelAssetPath = java.io.File(mediumDir, "rec.onnx").absolutePath,
+                        recConfigAssetPath = java.io.File(mediumDir, "rec.yml").absolutePath,
+                    )
+                } else if (customRecModel.exists() && customRecConfig.exists()) {
                     PaddleOCR.create(
                         appContext,
                         ocrConfig,

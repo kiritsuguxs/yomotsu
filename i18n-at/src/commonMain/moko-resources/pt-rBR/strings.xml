@@ -190,7 +190,9 @@
     <string name="pref_translation_offline_only_summary">Bloqueia tradutores online e mantém a tradução no aparelho.</string>
     <string name="pref_translation_online_consent">Autorizar tradutores online nos downloads</string>
     <string name="pref_translation_online_consent_summary">Envia o texto reconhecido a um serviço online durante a tradução automática.</string>
-    <string name="ocr_auto_smart">OCR offline inteligente (experimental)</string>
+    <string name="ocr_auto_smart">OCR offline inteligente</string>
+    <string name="ocr_paddle_medium">PaddleOCR v6 Medium (requer download)</string>
+    <string name="ocr_baberu">Baberu OCR, balões de mangá (requer download)</string>
     <string name="pref_ocr_profile_light">Pouca memória</string>
     <string name="pref_ocr_profile_quality">Maior qualidade</string>
     <string name="pref_translation_queue">Fila de tradução</string>

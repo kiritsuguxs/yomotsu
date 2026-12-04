@@ -43,15 +43,13 @@ class ORTSessionManager(
         }
         try {
             val ortEnv = env ?: throw OCRError.ModelLoadFailed("OCR", Exception("Environment not initialized"))
-            val detBytes = readModelAsset(detAssetPath)
-            val recBytes = readModelAsset(recAssetPath)
             try {
-                detSession = ortEnv.createSession(detBytes, opts)
+                detSession = createModelSession(ortEnv, detAssetPath, opts)
             } catch (t: Throwable) {
                 throw OCRError.ModelLoadFailed("detection", t)
             }
             try {
-                recSession = ortEnv.createSession(recBytes, opts)
+                recSession = createModelSession(ortEnv, recAssetPath, opts)
             } catch (t: Throwable) {
                 detSession?.close()
                 detSession = null
@@ -104,13 +102,14 @@ class ORTSessionManager(
         }
     }
 
-    private fun readModelAsset(assetPath: String): ByteArray {
+    private fun createModelSession(ortEnv: OrtEnvironment, assetPath: String, opts: OrtSession.SessionOptions): OrtSession {
         val file = java.io.File(assetPath)
         if (file.exists() && file.isFile) {
-            return file.readBytes()
+            // Large optional models must be mapped by ORT instead of copied into the Java heap.
+            return ortEnv.createSession(file.absolutePath, opts)
         }
         return try {
-            context.assets.open(assetPath).use { it.readBytes() }
+            ortEnv.createSession(context.assets.open(assetPath).use { it.readBytes() }, opts)
         } catch (t: Throwable) {
             throw OCRError.ModelNotFound(assetPath, t)
         }
