@@ -1,4 +1,31 @@
 # Novidades do Yomotsu
+
+## 0.22.10
+
+🇧🇷 **Português (Brasil)**
+
+### 🛠️ Correções e melhorias
+
+- **Instalação de extensões:** novas instalações e atualizações passam a ser feitas no armazenamento privado do Yomotsu, sem abrir o instalador do Android. As extensões já instaladas pelo Android não são removidas automaticamente.
+- **Configurações de extensões:** removida a escolha do método de instalação, que não se aplica mais ao novo fluxo.
+- **AniList:** corrigido o acompanhamento de animes. A busca agora identifica corretamente anime e mangá e usa episódios ou capítulos conforme o tipo.
+- **Atualização de obras:** recuperação dos metadados internos da fonte quando estão ausentes. Respostas remotas vazias deixam de apagar a sinopse e os dados da obra já salvos.
+- **Backup:** mantido o suporte a extensões privadas na opção de backup e restauração de extensões, dentro dos limites atuais.
+
+---
+
+🇺🇸 **English**
+
+### 🛠️ Fixes and improvements
+
+- **Extension installation:** new extension installs and updates now use Yomotsu’s private storage without opening the Android installer. Extensions already installed through Android are not removed automatically.
+- **Extension settings:** removed the installer method selector, which no longer applies to the new flow.
+- **AniList:** fixed anime tracking. Lookups now identify anime and manga correctly and use episodes or chapters according to the media type.
+- **Series updates:** missing source metadata can now be recovered. Empty remote responses no longer erase the saved synopsis or series data.
+- **Backups:** support for private extensions remains available through the extension backup and restore option, within the current limits.
+
+---
+
 ## 0.22.9
 
 🇧🇷 **Português (Brasil)**
