@@ -136,13 +136,30 @@ object SettingsOcrModelsScreen : Screen {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Os modelos baixados ficam disponíveis no aparelho. Escolha o modo de OCR na tela anterior; o pacote coreano é usado automaticamente para textos em coreano.",
+                        text = stringResource(ATMR.strings.ocr_models_selection_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 item {
-                    Text("Disponíveis no aparelho", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(ATMR.strings.ocr_models_installed_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                item {
+                    Card(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Google ML Kit OCR", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                stringResource(ATMR.strings.ocr_models_mlkit_ocr_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(ATMR.strings.ocr_models_bundled_status),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                 }
                 items(packs.filter { it.state == ModelPackState.BUNDLED || it.state == ModelPackState.INSTALLED }, key = { "installed_${it.id}" }) { pack ->
                     ModelPackCard(
@@ -155,7 +172,7 @@ object SettingsOcrModelsScreen : Screen {
                     )
                 }
                 item {
-                    Text("Modelos para baixar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(ATMR.strings.ocr_models_download_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
                 items(packs.filter { it.state != ModelPackState.BUNDLED && it.state != ModelPackState.INSTALLED }, key = { "download_${it.id}" }) { pack ->
                     ModelPackCard(
