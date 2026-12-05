@@ -13,6 +13,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
@@ -214,6 +215,7 @@ class OcrModelManager(private val context: Context) {
                 }
                 activeJobs.remove(packId)
                 refreshStatus()
+                _modelPackChanges.update { it + 1 }
             } catch (_: CancellationException) {
                 activeJobs.remove(packId)
                 refreshStatus()
@@ -243,6 +245,7 @@ class OcrModelManager(private val context: Context) {
             }
         }
         refreshStatus()
+        _modelPackChanges.update { it + 1 }
     }
 
     fun totalOptionalStorageBytes(): Long = _packs.value
@@ -358,6 +361,9 @@ class OcrModelManager(private val context: Context) {
     }
 
     companion object {
+        /** Lets settings refresh the selectable engines after a pack is installed or removed. */
+        private val _modelPackChanges = MutableStateFlow(0L)
+        val modelPackChanges: StateFlow<Long> = _modelPackChanges.asStateFlow()
         const val PACK_PPOCR_BUNDLED = "ppocr_v6_bundled"
         const val PACK_PPOCR_KO_V5 = "ppocr_korean_v5"
         const val PACK_PPOCR_MEDIUM_V6 = "ppocr_medium_v6"

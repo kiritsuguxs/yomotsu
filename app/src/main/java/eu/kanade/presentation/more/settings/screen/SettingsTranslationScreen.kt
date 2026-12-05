@@ -1,15 +1,18 @@
 package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.translation.data.TranslationFont
 import eu.kanade.translation.recognizer.OcrEngineType
+import eu.kanade.translation.recognizer.OcrModelManager
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import eu.kanade.translation.translator.TextTranslatorLanguage
 import eu.kanade.translation.translator.TextTranslators
@@ -60,6 +63,23 @@ object SettingsTranslationScreen : SearchableSettings {
         val translationPreferences = remember { Injekt.get<TranslationPreferences>() }
         val translationManager = remember { Injekt.get<TranslationManager>() }
         val translationQueue by translationManager.queueState.collectFlowAsState(initial = emptyList())
+        val context = LocalContext.current
+        val modelPackRevision by OcrModelManager.modelPackChanges.collectFlowAsState(initial = 0L)
+        val installedOptionalOcr = remember(context, modelPackRevision) {
+            buildSet {
+                if (OcrModelManager.isPaddleMediumInstalled(context)) add(OcrEngineType.PADDLE_MEDIUM)
+                if (OcrModelManager.isBaberuInstalled(context)) add(OcrEngineType.BABERU)
+            }
+        }
+        val selectedOcr by translationPreferences.ocrEngine().collectAsState()
+        LaunchedEffect(selectedOcr, installedOptionalOcr) {
+            val selectedType = OcrEngineType.fromPreferenceValue(selectedOcr)
+            if (selectedType in setOf(OcrEngineType.PADDLE_MEDIUM, OcrEngineType.BABERU) &&
+                selectedType !in installedOptionalOcr
+            ) {
+                translationPreferences.ocrEngine().set(OcrEngineType.ML_KIT.preferenceValue)
+            }
+        }
         var llmModelPickerTarget by remember {
             mutableStateOf<Pair<TranslationLlmProvider, PreferenceData<String>>?>(null)
         }
@@ -103,7 +123,7 @@ object SettingsTranslationScreen : SearchableSettings {
                 onLlmModelPicker = { provider, pref -> llmModelPickerTarget = provider to pref },
             ),
             getAutoTranslationGroup(translationPreferences),
-            getOcrEngineGroup(translationPreferences),
+            getOcrEngineGroup(translationPreferences, installedOptionalOcr),
             getTranslatioAdvancedGroup(translationPreferences, translationQueue),
         )
     }
@@ -227,6 +247,7 @@ object SettingsTranslationScreen : SearchableSettings {
     @Composable
     private fun getOcrEngineGroup(
         translationPreferences: TranslationPreferences,
+        installedOptionalOcr: Set<OcrEngineType>,
     ): Preference.PreferenceGroup {
         val navigator = LocalNavigator.currentOrThrow
         return Preference.PreferenceGroup(
@@ -236,6 +257,7 @@ object SettingsTranslationScreen : SearchableSettings {
                     preference = translationPreferences.ocrEngine(),
                     title = stringResource(ATMR.strings.pref_ocr_engine),
                     entries = OcrEngineType.entries
+                        .filter { it !in setOf(OcrEngineType.PADDLE_MEDIUM, OcrEngineType.BABERU) || it in installedOptionalOcr }
                         .associate { it.preferenceValue to getOcrEngineLabel(it) }
                         .toImmutableMap(),
                 ),
