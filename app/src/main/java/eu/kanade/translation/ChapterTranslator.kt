@@ -860,6 +860,7 @@ class ChapterTranslator(
                                             forceFlush = false,
                                         )
                                         accumulatedOcrTimeMs += result.metrics?.ocrTimeMs ?: 0L
+                                        val ignorePromotionalMetadata = translationPreferences.ignoreOcrCreditsAndPromotions().get()
                                         val blocks = result.blocks.map { block ->
                                             block.copy(text = normalizeTranslationText(block.text))
                                         }.filter {
@@ -870,7 +871,6 @@ class ChapterTranslator(
                                                 )
                                         }
                                         val includeSfx = translationPreferences.translateSoundEffects().get()
-                                        val ignorePromotionalMetadata = translationPreferences.ignoreOcrCreditsAndPromotions().get()
                                         val deferred = async(Dispatchers.Default) {
                                             try {
                                                 permitPool.withPermit {
