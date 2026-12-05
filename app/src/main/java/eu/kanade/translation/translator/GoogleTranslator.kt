@@ -6,10 +6,12 @@ import eu.kanade.translation.memory.TranslationGlossary
 import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import tachiyomi.core.common.util.system.logcat
+import java.io.IOException
 import java.io.UnsupportedEncodingException
 import java.net.URLEncoder
 
@@ -79,33 +81,7 @@ class GoogleTranslator(
         )
 
         chunks.forEach { chunk ->
-            val contextualInput = buildMarkedMachineTranslationText(chunk)
-            val contextualResult = try {
-                translateText(
-                    sourceLang = fromLang.code,
-                    targetLang = toLang.translationApiCode(),
-                    text = contextualInput,
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            val parsedTranslations = contextualResult?.let {
-                parseMarkedMachineTranslations(it, chunk)
-            }
-
-            if (parsedTranslations != null) {
-                parsedTranslations.forEach { (index, value) -> translations[index] = value }
-            } else {
-                chunk.forEach { item ->
-                    translations[item.index] = translateText(
-                        sourceLang = fromLang.code,
-                        targetLang = toLang.translationApiCode(),
-                        text = item.value,
-                    )
-                }
-            }
+            translateChunkWithContext(chunk, translations)
         }
 
         findSuspiciousDuplicateTranslationIndices(normalizedTexts, translations).forEach { index ->
@@ -135,15 +111,63 @@ class GoogleTranslator(
         }
     }
 
+    private suspend fun translateChunkWithContext(
+        chunk: List<IndexedValue<String>>,
+        translations: MutableList<String>,
+    ) {
+        val contextualResult = translateText(
+            sourceLang = fromLang.code,
+            targetLang = toLang.translationApiCode(),
+            text = buildMarkedMachineTranslationText(chunk),
+        )
+        val parsedTranslations = parseMarkedMachineTranslations(contextualResult, chunk)
+
+        if (parsedTranslations != null) {
+            parsedTranslations.forEach { (index, value) -> translations[index] = value }
+            return
+        }
+
+        if (chunk.size == 1) {
+            val item = chunk.single()
+            translations[item.index] = translateText(
+                sourceLang = fromLang.code,
+                targetLang = toLang.translationApiCode(),
+                text = item.value,
+            )
+            return
+        }
+
+        val splitIndex = chunk.size / 2
+        translateChunkWithContext(chunk.take(splitIndex), translations)
+        translateChunkWithContext(chunk.drop(splitIndex), translations)
+    }
+
     private suspend fun translateText(sourceLang: String, targetLang: String, text: String): String {
         val access = getTranslateUrl(sourceLang, targetLang, text)
-        val build: Request = Request.Builder().url(access).build()
-        val newCall = okHttpClient.newCall(build)
-        val response = newCall.await()
-        val responseText = response.use {
-            check(it.isSuccessful) { "Google Translate HTTP ${it.code}" }
-            it.body.string()
+        val request: Request = Request.Builder().url(access).build()
+        var rateLimitRetries = 0
+        var responseText = ""
+        while (true) {
+            val response = okHttpClient.newCall(request).await()
+            if (response.code == HTTP_TOO_MANY_REQUESTS && rateLimitRetries < GOOGLE_RATE_LIMIT_MAX_RETRIES) {
+                val retryAfterMs = response.header("Retry-After")
+                    ?.toLongOrNull()
+                    ?.coerceIn(1L, GOOGLE_RATE_LIMIT_MAX_RETRY_AFTER_SECONDS)
+                    ?.times(1_000L)
+                    ?: GOOGLE_RATE_LIMIT_BASE_DELAY_MS * (1L shl rateLimitRetries)
+                response.close()
+                delay(retryAfterMs)
+                rateLimitRetries++
+                continue
+            }
+
+            responseText = response.use {
+                if (!it.isSuccessful) throw IOException("Google Translate HTTP ${it.code}")
+                it.body.string()
+            }
+            break
         }
+
         try {
             val segments = JSONArray(responseText).getJSONArray(0)
             return buildString {
@@ -154,8 +178,8 @@ class GoogleTranslator(
             }.trim()
         } catch (e: Exception) {
             logcat { "Image Translation Error : $e" }
+            throw IOException("Google Translate returned a malformed response", e)
         }
-        return ""
     }
 
     private fun getTranslateUrl(sourceLang: String, targetLang: String, text: String): String {
@@ -230,7 +254,11 @@ class GoogleTranslator(
     }
 
     private companion object {
-        const val GOOGLE_CONTEXT_MAX_CHARACTERS = 1_800
-        const val GOOGLE_CONTEXT_MAX_ITEMS = 10
+        const val GOOGLE_CONTEXT_MAX_CHARACTERS = 3_500
+        const val GOOGLE_CONTEXT_MAX_ITEMS = 25
+        const val GOOGLE_RATE_LIMIT_MAX_RETRIES = 2
+        const val GOOGLE_RATE_LIMIT_BASE_DELAY_MS = 750L
+        const val GOOGLE_RATE_LIMIT_MAX_RETRY_AFTER_SECONDS = 30L
+        const val HTTP_TOO_MANY_REQUESTS = 429
     }
 }

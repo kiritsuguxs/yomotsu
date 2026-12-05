@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 
@@ -89,19 +89,61 @@ class DbnetModelStoreTest {
                 DbnetModelStore(sub, listOf(asset())) { ByteArrayInputStream(bad) }.ensureAvailable()
             }
             assertFalse(File(sub, asset().name).exists())
-            assertFalse(sub.listFiles().orEmpty().any { it.name.endsWith(".part") })
+            val partial = File(sub, "${asset().name}.part")
+            if (bad.size < bytes.size) {
+                assertEquals(bad.size.toLong(), partial.length())
+            } else {
+                assertFalse(partial.exists())
+            }
         }
     }
 
-    @Test fun `interrupted download removes partial and preserves cancellation`() {
+    @Test fun `interrupted download keeps partial and preserves cancellation`() {
         val interrupted = object : InputStream() {
-            override fun read(): Int = throw CancellationException("cancelled")
+            var emitted = 0
+
+            override fun read(): Int {
+                if (emitted >= 40_000) throw CancellationException("cancelled")
+                return bytes[emitted++].toInt() and 0xff
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (emitted >= 40_000) throw CancellationException("cancelled")
+                val count = minOf(len, 40_000 - emitted)
+                System.arraycopy(bytes, emitted, b, off, count)
+                emitted += count
+                return count
+            }
         }
         assertThrows(CancellationException::class.java) {
             DbnetModelStore(directory, listOf(asset())) { interrupted }.ensureAvailable()
         }
-        assertFalse(directory.listFiles().orEmpty().any { it.name.endsWith(".part") })
+        assertEquals(40_000L, File(directory, "${asset().name}.part").length())
         assertFalse(File(directory, asset().name).exists())
+    }
+
+    @Test fun `resumes from the shared partial file using a byte range`() {
+        val start = 41_237
+        File(directory, "${asset().name}.part").writeBytes(bytes.copyOfRange(0, start))
+        var requestedOffset = 0L
+
+        DbnetModelStore(
+            directory = directory,
+            assets = listOf(asset()),
+            openRangeStream = { url, offset ->
+                assertEquals(asset().url, url)
+                requestedOffset = offset
+                DbnetModelDownloadResponse(
+                    input = ByteArrayInputStream(bytes.copyOfRange(offset.toInt(), bytes.size)),
+                    rangeAccepted = true,
+                )
+            },
+            openStream = { error("The existing partial must be resumed") },
+        ).ensureAvailable()
+
+        assertEquals(start.toLong(), requestedOffset)
+        assertArrayEquals(bytes, File(directory, asset().name).readBytes())
+        assertFalse(File(directory, "${asset().name}.part").exists())
     }
 
     @Test fun `unsafe filenames are rejected before opening stream`() {

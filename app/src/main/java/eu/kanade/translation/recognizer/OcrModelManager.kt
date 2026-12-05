@@ -5,6 +5,7 @@ import eu.kanade.translation.detection.AotInpaintService
 import eu.kanade.translation.detection.DbnetModelAsset
 import eu.kanade.translation.detection.DbnetModelStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
@@ -54,6 +56,7 @@ class OcrModelManager(private val context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val activeConnections = ConcurrentHashMap<String, HttpURLConnection>()
 
     private data class PackSpec(
         val id: String,
@@ -170,10 +173,12 @@ class OcrModelManager(private val context: Context) {
                     if (f.isFile && f.length() == asset.size) f.length() else 0L
                 }
                 val partBytes = spec.assets.sumOf { asset ->
-                    dir.listFiles()?.firstOrNull { it.name.startsWith(asset.name) && it.name.endsWith(".part") }?.length() ?: 0L
+                    val partFile = File(dir, "${asset.name}.part")
+                    if (partFile.isFile) partFile.length().coerceAtMost(asset.size) else 0L
                 }
                 val isDownloading = activeJobs[spec.id]?.isActive == true
                 val allPresent = installedBytes == expectedTotal && expectedTotal > 0L
+                val localBytes = (installedBytes + partBytes).coerceAtMost(expectedTotal)
                 val state = when {
                     isDownloading -> ModelPackState.DOWNLOADING
                     allPresent -> ModelPackState.INSTALLED
@@ -186,7 +191,7 @@ class OcrModelManager(private val context: Context) {
                     subtitle = spec.subtitle,
                     directoryLabel = dir.absolutePath,
                     totalBytes = expectedTotal,
-                    installedBytes = if (allPresent) installedBytes else (installedBytes + partBytes),
+                    installedBytes = if (allPresent) installedBytes else localBytes,
                     state = state,
                     sha256Label = spec.assets.firstOrNull()?.sha256?.take(12)?.plus("...") ?: "SHA-256",
                     compatibleWithDevice = !spec.requiresArm64 || arm64,
@@ -197,10 +202,12 @@ class OcrModelManager(private val context: Context) {
 
     fun downloadPack(packId: String) {
         val spec = specs.firstOrNull { it.id == packId && !it.bundled } ?: return
-        if (activeJobs[packId]?.isActive == true) return
+        if (activeJobs.containsKey(packId)) return
         val dir = File(appContext.filesDir, spec.relativeDir).apply { mkdirs() }
-        activeJobs[packId] = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            var terminalError: String? = null
             updatePackState(packId, ModelPackState.DOWNLOADING, error = null)
+            refreshStatus()
             try {
                 for (asset in spec.assets) {
                     coroutineContext.ensureActive()
@@ -209,34 +216,61 @@ class OcrModelManager(private val context: Context) {
                         continue
                     }
                     val partFile = File(dir, "${asset.name}.part")
-                    downloadAndVerifyAsset(asset, partFile, target) {
-                        coroutineContext.ensureActive()
+                    val downloadAsset = {
+                        downloadAndVerifyAsset(
+                            packId = packId,
+                            asset = asset,
+                            partFile = partFile,
+                            target = target,
+                            checkCancelled = { coroutineContext.ensureActive() },
+                            onProgress = { refreshStatus() },
+                        )
+                    }
+                    if (spec.id == PACK_DBNET_V3) {
+                        DbnetModelStore.withAssetLock(dir, asset.name, downloadAsset)
+                    } else {
+                        downloadAsset()
                     }
                 }
-                activeJobs.remove(packId)
-                refreshStatus()
                 _modelPackChanges.update { it + 1 }
-            } catch (_: CancellationException) {
-                activeJobs.remove(packId)
-                refreshStatus()
             } catch (err: Throwable) {
-                activeJobs.remove(packId)
-                updatePackState(
-                    packId,
-                    ModelPackState.ERROR,
-                    error = err.message ?: "Erro ao baixar modelo",
-                )
+                if (err !is CancellationException && coroutineContext.isActive) {
+                    terminalError = err.message ?: "Erro ao baixar modelo"
+                }
+            } finally {
+                coroutineContext[Job]?.let { activeJobs.remove(packId, it) }
+                activeConnections.remove(packId)?.disconnect()
+                refreshStatus()
+                terminalError?.let { error ->
+                    val hasPartial = spec.assets.any { asset ->
+                        File(dir, "${asset.name}.part").let { it.isFile && it.length() > 0L }
+                    }
+                    updatePackState(
+                        packId,
+                        if (hasPartial) ModelPackState.PAUSED else ModelPackState.ERROR,
+                        error = error,
+                    )
+                }
             }
+        }
+        if (activeJobs.putIfAbsent(packId, job) == null) {
+            job.start()
+        } else {
+            job.cancel()
         }
     }
 
     fun pauseOrCancel(packId: String) {
-        activeJobs.remove(packId)?.cancel()
+        activeJobs[packId]?.cancel()
+        activeConnections[packId]?.disconnect()
         refreshStatus()
     }
 
     fun removePack(packId: String) {
-        activeJobs.remove(packId)?.cancel()
+        if (activeJobs.containsKey(packId)) {
+            pauseOrCancel(packId)
+            return
+        }
         val spec = specs.firstOrNull { it.id == packId && !it.bundled } ?: return
         val dir = File(appContext.filesDir, spec.relativeDir)
         if (dir.exists()) {
@@ -253,43 +287,51 @@ class OcrModelManager(private val context: Context) {
         .sumOf { it.installedBytes }
 
     private fun downloadAndVerifyAsset(
+        packId: String,
         asset: DbnetModelAsset,
         partFile: File,
         target: File,
         checkCancelled: () -> Unit,
+        onProgress: () -> Unit,
     ) {
+        var written = partFile.length().takeIf { partFile.isFile } ?: 0L
+        if (written > asset.size) {
+            partFile.delete()
+            written = 0L
+        }
+        if (written == asset.size) {
+            if (sha256Of(partFile) == asset.sha256) {
+                Files.move(
+                    partFile.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+                onProgress()
+                return
+            }
+            partFile.delete()
+            written = 0L
+        }
+        checkCancelled()
+
         val conn = (URL(asset.url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 60_000
             instanceFollowRedirects = true
+            setRequestProperty("Accept-Encoding", "identity")
         }
+        activeConnections[packId] = conn
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            var written = partFile.length().takeIf { partFile.isFile } ?: 0L
-            if (written > asset.size) {
-                partFile.delete()
-                written = 0L
-            }
-            if (written == asset.size) {
-                if (sha256Of(partFile) == asset.sha256) {
-                    Files.move(
-                        partFile.toPath(),
-                        target.toPath(),
-                        StandardCopyOption.REPLACE_EXISTING,
-                    )
-                    return
-                }
-                partFile.delete()
-                written = 0L
-            }
             if (written > 0L) conn.setRequestProperty("Range", "bytes=$written-")
             val responseCode = conn.responseCode
             val resumed = written > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL &&
                 conn.getHeaderField("Content-Range")?.startsWith("bytes $written-") == true
             if (written > 0L && !resumed) {
+                activeConnections.remove(packId, conn)
                 conn.disconnect()
                 partFile.delete()
-                downloadAndVerifyAsset(asset, partFile, target, checkCancelled)
+                downloadAndVerifyAsset(packId, asset, partFile, target, checkCancelled, onProgress)
                 return
             }
             if (responseCode !in 200..299) error("Download failed (HTTP $responseCode)")
@@ -303,6 +345,7 @@ class OcrModelManager(private val context: Context) {
                     }
                 }
             }
+            var lastReportedBytes = written
             conn.inputStream.use { input ->
                 val rawOutput = java.io.FileOutputStream(partFile, resumed)
                 val output = java.io.BufferedOutputStream(rawOutput)
@@ -314,9 +357,16 @@ class OcrModelManager(private val context: Context) {
                         if (read < 0) break
                         if (read == 0) continue
                         written += read
-                        if (written > asset.size) error("Arquivo maior que o tamanho esperado")
+                        if (written > asset.size) {
+                            partFile.delete()
+                            error("Arquivo maior que o tamanho esperado")
+                        }
                         digest.update(buf, 0, read)
                         output.write(buf, 0, read)
+                        if (written - lastReportedBytes >= DOWNLOAD_PROGRESS_STEP_BYTES) {
+                            onProgress()
+                            lastReportedBytes = written
+                        }
                     }
                     output.flush()
                     rawOutput.fd.sync()
@@ -324,8 +374,11 @@ class OcrModelManager(private val context: Context) {
                     output.close()
                 }
             }
+            if (written != asset.size) {
+                error("Download incompleto de ${asset.name}; tente retomar.")
+            }
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (written != asset.size || actualHash != asset.sha256) {
+            if (actualHash != asset.sha256) {
                 partFile.delete()
                 error("Falha SHA-256 em ${asset.name}")
             }
@@ -335,8 +388,9 @@ class OcrModelManager(private val context: Context) {
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING,
             )
-            refreshStatus()
+            onProgress()
         } finally {
+            activeConnections.remove(packId, conn)
             conn.disconnect()
         }
     }
@@ -364,6 +418,7 @@ class OcrModelManager(private val context: Context) {
         /** Lets settings refresh the selectable engines after a pack is installed or removed. */
         private val _modelPackChanges = MutableStateFlow(0L)
         val modelPackChanges: StateFlow<Long> = _modelPackChanges.asStateFlow()
+        private const val DOWNLOAD_PROGRESS_STEP_BYTES = 1_048_576L
         const val PACK_PPOCR_BUNDLED = "ppocr_v6_bundled"
         const val PACK_PPOCR_KO_V5 = "ppocr_korean_v5"
         const val PACK_PPOCR_MEDIUM_V6 = "ppocr_medium_v6"

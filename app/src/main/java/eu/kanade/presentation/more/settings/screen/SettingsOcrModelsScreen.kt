@@ -59,6 +59,7 @@ private data class MlKitLangPackInfo(
     val label: String,
     val downloaded: Boolean = false,
     val busy: Boolean = false,
+    val errorMessage: String? = null,
 )
 
 object SettingsOcrModelsScreen : Screen {
@@ -101,7 +102,10 @@ object SettingsOcrModelsScreen : Screen {
                     .map { it.language }
                     .toSet()
             }.getOrDefault(emptySet())
-            translatePacks = translatePacks.map { it.copy(downloaded = it.code in downloadedCodes, busy = false) }
+            translatePacks = translatePacks.map { pack ->
+                val downloaded = pack.code in downloadedCodes
+                pack.copy(downloaded = downloaded, busy = false)
+            }
         }
 
         LaunchedEffect(Unit) {
@@ -220,15 +224,30 @@ object SettingsOcrModelsScreen : Screen {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (item.downloaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                item.errorMessage?.let { error ->
+                                    Text(
+                                        text = error,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
                             }
                             if (item.downloaded) {
                                 OutlinedButton(
                                     enabled = !item.busy,
                                     onClick = {
                                         scope.launch {
-                                            translatePacks = translatePacks.map { if (it.code == item.code) it.copy(busy = true) else it }
-                                            runCatching {
+                                            translatePacks = translatePacks.map {
+                                                if (it.code == item.code) it.copy(busy = true, errorMessage = null) else it
+                                            }
+                                            val result = runCatching {
                                                 remoteModelManager.deleteDownloadedModel(TranslateRemoteModel.Builder(item.code).build()).await()
+                                            }
+                                            if (result.isFailure) {
+                                                val message = result.exceptionOrNull()?.localizedMessage ?: "Falha ao remover pacote de idioma."
+                                                translatePacks = translatePacks.map {
+                                                    if (it.code == item.code) it.copy(errorMessage = message) else it
+                                                }
                                             }
                                             refreshMlKitModels()
                                         }
@@ -241,12 +260,20 @@ object SettingsOcrModelsScreen : Screen {
                                     enabled = !item.busy,
                                     onClick = {
                                         scope.launch {
-                                            translatePacks = translatePacks.map { if (it.code == item.code) it.copy(busy = true) else it }
-                                            runCatching {
+                                            translatePacks = translatePacks.map {
+                                                if (it.code == item.code) it.copy(busy = true, errorMessage = null) else it
+                                            }
+                                            val result = runCatching {
                                                 remoteModelManager.download(
                                                     TranslateRemoteModel.Builder(item.code).build(),
                                                     DownloadConditions.Builder().build(),
                                                 ).await()
+                                            }
+                                            if (result.isFailure) {
+                                                val message = result.exceptionOrNull()?.localizedMessage ?: "Falha ao baixar pacote de idioma."
+                                                translatePacks = translatePacks.map {
+                                                    if (it.code == item.code) it.copy(errorMessage = message) else it
+                                                }
                                             }
                                             refreshMlKitModels()
                                         }
@@ -302,7 +329,15 @@ private fun ModelPackCard(
                 )
             }
             if (pack.state == ModelPackState.DOWNLOADING) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                val progress = if (pack.totalBytes > 0L) {
+                    (pack.installedBytes.toFloat() / pack.totalBytes.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             pack.errorMessage?.let { err ->
                 Text(
