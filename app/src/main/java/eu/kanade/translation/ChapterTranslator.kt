@@ -862,8 +862,15 @@ class ChapterTranslator(
                                         accumulatedOcrTimeMs += result.metrics?.ocrTimeMs ?: 0L
                                         val blocks = result.blocks.map { block ->
                                             block.copy(text = normalizeTranslationText(block.text))
-                                        }.filter { it.text.length > 1 && !TranslationRecoveryPolicy.isWatermarkOrCredit(it.text) }
+                                        }.filter {
+                                            it.text.length > 1 &&
+                                                !TranslationRecoveryPolicy.shouldIgnoreAutomaticTranslationText(
+                                                    it.text,
+                                                    ignorePromotionalMetadata,
+                                                )
+                                        }
                                         val includeSfx = translationPreferences.translateSoundEffects().get()
+                                        val ignorePromotionalMetadata = translationPreferences.ignoreOcrCreditsAndPromotions().get()
                                         val deferred = async(Dispatchers.Default) {
                                             try {
                                                 permitPool.withPermit {
@@ -874,6 +881,7 @@ class ChapterTranslator(
                                                             width = result.width,
                                                             height = result.height,
                                                             includeSoundEffects = includeSfx,
+                                                            ignorePromotionalMetadata = ignorePromotionalMetadata,
                                                             strictOcrGrouping = strictOcrGrouping,
                                                         )
                                                     }.takeIf { it.blocks.isNotEmpty() }
@@ -1462,9 +1470,16 @@ class ChapterTranslator(
                                 )
                                 queueAndCacheIoMs += elapsedMs(qPageStart)
 
+                                val ignorePromotionalMetadata = translationPreferences.ignoreOcrCreditsAndPromotions().get()
                                 val blocks = result.blocks.map { block ->
                                     block.copy(text = normalizeTranslationText(block.text))
-                                }.filter { it.text.length > 1 && !TranslationRecoveryPolicy.isWatermarkOrCredit(it.text) }
+                                }.filter {
+                                    it.text.length > 1 &&
+                                        !TranslationRecoveryPolicy.shouldIgnoreAutomaticTranslationText(
+                                            it.text,
+                                            ignorePromotionalMetadata,
+                                        )
+                                }
 
                                 val deferred = async(Dispatchers.Default) {
                                     try {
@@ -1477,6 +1492,7 @@ class ChapterTranslator(
                                                     width = result.width,
                                                     height = result.height,
                                                     includeSoundEffects = includeSoundEffects,
+                                                    ignorePromotionalMetadata = ignorePromotionalMetadata,
                                                     strictOcrGrouping = strictOcrGrouping,
                                                 )
                                             }
@@ -1815,6 +1831,7 @@ class ChapterTranslator(
         width: Int,
         height: Int,
         includeSoundEffects: Boolean,
+        ignorePromotionalMetadata: Boolean,
         strictOcrGrouping: Boolean,
     ): PageTranslation {
         if (blocks.isNotEmpty() && WebtoonBubbleAnalysisPlanner.shouldUseTiledAnalysis(width, height)) {
@@ -1824,6 +1841,7 @@ class ChapterTranslator(
                 width = width,
                 height = height,
                 includeSoundEffects = includeSoundEffects,
+                ignorePromotionalMetadata = ignorePromotionalMetadata,
                 strictOcrGrouping = strictOcrGrouping,
             )
             if (tiledTranslation != null) return tiledTranslation
@@ -1839,6 +1857,7 @@ class ChapterTranslator(
                 width = width,
                 height = height,
                 includeSoundEffects = includeSoundEffects,
+                ignorePromotionalMetadata = ignorePromotionalMetadata,
                 strictOcrGrouping = strictOcrGrouping,
                 analyzeBlocks = analyzer?.let { a -> { targetBlocks -> analyzeTranslationBlocks(targetBlocks, a) } },
                 panelBarrier = barrierDetector?.let { d -> d::hasBarrierBetween },
@@ -1854,6 +1873,7 @@ class ChapterTranslator(
         width: Int,
         height: Int,
         includeSoundEffects: Boolean,
+        ignorePromotionalMetadata: Boolean,
         strictOcrGrouping: Boolean,
     ): PageTranslation? {
         val slices = WebtoonBubbleAnalysisPlanner.planSlices(width, height)
@@ -1877,6 +1897,7 @@ class ChapterTranslator(
                 width = width,
                 height = height,
                 includeSoundEffects = includeSoundEffects,
+                ignorePromotionalMetadata = ignorePromotionalMetadata,
                 strictOcrGrouping = strictOcrGrouping,
                 analyzeBlocks = { targetBlocks ->
                     val blockRegions = targetBlocks.map { TranslationRegion(it.x, it.y, it.width, it.height) }
@@ -1916,6 +1937,7 @@ class ChapterTranslator(
         width: Int,
         height: Int,
         includeSoundEffects: Boolean,
+        ignorePromotionalMetadata: Boolean,
         strictOcrGrouping: Boolean,
         analyzeBlocks: ((List<TranslationBlock>) -> Unit)?,
         panelBarrier: ((TranslationBlock, TranslationBlock) -> Boolean)? = null,
@@ -1937,7 +1959,12 @@ class ChapterTranslator(
                     isLikelySoundEffect(block, width, height)
                 }
             }
-            translation.blocks.removeAll { block -> TranslationRecoveryPolicy.isWatermarkOrCredit(block.text) }
+            translation.blocks.removeAll { block ->
+                TranslationRecoveryPolicy.shouldIgnoreAutomaticTranslationText(
+                    block.text,
+                    ignorePromotionalMetadata,
+                )
+            }
             return translation
         }
         analyzeBlocks(translation.blocks)
@@ -1950,7 +1977,9 @@ class ChapterTranslator(
             analyzeBlocks = analyzeBlocks,
         )
         if (!includeSoundEffects) translation.blocks.removeAll { block -> isLikelySoundEffect(block, width, height) }
-        translation.blocks.removeAll { block -> TranslationRecoveryPolicy.isWatermarkOrCredit(block.text) }
+        translation.blocks.removeAll {
+                block -> TranslationRecoveryPolicy.shouldIgnoreAutomaticTranslationText(block.text, ignorePromotionalMetadata)
+            }
         return translation
     }
 

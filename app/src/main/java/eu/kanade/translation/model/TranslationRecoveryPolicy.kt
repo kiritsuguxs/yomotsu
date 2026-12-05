@@ -19,6 +19,49 @@ internal object TranslationRecoveryPolicy {
     private val koreanCreditLineRegex = Regex(
         pattern = """(?iu)^\s*(?:글|그림)\s+[\p{L}\p{N}·._/-]{2,}\s*$""",
     )
+    private val creditHeaderLineRegex = Regex(
+        pattern = """(?iu)^\s*(?:staff\s+credits?|team\s+credits?|credits?\s+team|translator|proofreader|typesetter|cleaner|letterer|redrawer|colorist|quality\s*(?:checker|control)|author|writer|artist|story|art(?:ist)?|tradutor(?:a)?|revisor(?:a)?|editor(?:a)?|equipe\s+de\s+tradu[cç][aã]o|hist[oó]ria|roteiro|arte|autor(?:a)?|글|그림|번역|작가|原作|作画|翻訳|編集)\s*[:：]?\s*$""",
+    )
+    private val promotionalPhrases = setOf(
+        "thank you for reading",
+        "thanks for reading",
+        "thank you for your support",
+        "thanks for your support",
+        "your support means the world",
+        "your support keeps us going",
+        "your support keeps us alive",
+        "check out our other works",
+        "check out our other series",
+        "check out our other projects",
+        "read our other works",
+        "please support the team",
+        "support us on ko fi",
+        "obrigado por ler",
+        "obrigada por ler",
+        "obrigado por acompanhar",
+        "obrigada por acompanhar",
+        "obrigado pelo apoio",
+        "obrigada pelo apoio",
+        "seu apoio significa o mundo",
+        "seu apoio nos mantem",
+        "seu apoio nos mantém",
+        "confira nossos outros trabalhos",
+        "confira nossas outras obras",
+        "confira outras obras",
+        "confira nossos outros projetos",
+        "nota do tradutor",
+        "notas do tradutor",
+        "nota de tl",
+        "notas de tl",
+        "읽어주셔서 감사합니다",
+        "읽어 주셔서 감사합니다",
+        "후원해 주셔서 감사합니다",
+        "谢谢阅读",
+        "感谢阅读",
+        "感谢支持",
+        "読んでくれてありがとう",
+        "読んでいただきありがとうございます",
+    )
 
     private val scanlatorKeywords = listOf(
         "translated by",
@@ -62,6 +105,28 @@ internal object TranslationRecoveryPolicy {
         val lower = trimmed.lowercase()
         if (scanlatorKeywords.any { lower.contains(it) }) return true
         return false
+    }
+
+    fun isPromotionalMetadata(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        val lines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (lines.size == 1 && creditHeaderLineRegex.matches(lines.single())) return true
+        if (lines.isNotEmpty() && lines.all {
+            creditHeaderLineRegex.matches(it) || creditRoleLineRegex.matches(it) || koreanCreditLineRegex.matches(it)
+        }) return true
+
+        val normalized = trimmed.lowercase()
+            .replace('’', '\'')
+            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        return promotionalPhrases.any { phrase -> normalized.contains(phrase) }
+    }
+
+    fun shouldIgnoreAutomaticTranslationText(text: String, ignorePromotionalMetadata: Boolean): Boolean {
+        return isWatermarkOrCredit(text) ||
+            (ignorePromotionalMetadata && isPromotionalMetadata(text))
     }
 
     fun isTranslatable(block: TranslationBlock): Boolean {

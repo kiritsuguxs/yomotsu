@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
@@ -194,25 +195,21 @@ fun AppThemePreviewItem(
                 .fillMaxWidth(0.5f)
                 .aspectRatio(MangaCover.Book.ratio),
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .padding(4.dp)
                     .size(width = 24.dp, height = 16.dp)
-                    .clip(RoundedCornerShape(5.dp)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(12.dp)
-                        .background(MaterialTheme.colorScheme.tertiary),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(12.dp)
-                        .background(MaterialTheme.colorScheme.secondary),
-                )
-            }
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary,
+                                MaterialTheme.colorScheme.tertiary,
+                            ),
+                        ),
+                    ),
+            )
         }
 
         // Bottom bar

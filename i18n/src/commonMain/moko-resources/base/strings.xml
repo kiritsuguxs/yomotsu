@@ -476,6 +476,9 @@
     <string name="theme_twilight">Twilight</string>
     <string name="theme_orchid">Orchid</string>
     <string name="theme_autumn">Autumn</string>
+    <string name="theme_purple">Purple</string>
+    <string name="theme_aurora">Aurora Borealis</string>
+    <string name="theme_sunset">Sunset</string>
     <string name="theme_tidalwave">Tidal Wave</string>
     <string name="pref_dark_theme_pure_black">Pure black dark mode</string>
     <string name="pref_relative_format">Relative timestamps</string>

@@ -35,6 +35,9 @@ import eu.kanade.presentation.theme.colorscheme.NeonColorScheme
 import eu.kanade.presentation.theme.colorscheme.TwilightColorScheme
 import eu.kanade.presentation.theme.colorscheme.OrchidColorScheme
 import eu.kanade.presentation.theme.colorscheme.AutumnColorScheme
+import eu.kanade.presentation.theme.colorscheme.PurpleColorScheme
+import eu.kanade.presentation.theme.colorscheme.AuroraColorScheme
+import eu.kanade.presentation.theme.colorscheme.SunsetColorScheme
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -153,4 +156,7 @@ private val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(
     AppTheme.TWILIGHT to TwilightColorScheme,
     AppTheme.ORCHID to OrchidColorScheme,
     AppTheme.AUTUMN to AutumnColorScheme,
+    AppTheme.PURPLE to PurpleColorScheme,
+    AppTheme.AURORA to AuroraColorScheme,
+    AppTheme.SUNSET to SunsetColorScheme,
 )

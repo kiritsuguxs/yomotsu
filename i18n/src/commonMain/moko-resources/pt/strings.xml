@@ -939,6 +939,9 @@
     <string name="theme_twilight">Crepúsculo</string>
     <string name="theme_orchid">Orquídea</string>
     <string name="theme_autumn">Outono</string>
+    <string name="theme_purple">Roxo</string>
+    <string name="theme_aurora">Aurora Boreal</string>
+    <string name="theme_sunset">Pôr do sol</string>
     <string name="telegram_cloud_syncing">Sincronizando com a Nuvem Telegram…</string>
     <string name="telegram_cloud_sync_completed">Sincronização concluída! %1$d obras sincronizadas.</string>
     <string name="telegram_cloud_sync_error">Erro ao sincronizar: %1$s</string>

@@ -41,6 +41,7 @@ class TranslationPreferences(
     fun autoTranslateNovels() = preferenceStore.getBoolean("auto_translate_novels", true)
     fun novelTranslationEngine() = preferenceStore.getInt("novel_translation_engine", 1)
     fun translateSoundEffects() = preferenceStore.getBoolean("translate_sound_effects", false)
+    fun ignoreOcrCreditsAndPromotions() = preferenceStore.getBoolean("ignore_ocr_credits_and_promotions", true)
     fun translateFromLanguage() = preferenceStore.getString("translate_language_from", "ENGLISH")
     fun translateToLanguage() = preferenceStore.getString("translate_language_to", "PORTUGUESE")
     fun translationFont() = preferenceStore.getInt("translation_font", 0)
