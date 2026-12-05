@@ -60,10 +60,10 @@ internal object StrawberryColorScheme : BaseColorScheme() {
         onPrimary = Color(0xFFFFFFFF),
         primaryContainer = Color(0xFFD53855),
         onPrimaryContainer = Color(0xFFFFFFFF),
-        secondary = Color(0xFFA10833), // Unread badge
+        secondary = Color(0xFF801A3D), // Unread badge
         onSecondary = Color(0xFFFFFFFF), // Unread badge text
-        secondaryContainer = Color(0xFFD53855), // Navigation bar selector pill & progress indicator (remaining)
-        onSecondaryContainer = Color(0xFFF6EAED), // Navigation bar selector icon
+        secondaryContainer = Color(0xFFFFD9E0), // Navigation bar selector pill & progress indicator (remaining)
+        onSecondaryContainer = Color(0xFF3D0014), // Navigation bar selector icon
         tertiary = Color(0xFF5F441D), // Downloaded badge
         onTertiary = Color(0xFFFFFFFF), // Downloaded badge text
         tertiaryContainer = Color(0xFF87683D),

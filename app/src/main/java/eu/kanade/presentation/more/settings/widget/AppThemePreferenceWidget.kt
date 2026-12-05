@@ -198,7 +198,7 @@ fun AppThemePreviewItem(
             Box(
                 modifier = Modifier
                     .padding(4.dp)
-                    .size(width = 24.dp, height = 16.dp)
+                    .size(width = 38.dp, height = 20.dp)
                     .clip(RoundedCornerShape(5.dp))
                     .background(
                         Brush.horizontalGradient(
