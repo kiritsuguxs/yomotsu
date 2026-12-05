@@ -142,6 +142,7 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
                         context = applicationContext,
                         delayMs = RETRY_RESUME_DELAY_MS,
                         requireNetwork = true,
+                        existingWorkPolicy = ExistingWorkPolicy.KEEP,
                     )
                 }
             }
@@ -180,6 +181,7 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
             context: Context,
             delayMs: Long,
             requireNetwork: Boolean = false,
+            existingWorkPolicy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
         ) {
             val builder = OneTimeWorkRequestBuilder<TranslationJob>()
                 .addTag(RESUME_TAG)
@@ -190,7 +192,7 @@ class TranslationJob(context: Context, workerParams: WorkerParameters) : Corouti
                 builder.setConstraints(constraints.build())
             }
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(RESUME_TAG, ExistingWorkPolicy.REPLACE, builder.build())
+                .enqueueUniqueWork(RESUME_TAG, existingWorkPolicy, builder.build())
         }
 
         fun schedulePolicyResume(context: Context) {

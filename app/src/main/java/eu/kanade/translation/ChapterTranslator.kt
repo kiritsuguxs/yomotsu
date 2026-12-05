@@ -369,9 +369,14 @@ class ChapterTranslator(
 
     fun wakeWaitingNetworkJobs(): Boolean {
         var woke = false
+        val now = System.currentTimeMillis()
         queueState.value.forEach { pending ->
+            val policyDeferred = pending.origin == TranslationRequestOrigin.DOWNLOAD_COMPLETION &&
+                (pending.progress.detailMessage == AutoTranslateDecisionReason.WAITING_FOR_WIFI.name ||
+                    pending.progress.detailMessage == AutoTranslateDecisionReason.WAITING_FOR_CHARGING.name)
             if (pending.status == Translation.State.QUEUE &&
                 pending.progress.stage == TranslationStage.WAITING_NETWORK &&
+                (policyDeferred || (pending.progress.resumeAtMs ?: 0L) <= now) &&
                 (pending.origin == TranslationRequestOrigin.USER_ACTION ||
                     AutoTranslateDownloadPolicy.evaluateForDevice(
                         preferences = translationPreferences,
@@ -381,7 +386,6 @@ class ChapterTranslator(
                         mangaId = pending.manga.id,
                     ).shouldTranslate)
             ) {
-                autoResumeAttemptsByChapter.remove(pending.chapter.id)
                 pending.updateProgress(
                     stage = TranslationStage.QUEUED,
                     completedPages = pending.progress.completedPages,
