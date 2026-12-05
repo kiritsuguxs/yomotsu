@@ -328,11 +328,17 @@ class OcrModelManager(private val context: Context) {
             val resumed = written > 0L && responseCode == HttpURLConnection.HTTP_PARTIAL &&
                 conn.getHeaderField("Content-Range")?.startsWith("bytes $written-") == true
             if (written > 0L && !resumed) {
-                activeConnections.remove(packId, conn)
-                conn.disconnect()
-                partFile.delete()
-                downloadAndVerifyAsset(packId, asset, partFile, target, checkCancelled, onProgress)
-                return
+                if (responseCode == HttpURLConnection.HTTP_OK) {
+                    // Some file hosts ignore Range. This response already contains the full file.
+                    partFile.delete()
+                    written = 0L
+                } else if (responseCode == HttpURLConnection.HTTP_PARTIAL || responseCode == 416) {
+                    activeConnections.remove(packId, conn)
+                    conn.disconnect()
+                    partFile.delete()
+                    downloadAndVerifyAsset(packId, asset, partFile, target, checkCancelled, onProgress)
+                    return
+                }
             }
             if (responseCode !in 200..299) error("Download failed (HTTP $responseCode)")
             if (resumed) {
