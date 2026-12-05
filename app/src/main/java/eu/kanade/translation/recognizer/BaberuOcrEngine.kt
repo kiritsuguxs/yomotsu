@@ -17,14 +17,21 @@ import org.json.JSONArray
 import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.ensureActive
 
-/** Baberu reads cropped dialogue; bundled Paddle supplies the page-level text locations. */
+/** Baberu reads cropped dialogue; bundled Paddle only locates text regions. */
 class BaberuOcrEngine(context: Context, override val language: TextRecognizerLanguage) : OcrEngine {
     override val type = OcrEngineType.BABERU
-    private val detector = PaddleOcrEngine(context, language)
+    private val detector = PaddleOcrEngine(context, language, detectorOnly = true)
     private val recognizer = BaberuCropRecognizer(context)
+    private val appContext = context.applicationContext
+    private var fallback: PaddleOcrEngine? = null
+    private var baberuUnavailable = false
 
     override suspend fun recognize(image: OcrImage): OcrPage {
+        if (baberuUnavailable) return fallbackPage(image)
+        val start = System.nanoTime()
         val page = detector.recognize(image)
         if (page.blocks.isEmpty()) return page
         val region = runCatching {
@@ -35,36 +42,63 @@ class BaberuOcrEngine(context: Context, override val language: TextRecognizerLan
                     BitmapRegionDecoder.newInstance(input, false)
                 }
             }
-        }.getOrNull() ?: return page
+        }.getOrNull() ?: return fallbackPage(image)
         try {
             val sx = region.width.toFloat() / page.width.coerceAtLeast(1)
             val sy = region.height.toFloat() / page.height.coerceAtLeast(1)
-            val blocks = page.blocks.map { block ->
+            val blocks = page.blocks.mapNotNull { block ->
                 val left = (block.x * sx).toInt().coerceIn(0, region.width - 1)
                 val top = (block.y * sy).toInt().coerceIn(0, region.height - 1)
                 val right = ((block.x + block.width) * sx).toInt().coerceIn(left + 1, region.width)
                 val bottom = ((block.y + block.height) * sy).toInt().coerceIn(top + 1, region.height)
-                if (right - left < 8 || bottom - top < 8) return@map block
-                val crop = region.decodeRegion(Rect(left, top, right, bottom), null) ?: return@map block
+                if (right - left < 8 || bottom - top < 8) return@mapNotNull null
+                val crop = region.decodeRegion(Rect(left, top, right, bottom), null) ?: return fallbackPage(image)
                 try {
                     val recognized = recognizer.recognizeCrop(crop)
-                    if (recognized.isBlank()) block else block.copy(text = recognized)
+                    if (recognized.isBlank()) return@mapNotNull null
+                    PaddleTextBlockMapper.map(
+                        text = recognized,
+                        confidence = 1f,
+                        points = listOf(
+                            OcrPoint(block.x, block.y),
+                            OcrPoint(block.x + block.width, block.y),
+                            OcrPoint(block.x + block.width, block.y + block.height),
+                            OcrPoint(block.x, block.y + block.height),
+                        ),
+                        pageWidth = page.width,
+                        sourceLanguage = language,
+                    )?.copy(angle = block.angle)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    block
+                    baberuUnavailable = true
+                    return fallbackPage(image)
                 } finally {
                     crop.recycle()
                 }
             }
-            return page.copy(blocks = blocks)
+            val elapsedMs = (System.nanoTime() - start) / 1_000_000L
+            val detectorMs = page.metrics?.totalTimeMs ?: 0L
+            return page.copy(
+                blocks = blocks,
+                metrics = page.metrics?.copy(
+                    ocrTimeMs = elapsedMs,
+                    totalTimeMs = elapsedMs,
+                    recognitionTimeMs = (elapsedMs - detectorMs).coerceAtLeast(0L),
+                ),
+            )
         } finally {
             region.recycle()
         }
     }
 
+    private suspend fun fallbackPage(image: OcrImage): OcrPage =
+        (fallback ?: PaddleOcrEngine(appContext, language).also { fallback = it }).recognize(image)
+
     override suspend fun release() {
-        try { recognizer.release() } finally { detector.release() }
+        try { recognizer.release() } finally {
+            try { detector.release() } finally { fallback?.release(); fallback = null }
+        }
     }
 }
 
@@ -97,43 +131,42 @@ internal class BaberuCropRecognizer(context: Context) {
             }
             OnnxTensor.createTensor(env, FloatBuffer.wrap(embeddings), embeddingShape).use { embedded ->
                 OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(1)), longArrayOf(1, 1)).use { bos ->
-                    var state = pre.run(mapOf("vision_embeds" to embedded, "input_ids" to bos)).use(::readState)
-                    val tokens = ArrayList<Int>()
-                    val seen = HashSet<Int>().apply { add(1) }
-                    var position = embeddingShape[1] + 1
-                    repeat(256) {
-                        val logits = state.logits
-                        for (id in seen) {
-                            val score = logits[id]
-                            logits[id] = if (score < 0f) score * 1.2f else score / 1.2f
-                        }
-                        val last = tokens.lastOrNull()
-                        if (last != null && last >= 4) {
-                            val ch = chars.getOrNull(last - 4).orEmpty()
-                            val content = ch.length == 1 && ch !in setOf("ー", "ｰ", "〜", "~") &&
-                                (Character.isLetterOrDigit(ch[0]))
-                            val cap = if (content) 12 else 16
-                            if (tokens.asReversed().takeWhile { it == last }.count() >= cap) logits[last] = Float.NEGATIVE_INFINITY
-                        }
-                        val next = logits.indices.maxByOrNull { logits[it] } ?: return@withContext tokens.decode()
-                        if (next == 2) return@withContext tokens.decode()
-                        tokens.add(next)
-                        seen.add(next)
-                        if (tokens.size >= 256) return@withContext tokens.decode()
-                        val feeds = HashMap<String, OnnxTensor>()
-                        try {
-                            feeds["input_ids"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(next.toLong())), longArrayOf(1, 1))
-                            feeds["position_ids"] = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(position)), longArrayOf(1, 1))
-                            pastNames.forEachIndexed { index, name ->
-                                feeds[name] = OnnxTensor.createTensor(env, FloatBuffer.wrap(state.cache[index].first), state.cache[index].second)
+                    var state = pre.run(mapOf("vision_embeds" to embedded, "input_ids" to bos))
+                    try {
+                        val tokens = ArrayList<Int>()
+                        val seen = BooleanArray(chars.size + 4).apply { this[1] = true }
+                        var position = embeddingShape[1] + 1
+                        var lastToken = -1
+                        var runLength = 0
+                        repeat(256) {
+                            coroutineContext.ensureActive()
+                            val next = pickNextToken(state, seen, lastToken, runLength)
+                            if (next == 2) return@withContext tokens.decode()
+                            tokens.add(next)
+                            if (next < seen.size) seen[next] = true
+                            runLength = if (next == lastToken) runLength + 1 else 1
+                            lastToken = next
+                            if (tokens.size >= 256) return@withContext tokens.decode()
+                            OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(next.toLong())), longArrayOf(1, 1)).use { inputId ->
+                                OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(position)), longArrayOf(1, 1)).use { posId ->
+                                    val feeds = HashMap<String, OnnxTensor>(14)
+                                    feeds["input_ids"] = inputId
+                                    feeds["position_ids"] = posId
+                                    pastNames.forEachIndexed { index, name ->
+                                        feeds[name] = state[index + 1] as OnnxTensor
+                                    }
+                                    // ORT can consume the previous result tensors directly. Keep them open until run returns.
+                                    val nextState = stp.run(feeds)
+                                    state.close()
+                                    state = nextState
+                                }
                             }
-                            state = stp.run(feeds).use(::readState)
-                        } finally {
-                            feeds.values.forEach { it.close() }
+                            position++
                         }
-                        position++
+                        tokens.decode()
+                    } finally {
+                        state.close()
                     }
-                    tokens.decode()
                 }
             }
         }
@@ -141,20 +174,27 @@ internal class BaberuCropRecognizer(context: Context) {
 
     private fun List<Int>.decode(): String = joinToString("") { id -> chars.getOrNull(id - 4).orEmpty() }.trim()
 
-    private data class State(val logits: FloatArray, val cache: List<Pair<FloatArray, LongArray>>)
-
-    private fun readState(result: OrtSession.Result): State {
+    private fun pickNextToken(result: OrtSession.Result, seen: BooleanArray, lastToken: Int, runLength: Int): Int {
         val logitsTensor = result[0] as OnnxTensor
         val width = logitsTensor.info.shape.last().toInt()
-        val all = logitsTensor.floatBuffer
-        val logits = FloatArray(width)
-        all.position(all.limit() - width)
-        all.get(logits)
-        val cache = (1..12).map { index ->
-            val tensor = result[index] as OnnxTensor
-            tensor.floatBuffer.let { buffer -> FloatArray(buffer.remaining()).also(buffer::get) } to tensor.info.shape
+        val logits = logitsTensor.floatBuffer
+        val offset = logits.limit() - width
+        val lastCharacter = chars.getOrNull(lastToken - 4).orEmpty()
+        val isContent = lastCharacter.length == 1 && lastCharacter !in setOf("ー", "ｰ", "〜", "~") &&
+            Character.isLetterOrDigit(lastCharacter[0])
+        val cap = if (isContent) 12 else 16
+        var bestId = 0
+        var bestScore = Float.NEGATIVE_INFINITY
+        for (id in 0 until width) {
+            var score = logits.get(offset + id)
+            if (id < seen.size && seen[id]) score = if (score < 0f) score * 1.2f else score / 1.2f
+            if (id == lastToken && lastToken >= 4 && runLength >= cap) score = Float.NEGATIVE_INFINITY
+            if (score > bestScore) {
+                bestScore = score
+                bestId = id
+            }
         }
-        return State(logits, cache)
+        return bestId
     }
 
     private fun ensureLoaded() {

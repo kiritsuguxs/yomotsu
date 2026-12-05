@@ -7,18 +7,22 @@ import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
 import android.os.Build
 import com.paddle.ocr.PaddleOCR
+import com.paddle.ocr.model.OCRDetectionResult
+import com.paddle.ocr.model.OCRResult
 import com.paddle.ocr.model.OCRRunResult
 import com.paddle.ocr.util.OpenCVUtils
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import kotlin.math.atan2
 
 class PaddleOcrEngine(
     context: Context,
     override val language: TextRecognizerLanguage,
     private val detLimitSideLen: Int = 960,
     private val medium: Boolean = false,
+    private val detectorOnly: Boolean = false,
 ) : OcrEngine {
     override val type = if (medium) OcrEngineType.PADDLE_MEDIUM else OcrEngineType.PADDLE_OCR
 
@@ -43,7 +47,9 @@ class PaddleOcrEngine(
                     ?: java.io.File(langDir, "dict.txt")
                 val ocrConfig = com.paddle.ocr.PaddleOCRConfig(detLimitSideLen = detLimitSideLen)
                 val mediumDir = java.io.File(appContext.filesDir, OcrModelManager.PADDLE_MEDIUM_RELATIVE_DIR)
-                val instance = if (medium) {
+                val instance = if (detectorOnly) {
+                    PaddleOCR.createDetector(appContext, ocrConfig)
+                } else if (medium) {
                     PaddleOCR.create(
                         appContext,
                         ocrConfig,
@@ -80,13 +86,13 @@ class PaddleOcrEngine(
                 val bitmap = image.openInputStream().use { BitmapFactory.decodeStream(it) }
                     ?: throw IllegalStateException("Unable to decode image for OCR")
                 val result = try {
-                    engine.recognize(bitmap)
+                    runModel(engine, bitmap)
                 } finally {
                     bitmap.recycle()
                 }
                 require(result.imageWidth > 0 && result.imageHeight > 0) { "Unable to decode OCR image dimensions" }
                 val blocks = result.results.mapNotNull { block ->
-                    PaddleTextBlockMapper.map(
+                    if (detectorOnly) detectionBlock(block.box.points.map { OcrPoint(it.x, it.y) }) else PaddleTextBlockMapper.map(
                         text = block.text,
                         confidence = block.confidence,
                         points = block.box.points.map { point -> OcrPoint(point.x, point.y) },
@@ -180,7 +186,7 @@ class PaddleOcrEngine(
                     val rect = Rect(0, tile.top, pageWidth, tile.bottom)
                     val tileBitmap = decoder.decodeRegion(rect, decodeOpts) ?: continue
                     val tileRes: OCRRunResult = try {
-                        engine.recognize(tileBitmap)
+                        runModel(engine, tileBitmap)
                     } finally {
                         tileBitmap.recycle()
                     }
@@ -228,7 +234,7 @@ class PaddleOcrEngine(
                     if (sliceHeight <= 0) continue
                     val tileBitmap = Bitmap.createBitmap(fullBitmap, 0, sampledTop, fullBitmap.width, sliceHeight)
                     val tileRes: OCRRunResult = try {
-                        engine.recognize(tileBitmap)
+                        runModel(engine, tileBitmap)
                     } finally {
                         if (tileBitmap !== fullBitmap) tileBitmap.recycle()
                     }
@@ -297,7 +303,7 @@ class PaddleOcrEngine(
                 continue
             }
             val pagePoints = localPoints.map { point -> OcrPoint(point.x, point.y + tile.top) }
-            val mapped = PaddleTextBlockMapper.map(
+            val mapped = if (detectorOnly) detectionBlock(pagePoints) else PaddleTextBlockMapper.map(
                 text = item.text,
                 confidence = item.confidence,
                 points = pagePoints,
@@ -308,6 +314,42 @@ class PaddleOcrEngine(
                 out += mapped
             }
         }
+    }
+
+    private suspend fun runModel(engine: PaddleOCR, bitmap: Bitmap): OCRRunResult {
+        if (!detectorOnly) return engine.recognize(bitmap)
+        val detected: OCRDetectionResult = engine.detect(bitmap)
+        return OCRRunResult(
+            results = detected.boxes.map { OCRResult(it, "", 1f) },
+            imageWidth = detected.imageWidth,
+            imageHeight = detected.imageHeight,
+            detectionTimeMs = detected.detectionTimeMs,
+            recognitionTimeMs = 0L,
+            totalTimeMs = detected.detectionTimeMs,
+            lineCount = detected.boxes.size,
+            detInputShape = detected.detInputShape,
+        )
+    }
+
+    private fun detectionBlock(points: List<OcrPoint>): OcrTextBlock? {
+        if (points.size != 4 || points.any { !it.x.isFinite() || !it.y.isFinite() }) return null
+        val minX = points.minOf { it.x }
+        val minY = points.minOf { it.y }
+        val width = points.maxOf { it.x } - minX
+        val height = points.maxOf { it.y } - minY
+        if (width < 8f || height < 8f) return null
+        return OcrTextBlock(
+            text = "",
+            x = minX,
+            y = minY,
+            width = width,
+            height = height,
+            symbolWidth = width,
+            symbolHeight = height,
+            angle = Math.toDegrees(
+                atan2((points[1].y - points[0].y).toDouble(), (points[1].x - points[0].x).toDouble()),
+            ).toFloat(),
+        )
     }
 
     override suspend fun release() {

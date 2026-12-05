@@ -18,8 +18,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.paddle.ocr.engine.OCREngine
 import com.paddle.ocr.engine.OCREngineResult
-import com.paddle.ocr.model.OCRRunResult
+import com.paddle.ocr.model.OCRDetectionResult
 import com.paddle.ocr.model.OCRError
+import com.paddle.ocr.model.OCRRunResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -70,6 +71,16 @@ class PaddleOCR private constructor(
                 PaddleOCR(engine)
             }
         }
+
+        suspend fun createDetector(context: Context, config: PaddleOCRConfig = PaddleOCRConfig()): PaddleOCR =
+            withContext(Dispatchers.IO) {
+                PaddleOCR(OCREngine(context.applicationContext, config, EngineConfig(), detectorOnly = true))
+            }
+    }
+
+    suspend fun detect(bitmap: Bitmap): OCRDetectionResult = withContext(Dispatchers.IO) {
+        require(bitmap.width > 0 && bitmap.height > 0) { "Invalid image for detection" }
+        engine.detect(bitmap)
     }
 
     suspend fun recognize(bitmap: Bitmap): OCRRunResult {

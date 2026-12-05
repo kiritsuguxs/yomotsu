@@ -34,7 +34,7 @@ class ORTSessionManager(
     var coldLoadTimeMs: Long = 0
         private set
 
-    fun loadModels(detAssetPath: String, recAssetPath: String) {
+    fun loadModels(detAssetPath: String, recAssetPath: String?) {
         val loadStart = System.currentTimeMillis()
         env = OrtEnvironment.getEnvironment()
         val opts = OrtSession.SessionOptions().apply {
@@ -48,12 +48,14 @@ class ORTSessionManager(
             } catch (t: Throwable) {
                 throw OCRError.ModelLoadFailed("detection", t)
             }
-            try {
-                recSession = createModelSession(ortEnv, recAssetPath, opts)
-            } catch (t: Throwable) {
-                detSession?.close()
-                detSession = null
-                throw OCRError.ModelLoadFailed("recognition", t)
+            if (recAssetPath != null) {
+                try {
+                    recSession = createModelSession(ortEnv, recAssetPath, opts)
+                } catch (t: Throwable) {
+                    detSession?.close()
+                    detSession = null
+                    throw OCRError.ModelLoadFailed("recognition", t)
+                }
             }
 
             detInputName = try {
@@ -61,10 +63,12 @@ class ORTSessionManager(
             } catch (t: Throwable) {
                 throw OCRError.ModelLoadFailed("detection", t)
             }
-            recInputName = try {
-                recSession!!.inputNames.iterator().next()
-            } catch (t: Throwable) {
-                throw OCRError.ModelLoadFailed("recognition", t)
+            if (recAssetPath != null) {
+                recInputName = try {
+                    recSession!!.inputNames.iterator().next()
+                } catch (t: Throwable) {
+                    throw OCRError.ModelLoadFailed("recognition", t)
+                }
             }
             coldLoadTimeMs = System.currentTimeMillis() - loadStart
         } finally {

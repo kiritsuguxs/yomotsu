@@ -20,6 +20,7 @@ import com.paddle.ocr.EngineConfig
 import com.paddle.ocr.PaddleOCRConfig
 import com.paddle.ocr.model.ModelConfig
 import com.paddle.ocr.model.OCRError
+import com.paddle.ocr.model.OCRDetectionResult
 import com.paddle.ocr.model.OCRResult
 import com.paddle.ocr.postprocess.BoxSorter
 import com.paddle.ocr.postprocess.QuadTextCrop
@@ -33,23 +34,23 @@ class OCREngine(
     detModelAsset: String = "models/det/inference.onnx",
     recModelAsset: String = "models/rec/inference.onnx",
     recConfigAsset: String = "models/rec/inference.yml",
+    detectorOnly: Boolean = false,
 ) {
     private val ortManager = ORTSessionManager(context, engineConfig)
     private val detectionEngine: DetectionEngine
-    private val recognitionEngine: RecognitionEngine
+    private val recognitionEngine: RecognitionEngine?
     val coldLoadTimeMs: Long get() = ortManager.coldLoadTimeMs
 
     init {
         val configured = try {
-            ortManager.loadModels(detModelAsset, recModelAsset)
-            val recModelConfig = ModelConfig.parse(context, recConfigAsset)
-            recModelConfig
+            ortManager.loadModels(detModelAsset, if (detectorOnly) null else recModelAsset)
+            if (detectorOnly) null else ModelConfig.parse(context, recConfigAsset)
         } catch (t: Throwable) {
             ortManager.release()
             throw t
         }
         detectionEngine = DetectionEngine(ortManager, config)
-        recognitionEngine = RecognitionEngine(ortManager, configured.characterList)
+        recognitionEngine = configured?.let { RecognitionEngine(ortManager, it.characterList) }
     }
 
     fun run(bitmap: Bitmap): OCREngineResult {
@@ -66,6 +67,17 @@ class OCREngine(
         return runWithOwnedMat(srcMat)
     }
 
+    fun detect(bitmap: Bitmap): OCRDetectionResult {
+        val result = detectionEngine.detect(bitmap)
+        return OCRDetectionResult(
+            boxes = BoxSorter.sortInReadingOrder(result.boxes),
+            imageWidth = bitmap.width,
+            imageHeight = bitmap.height,
+            detectionTimeMs = result.timeMs,
+            detInputShape = result.inputShape,
+        )
+    }
+
     private fun runWithOwnedMat(srcMat: org.opencv.core.Mat): OCREngineResult {
         return try {
             run(srcMat)
@@ -75,6 +87,7 @@ class OCREngine(
     }
 
     private fun run(srcMat: org.opencv.core.Mat): OCREngineResult {
+        val recognizer = checkNotNull(recognitionEngine) { "Recognition is unavailable in detector-only mode" }
         val totalStart = System.currentTimeMillis()
         val imageWidth = srcMat.cols()
         val imageHeight = srcMat.rows()
@@ -130,7 +143,7 @@ class OCREngine(
                 }
 
                 if (batchCrops.isNotEmpty()) {
-                    val batchResult = recognitionEngine.recognize(batchCrops)
+                    val batchResult = recognizer.recognize(batchCrops)
                     totalRecPreMs += batchResult.preprocessMs
                     totalRecInfMs += batchResult.inferenceMs
                     totalRecPostMs += batchResult.postprocessMs
