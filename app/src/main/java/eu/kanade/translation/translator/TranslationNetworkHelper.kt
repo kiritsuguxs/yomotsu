@@ -75,7 +75,7 @@ internal object TranslationNetworkHelper {
             .connectTimeout(45, TimeUnit.SECONDS)
             .readTimeout(300, TimeUnit.SECONDS)
             .writeTimeout(120, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.SECONDS)
+            .callTimeout(180, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .addInterceptor(retryInterceptor)
             .build()

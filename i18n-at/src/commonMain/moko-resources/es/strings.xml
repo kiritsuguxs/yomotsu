@@ -69,6 +69,7 @@
     <string name="translation_notification_inpaint_progress">Eliminando texto con IA: página %1$d de %2$d</string>
     <string name="translation_notification_chapter_progress">Capítulo %1$d de %2$d</string>
     <string name="translation_notification_error">No se pudo completar la traducción</string>
+    <string name="translation_indicator_queued">En espera de traducción</string>
 
     <string name="novels">Novelas</string>
     <string name="pref_auto_translate_novels">Traducir novelas automáticamente</string>

@@ -14,6 +14,38 @@ import org.junit.jupiter.api.Test
 class ReliableTextTranslatorTest {
 
     @Test
+    fun `manga title block is resolved without contacting translation providers`() = runTest {
+        val title = "The Girl Who's Bad at Expressing Herself"
+        val titleBlock = block(title)
+        val primary = RecordingTranslator {
+            error("The exact title must not be sent to a provider")
+        }
+        var retryFactories = 0
+        var fallbackFactories = 0
+        val reliable = ReliableTextTranslator(
+            delegate = primary,
+            retryFactory = {
+                retryFactories++
+                RecordingTranslator()
+            },
+            fallbackFactory = {
+                fallbackFactories++
+                RecordingTranslator()
+            },
+        )
+
+        reliable.translate(
+            pages(titleBlock),
+            ComicTranslationContext(mangaTitle = title, chapterName = "1"),
+        )
+
+        assertEquals(title, titleBlock.translation)
+        assertTrue(primary.receivedSources.isEmpty())
+        assertEquals(0, retryFactories)
+        assertEquals(0, fallbackFactories)
+    }
+
+    @Test
     fun `no fallback propagates permanent failure without clearing valid blocks`() = runTest {
         val first = block("First source line")
         val second = block("Second source line")

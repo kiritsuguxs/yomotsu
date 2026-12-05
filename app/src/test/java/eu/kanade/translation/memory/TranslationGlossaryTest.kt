@@ -28,6 +28,49 @@ class TranslationGlossaryTest {
     }
 
     @Test
+    fun `manga title is protected inside dialogue without a saved glossary entry`() {
+        val title = "The Girl Who's Bad at Expressing Herself"
+        val prepared = TranslationGlossary.prepare(
+            sourceText = "$title is reading.",
+            entries = emptyList(),
+            mangaTitle = title,
+        )
+        val token = prepared.protectedTerms.single().token
+
+        assertFalse(prepared.textForTranslation.contains(title))
+        assertEquals(
+            "$title está lendo.",
+            TranslationGlossary.resolve(
+                prepared,
+                "$token está lendo.",
+                emptyList(),
+            ),
+        )
+        assertEquals(
+            title,
+            TranslationGlossary.exactTranslation(title, emptyList(), title),
+        )
+    }
+
+    @Test
+    fun `explicit exact glossary translation takes precedence over manga title`() {
+        val title = "The Girl Who's Bad at Expressing Herself"
+        val entries = listOf(
+            TranslationMemoryEntry(
+                source = title,
+                target = "A Garota que Não Sabe se Expressar",
+                type = TranslationMemoryEntryType.TITLE,
+                isProtected = true,
+            ),
+        )
+
+        assertEquals(
+            "A Garota que Não Sabe se Expressar",
+            TranslationGlossary.exactTranslation(title, entries, title),
+        )
+    }
+
+    @Test
     fun `multiple protected titles and techniques are restored together`() {
         val entries = listOf(
             TranslationMemoryEntry(

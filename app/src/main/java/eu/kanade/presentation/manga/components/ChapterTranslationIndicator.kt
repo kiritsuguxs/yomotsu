@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -54,7 +55,12 @@ fun ChapterTranslationIndicator(
             modifier = modifier,
             onClick = onClick,
         )
-        Translation.State.QUEUE, Translation.State.TRANSLATING -> TranslatingIndicator(
+        Translation.State.QUEUE -> QueuedIndicator(
+            enabled = enabled,
+            modifier = modifier,
+            onClick = onClick,
+        )
+        Translation.State.TRANSLATING -> TranslatingIndicator(
             enabled = enabled,
             modifier = modifier,
             onClick = onClick,
@@ -96,6 +102,42 @@ private fun NotTranslatedIndicator(
             modifier = Modifier.size(IndicatorSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun QueuedIndicator(
+    enabled: Boolean,
+    onClick: (ChapterTranslationAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isMenuExpanded by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .size(IconButtonTokens.StateLayerSize)
+            .commonClickable(
+                enabled = enabled,
+                hapticFeedback = LocalHapticFeedback.current,
+                onLongClick = { onClick(ChapterTranslationAction.CANCEL) },
+                onClick = { isMenuExpanded = true },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Schedule,
+            contentDescription = stringResource(ATMR.strings.translation_indicator_queued),
+            modifier = Modifier.size(IndicatorSize),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        DropdownMenu(expanded = isMenuExpanded, onDismissRequest = { isMenuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text(text = stringResource(MR.strings.action_cancel)) },
+                onClick = {
+                    onClick(ChapterTranslationAction.CANCEL)
+                    isMenuExpanded = false
+                },
+            )
+        }
     }
 }
 

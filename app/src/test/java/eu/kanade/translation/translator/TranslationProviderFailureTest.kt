@@ -39,6 +39,32 @@ class TranslationProviderFailureTest {
     }
 
     @Test
+    fun `Groq daily quota 429 is terminal while per minute limit remains rate limited`() {
+        val daily = TranslationProviderFailureMapper.fromHttp(
+            TranslationProviderId.GROQ,
+            429,
+            """{"error":{"message":"Limit reached for tokens per day"}}""",
+        )
+        val perMinute = TranslationProviderFailureMapper.fromHttp(
+            TranslationProviderId.GROQ,
+            429,
+            """{"error":{"message":"Rate limit reached for requests per minute"}}""",
+        )
+        val geminiQuota = TranslationProviderFailureMapper.fromHttp(
+            TranslationProviderId.GEMINI,
+            429,
+            """{"error":{"status":"RESOURCE_EXHAUSTED","message":"Quota exceeded"}}""",
+        )
+
+        assertEquals(TranslationFailureCategory.INSUFFICIENT_CREDITS, daily.category)
+        assertFalse(daily.retryable)
+        assertEquals(TranslationFailureCategory.RATE_LIMIT, perMinute.category)
+        assertFalse(perMinute.retryable)
+        assertEquals(TranslationFailureCategory.INSUFFICIENT_CREDITS, geminiQuota.category)
+        assertFalse(geminiQuota.retryable)
+    }
+
+    @Test
     fun `HTTP 429 reports rate limit without immediate retry`() {
         val error = TranslationProviderFailureMapper.fromHttp(
             TranslationProviderId.DEEPL,

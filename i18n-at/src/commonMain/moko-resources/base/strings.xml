@@ -69,6 +69,7 @@
     <string name="translation_notification_inpaint_progress">AI text removal: page %1$d of %2$d</string>
     <string name="translation_notification_waiting_translator">Waiting for translation provider (%1$d s)</string>
     <string name="translation_notification_waiting_network">Waiting for a network connection</string>
+    <string name="translation_indicator_queued">Queued for translation</string>
     <string name="translation_notification_chapter_progress">Chapter %1$d of %2$d</string>
     <string name="translation_notification_error">Could not finish the translation</string>
 

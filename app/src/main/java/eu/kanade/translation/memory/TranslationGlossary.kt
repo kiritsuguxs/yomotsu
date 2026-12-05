@@ -72,16 +72,42 @@ object TranslationGlossary {
     fun prepare(
         sourceText: String,
         context: ComicTranslationContext,
-    ): PreparedGlossaryText = prepare(sourceText, TranslationMemory.glossaryEntries(context))
+    ): PreparedGlossaryText = prepare(
+        sourceText = sourceText,
+        entries = TranslationMemory.glossaryEntries(context),
+        mangaTitle = context.mangaTitle,
+    )
 
     internal fun prepare(
         sourceText: String,
         entries: List<TranslationMemoryEntry>,
+    ): PreparedGlossaryText = prepare(sourceText, entries, mangaTitle = "")
+
+    internal fun prepare(
+        sourceText: String,
+        entries: List<TranslationMemoryEntry>,
+        mangaTitle: String,
     ): PreparedGlossaryText {
+        val title = mangaTitle.trim()
+        val normalizedTitle = normalizeForWholeMatch(title)
+        val entriesWithTitle = if (
+            title.isNotEmpty() && entries.none {
+                normalizeForWholeMatch(it.source) == normalizedTitle
+            }
+        ) {
+            entries + TranslationMemoryEntry(
+                source = title,
+                target = title,
+                type = TranslationMemoryEntryType.TITLE,
+                isProtected = true,
+            )
+        } else {
+            entries
+        }
         var protectedText = sourceText
         val protectedTerms = mutableListOf<ProtectedGlossaryTerm>()
 
-        entries.asSequence()
+        entriesWithTitle.asSequence()
             .filter { it.isProtected && !it.isManualCorrection && it.source.isNotBlank() }
             .sortedByDescending { it.source.length }
             .forEach { entry ->
@@ -104,6 +130,33 @@ object TranslationGlossary {
             textForTranslation = protectedText,
             protectedTerms = protectedTerms,
         )
+    }
+
+    fun exactTranslation(
+        sourceText: String,
+        context: ComicTranslationContext,
+    ): String? = exactTranslation(
+        sourceText = sourceText,
+        entries = TranslationMemory.entries(context),
+        mangaTitle = context.mangaTitle,
+    )
+
+    internal fun exactTranslation(
+        sourceText: String,
+        entries: List<TranslationMemoryEntry>,
+        mangaTitle: String,
+    ): String? {
+        val normalizedSource = normalizeForWholeMatch(sourceText)
+        if (normalizedSource.isEmpty()) return null
+
+        entries.firstOrNull {
+            normalizedSource == normalizeForWholeMatch(it.source)
+        }?.let { return it.target }
+
+        val title = mangaTitle.trim()
+        return title.takeIf {
+            it.isNotEmpty() && normalizedSource == normalizeForWholeMatch(it)
+        }
     }
 
     fun resolve(

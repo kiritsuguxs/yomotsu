@@ -14,7 +14,10 @@ internal object TranslationRecoveryPolicy {
     )
 
     private val creditRoleLineRegex = Regex(
-        pattern = """(?iu)^\s*(?:story(?:\s+by)?|story\s*(?:&|and)\s*art|art(?:ist)?(?:\s+by)?|illustration(?:s)?|illustrator|written\s+by|drawn\s+by|script|author|creator|original\s+work|hist[oó]ria|roteiro|arte|artista|ilustra[cç][aã]o|desenho|desenhado\s+por|escrito\s+por|autor(?:a)?|criador(?:a)?|obra\s+original|cr[eé]ditos?)\s*[:：]\s*.+$""",
+        pattern = """(?iu)^\s*(?:story(?:\s+by)?|story\s*(?:&|and)\s*art|art(?:ist)?(?:\s+by)?|illustration(?:s)?|illustrator|written\s+by|drawn\s+by|script|author|writer|creator|original\s+work|translator|translation(?:\s+by)?|editor|cleaner(?:\s*(?:&|and|/)\s*typesetter)?|typesetter|proofreader|letterer|redrawer|colorist|quality\s*(?:checker|check|control)|credits?(?:\s+team)?|hist[oó]ria|roteiro|arte|artista|ilustra[cç][aã]o|desenho|desenhado\s+por|escrito\s+por|tradutor(?:a)?|tradu[cç][aã]o|editor(?:a)?|revisor(?:a)?|revis[aã]o|limpeza|equipe\s+de\s+limpeza|verificador(?:a)?\s+de\s+qualidade|autor(?:a)?|criador(?:a)?|obra\s+original|cr[eé]ditos?(?:\s+da\s+equipe)?|글|그림|원작|작가|번역|식자|각색|작화|原作|作画|著者|翻訳|編集)\s*[:：]\s*.+$""",
+    )
+    private val koreanCreditLineRegex = Regex(
+        pattern = """(?iu)^\s*(?:글|그림)\s+[\p{L}\p{N}·._/-]{2,}\s*$""",
     )
 
     private val scanlatorKeywords = listOf(
@@ -41,6 +44,11 @@ internal object TranslationRecoveryPolicy {
         "support the creator",
         "author's note",
         "authors note",
+        "credits da equipe",
+        "créditos da equipe",
+        "quality checker",
+        "quality control",
+        "verificador de qualidade",
     )
 
     fun isWatermarkOrCredit(text: String): Boolean {
@@ -49,7 +57,8 @@ internal object TranslationRecoveryPolicy {
         if (trimmed.equals("rtmth", ignoreCase = true) || trimmed.contains("rtmth", ignoreCase = true)) return true
         if (watermarkRegex.containsMatchIn(trimmed) || urlPattern.containsMatchIn(trimmed)) return true
         val lines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        if (lines.isNotEmpty() && lines.all(creditRoleLineRegex::matches)) return true
+        if (lines.isNotEmpty() && lines.all { creditRoleLineRegex.matches(it) || koreanCreditLineRegex.matches(it) }) return true
+        if (lines.size == 1 && lines.single().lowercase() in setOf("credits", "créditos", "creditos")) return true
         val lower = trimmed.lowercase()
         if (scanlatorKeywords.any { lower.contains(it) }) return true
         return false

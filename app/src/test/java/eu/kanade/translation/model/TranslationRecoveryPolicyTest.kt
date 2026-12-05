@@ -51,6 +51,12 @@ class TranslationRecoveryPolicyTest {
             "HISTÓRIA: KANG DAN GEGEGEK\nARTE: GEGEGEK",
             "Story: Kang Dan Gegegek",
             "Art: Gegegek",
+            "Translator: Gegegek",
+            "Cleaner: Gegegek",
+            "Quality checker: Omega",
+            "CREDITS DA EQUIPE: TRADUTOR",
+            "글 강단/게게겍",
+            "그림 게게겍",
         ).forEach {
             assertTrue(TranslationRecoveryPolicy.isWatermarkOrCredit(it), it)
         }
@@ -59,6 +65,8 @@ class TranslationRecoveryPolicyTest {
             "A história começa depois da escola.",
             "A arte dele é incrível.",
             "We need to talk about the story.",
+            "The translator is late.",
+            "I need a cleaner for the room.",
         ).forEach {
             assertFalse(TranslationRecoveryPolicy.isWatermarkOrCredit(it), it)
         }
