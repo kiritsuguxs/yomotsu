@@ -13,6 +13,10 @@ internal object TranslationRecoveryPolicy {
         """(?i)\b(https?://|www\.|discord\.gg/|[a-z0-9_-]+\.(com|net|org|xyz|io|to|me|gg|tv|site|online|top))\b""",
     )
 
+    private val creditRoleLineRegex = Regex(
+        pattern = """(?iu)^\s*(?:story(?:\s+by)?|story\s*(?:&|and)\s*art|art(?:ist)?(?:\s+by)?|illustration(?:s)?|illustrator|written\s+by|drawn\s+by|script|author|creator|original\s+work|hist[oó]ria|roteiro|arte|artista|ilustra[cç][aã]o|desenho|desenhado\s+por|escrito\s+por|autor(?:a)?|criador(?:a)?|obra\s+original|cr[eé]ditos?)\s*[:：]\s*.+$""",
+    )
+
     private val scanlatorKeywords = listOf(
         "translated by",
         "translated and edited",
@@ -44,6 +48,8 @@ internal object TranslationRecoveryPolicy {
         if (trimmed.isEmpty()) return false
         if (trimmed.equals("rtmth", ignoreCase = true) || trimmed.contains("rtmth", ignoreCase = true)) return true
         if (watermarkRegex.containsMatchIn(trimmed) || urlPattern.containsMatchIn(trimmed)) return true
+        val lines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (lines.isNotEmpty() && lines.all(creditRoleLineRegex::matches)) return true
         val lower = trimmed.lowercase()
         if (scanlatorKeywords.any { lower.contains(it) }) return true
         return false

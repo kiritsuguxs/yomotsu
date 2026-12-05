@@ -44,6 +44,26 @@ class TranslationRecoveryPolicyTest {
         assertFalse(TranslationRecoveryPolicy.isTranslatable(block().copy(symHeight = 90f)))
     }
 
+    @Test fun `Portuguese and English page role credits are rejected without matching dialogue`() {
+        listOf(
+            "HISTÓRIA: KANG DAN GEGEGEK",
+            "ARTE: GEGEGEK",
+            "HISTÓRIA: KANG DAN GEGEGEK\nARTE: GEGEGEK",
+            "Story: Kang Dan Gegegek",
+            "Art: Gegegek",
+        ).forEach {
+            assertTrue(TranslationRecoveryPolicy.isWatermarkOrCredit(it), it)
+        }
+
+        listOf(
+            "A história começa depois da escola.",
+            "A arte dele é incrível.",
+            "We need to talk about the story.",
+        ).forEach {
+            assertFalse(TranslationRecoveryPolicy.isWatermarkOrCredit(it), it)
+        }
+    }
+
     @Test fun `watermarks scanlator credits and end metadata are rejected`() {
         listOf(
             "Read first on asurascans.com",
