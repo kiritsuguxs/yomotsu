@@ -48,7 +48,7 @@ class ReliableTextTranslator(
         val onlyMangaTitleBlocks = allBlocks.all { block ->
             TranslationGlossary.exactTranslation(block.text, emptyList(), context.mangaTitle) != null
         }
-        val glossaryEntries = if (onlyMangaTitleBlocks) {
+        val glossaryEntries = if (onlyMangaTitleBlocks || context.mangaTitle.isBlank()) {
             emptyList()
         } else {
             TranslationMemory.entries(context)
