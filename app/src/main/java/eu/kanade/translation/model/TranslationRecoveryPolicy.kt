@@ -19,9 +19,58 @@ internal object TranslationRecoveryPolicy {
     private val koreanCreditLineRegex = Regex(
         pattern = """(?iu)^\s*(?:글|그림)\s+[\p{L}\p{N}·._/-]{2,}\s*$""",
     )
-    private val creditHeaderLineRegex = Regex(
-        pattern = """(?iu)^\s*(?:staff\s+credits?|team\s+credits?|credits?\s+team|translator|proofreader|typesetter|cleaner|letterer|redrawer|colorist|quality\s*(?:checker|control)|author|writer|artist|story|art(?:ist)?|tradutor(?:a)?|revisor(?:a)?|editor(?:a)?|equipe\s+de\s+tradu[cç][aã]o|hist[oó]ria|roteiro|arte|autor(?:a)?|글|그림|번역|작가|原作|作画|翻訳|編集)\s*[:：]?\s*$""",
+    private val creditRoleLabels = listOf(
+        "quality checker", "quality control", "quality check", "proofreader", "typesetter",
+        "letterer", "cleaner", "redrawer", "redesigner", "colorist", "translator", "translation by",
+        "editor", "author", "writer", "artist", "story", "art",
+        "tradutor", "tradutora", "tradução", "editor", "editora", "revisor", "revisora",
+        "limpeza", "redesenhista", "colorista", "roteiro", "história", "arte", "autor", "autora",
+        "verificador de qualidade", "controle de qualidade",
+        "번역", "식자", "편집", "각색", "작화", "글", "그림",
+        "原作", "作画", "著者", "翻訳", "編集",
+    ).distinct()
+
+    private val staffCreditHeaders = setOf(
+        "staff credits", "staff credit", "team credits", "team credit", "credits team",
+        "staffcredits", "teamcredits",
     )
+
+    private fun normalizeMetadataLine(value: String): String = value.lowercase()
+        .replace('’', '\'')
+        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+
+    private fun isCreditRoleRow(normalizedLine: String): Boolean {
+        if (normalizedLine.isBlank() || normalizedLine.length > 120) return false
+        return creditRoleLabels.any { role ->
+            normalizedLine == role ||
+                normalizedLine.startsWith("$role ") ||
+                normalizedLine.contains(" $role ")
+        }
+    }
+
+    private fun isCreditHeader(normalizedLines: List<String>): Boolean {
+        return normalizedLines.any { line ->
+            staffCreditHeaders.any { header -> line == header || line.startsWith("$header ") }
+        } ||
+            (normalizedLines.any { it == "staff" } && normalizedLines.any { it == "credits" }) ||
+            (normalizedLines.any { it == "team" } && normalizedLines.any { it == "credits" })
+    }
+
+    fun isCreditsPage(texts: List<String>): Boolean {
+        val normalizedLines = texts.map(::normalizeMetadataLine).filter { it.isNotBlank() }
+        if (normalizedLines.isEmpty()) return false
+        val matchedRoles = creditRoleLabels.filter { role ->
+            normalizedLines.any { line ->
+                line.length <= 512 &&
+                    (line == role || line.startsWith("$role ") || line.contains(" $role "))
+            }
+        }.toSet()
+        return (isCreditHeader(normalizedLines) && matchedRoles.size >= 2) ||
+            matchedRoles.size >= 4
+    }
+
     private val promotionalPhrases = setOf(
         "thank you for reading",
         "thanks for reading",
@@ -36,6 +85,13 @@ internal object TranslationRecoveryPolicy {
         "read our other works",
         "please support the team",
         "support us on ko fi",
+        "ko fi",
+        "our links discord",
+        "our discord links",
+        "links discord",
+        "links discordia",
+        "nossos links discord",
+        "nossos links discordia",
         "obrigado por ler",
         "obrigada por ler",
         "obrigado por acompanhar",
@@ -110,18 +166,15 @@ internal object TranslationRecoveryPolicy {
     fun isPromotionalMetadata(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return false
-        val lines = trimmed.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        if (lines.size == 1 && creditHeaderLineRegex.matches(lines.single())) return true
+        val lines = trimmed.lineSequence().map(::normalizeMetadataLine).filter { it.isNotEmpty() }.toList()
+        if (isCreditHeader(lines) && lines.any(::isCreditRoleRow)) return true
+        if (lines.size == 1 && (isCreditHeader(lines) || isCreditRoleRow(lines.single()))) return true
         if (lines.isNotEmpty() && lines.all {
-            creditHeaderLineRegex.matches(it) || creditRoleLineRegex.matches(it) || koreanCreditLineRegex.matches(it)
+            it in staffCreditHeaders || isCreditRoleRow(it) || koreanCreditLineRegex.matches(it)
         }) return true
 
-        val normalized = trimmed.lowercase()
-            .replace('’', '\'')
-            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
-        return promotionalPhrases.any { phrase -> normalized.contains(phrase) }
+        val normalized = normalizeMetadataLine(trimmed)
+        return promotionalPhrases.any { phrase -> normalized.contains(normalizeMetadataLine(phrase)) }
     }
 
     fun shouldIgnoreAutomaticTranslationText(text: String, ignorePromotionalMetadata: Boolean): Boolean {

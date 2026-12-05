@@ -861,12 +861,16 @@ class ChapterTranslator(
                                         )
                                         accumulatedOcrTimeMs += result.metrics?.ocrTimeMs ?: 0L
                                         val ignorePromotionalMetadata = translationPreferences.ignoreOcrCreditsAndPromotions().get()
-                                        val blocks = result.blocks.map { block ->
+                                        val normalizedBlocks = result.blocks.map { block ->
                                             block.copy(text = normalizeTranslationText(block.text))
-                                        }.filter {
-                                            it.text.length > 1 &&
+                                        }
+                                        val skipCreditsPage = ignorePromotionalMetadata &&
+                                            TranslationRecoveryPolicy.isCreditsPage(normalizedBlocks.map { it.text })
+                                        val blocks = normalizedBlocks.filter { block ->
+                                            block.text.length > 1 &&
+                                                !skipCreditsPage &&
                                                 !TranslationRecoveryPolicy.shouldIgnoreAutomaticTranslationText(
-                                                    it.text,
+                                                    block.text,
                                                     ignorePromotionalMetadata,
                                                 )
                                         }
@@ -1471,12 +1475,16 @@ class ChapterTranslator(
                                 queueAndCacheIoMs += elapsedMs(qPageStart)
 
                                 val ignorePromotionalMetadata = translationPreferences.ignoreOcrCreditsAndPromotions().get()
-                                val blocks = result.blocks.map { block ->
+                                val normalizedBlocks = result.blocks.map { block ->
                                     block.copy(text = normalizeTranslationText(block.text))
-                                }.filter {
-                                    it.text.length > 1 &&
+                                }
+                                val skipCreditsPage = ignorePromotionalMetadata &&
+                                    TranslationRecoveryPolicy.isCreditsPage(normalizedBlocks.map { it.text })
+                                val blocks = normalizedBlocks.filter { block ->
+                                    block.text.length > 1 &&
+                                        !skipCreditsPage &&
                                         !TranslationRecoveryPolicy.shouldIgnoreAutomaticTranslationText(
-                                            it.text,
+                                            block.text,
                                             ignorePromotionalMetadata,
                                         )
                                 }
