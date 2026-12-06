@@ -72,7 +72,11 @@ class SpeechBubbleAnalyzer(
         val overlayColor = backgroundSample?.takeIf { it.confidence >= MIN_OVERLAY_CONFIDENCE }?.color
         val originalSources = block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) }
         val yoloMatches = originalSources.mapNotNull { source -> yoloBubbleMap?.match(source) }
-        val detectedLayout = detectedBalloon?.layoutRegion ?: yoloMatches.firstOrNull()?.region
+        // YOLO's region is a detector box used to associate OCR fragments with
+        // a balloon instance. It is not a safe text layout: a box can span the
+        // pinched gap or both lobes of a connected balloon. Keep layout sizing
+        // on the contour-aware detector and use the OCR fallback otherwise.
+        val detectedLayout = detectedBalloon?.layoutRegion
         val balloonInstanceRegions = buildList<TranslationRegion> {
             detectedBalloon?.separatedLobeRegion?.let(::add)
             originalSources.forEach { source ->
