@@ -30,6 +30,13 @@
     <string name="pref_ocr_engine">Mecanismo de OCR</string>
     <string name="ocr_mlkit">ML Kit (no dispositivo)</string>
     <string name="ocr_paddle_english">PaddleOCR (otimizado para inglês)</string>
+    <string name="ocr_azure_ai_vision">Azure AI Vision (OCR na nuvem)</string>
+    <string name="ocr_azure_endpoint">Endpoint do Azure AI Vision</string>
+    <string name="ocr_azure_endpoint_summary">Cole o endereço HTTPS do endpoint exibido no recurso do Azure.</string>
+    <string name="ocr_azure_api_key">Chave da API do Azure AI Vision</string>
+    <string name="ocr_azure_api_key_summary">Use uma chave do mesmo recurso Azure informado no endpoint.</string>
+    <string name="ocr_azure_cloud_info_title">OCR online</string>
+    <string name="ocr_azure_cloud_info_summary">As imagens das páginas são enviadas ao Microsoft Azure e consomem a cota do seu recurso. Gratuidade e limites dependem da região e do plano.</string>
     <string name="pref_sub_engine_api_key">Sua chave secreta</string>
     <string name="pref_engine_api_key">Chave da API de LLM</string>
     <string name="pref_group_advanced">Configurações avançadas</string>

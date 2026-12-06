@@ -21,6 +21,7 @@ import eu.kanade.translation.TranslationManager
 import eu.kanade.translation.model.Translation
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toPersistentList
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import tachiyomi.core.common.preference.Preference as PreferenceData
@@ -250,9 +251,10 @@ object SettingsTranslationScreen : SearchableSettings {
         installedOptionalOcr: Set<OcrEngineType>,
     ): Preference.PreferenceGroup {
         val navigator = LocalNavigator.currentOrThrow
-        return Preference.PreferenceGroup(
-            title = stringResource(ATMR.strings.pref_group_ocr),
-            preferenceItems = persistentListOf(
+        val selectedOcr by translationPreferences.ocrEngine().collectAsState()
+        val selectedEngine = OcrEngineType.fromPreferenceValue(selectedOcr)
+        val items = buildList<Preference.PreferenceItem<out Any, out Any>> {
+            add(
                 Preference.PreferenceItem.ListPreference(
                     preference = translationPreferences.ocrEngine(),
                     title = stringResource(ATMR.strings.pref_ocr_engine),
@@ -261,21 +263,51 @@ object SettingsTranslationScreen : SearchableSettings {
                         .associate { it.preferenceValue to getOcrEngineLabel(it) }
                         .toImmutableMap(),
                 ),
+            )
+            if (selectedEngine == OcrEngineType.AZURE_AI_VISION) {
+                add(
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(ATMR.strings.ocr_azure_cloud_info_title),
+                        subtitle = stringResource(ATMR.strings.ocr_azure_cloud_info_summary),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        preference = translationPreferences.ocrAzureVisionEndpoint(),
+                        title = stringResource(ATMR.strings.ocr_azure_endpoint),
+                        subtitle = stringResource(ATMR.strings.ocr_azure_endpoint_summary),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        preference = translationPreferences.ocrAzureVisionApiKey(),
+                        title = stringResource(ATMR.strings.ocr_azure_api_key),
+                        subtitle = stringResource(ATMR.strings.ocr_azure_api_key_summary),
+                    ),
+                )
+            }
+            add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = translationPreferences.dbnetExperimental(),
                     title = stringResource(ATMR.strings.pref_ocr_dbnet),
                     subtitle = stringResource(ATMR.strings.pref_ocr_dbnet_summary),
                 ),
+            )
+            add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = translationPreferences.inpainterAot(),
                     title = stringResource(ATMR.strings.pref_inpainter_aot),
                     subtitle = stringResource(ATMR.strings.pref_inpainter_aot_summary),
                 ),
+            )
+            add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = translationPreferences.hybridInpainting(),
                     title = stringResource(ATMR.strings.pref_translation_hybrid_inpainting),
                     subtitle = stringResource(ATMR.strings.pref_translation_hybrid_inpainting_summary),
                 ),
+            )
+            add(
                 Preference.PreferenceItem.ListPreference(
                     preference = translationPreferences.ocrReadingOrderMode(),
                     title = stringResource(ATMR.strings.pref_ocr_reading_order),
@@ -285,6 +317,8 @@ object SettingsTranslationScreen : SearchableSettings {
                         2 to stringResource(ATMR.strings.pref_ocr_order_ltr),
                     ).toImmutableMap(),
                 ),
+            )
+            add(
                 Preference.PreferenceItem.ListPreference(
                     preference = translationPreferences.ocrPerformanceProfile(),
                     title = stringResource(ATMR.strings.pref_ocr_performance_profile),
@@ -294,12 +328,18 @@ object SettingsTranslationScreen : SearchableSettings {
                         2 to stringResource(ATMR.strings.pref_ocr_profile_quality),
                     ).toImmutableMap(),
                 ),
+            )
+            add(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(ATMR.strings.ocr_models_title),
                     subtitle = stringResource(ATMR.strings.ocr_models_summary),
                     onClick = { navigator.push(SettingsOcrModelsScreen) },
                 ),
-            ),
+            )
+        }.toPersistentList()
+        return Preference.PreferenceGroup(
+            title = stringResource(ATMR.strings.pref_group_ocr),
+            preferenceItems = items,
         )
     }
 
@@ -463,6 +503,7 @@ object SettingsTranslationScreen : SearchableSettings {
             OcrEngineType.AUTO_SMART -> stringResource(ATMR.strings.ocr_auto_smart)
             OcrEngineType.PADDLE_MEDIUM -> stringResource(ATMR.strings.ocr_paddle_medium)
             OcrEngineType.BABERU -> stringResource(ATMR.strings.ocr_baberu)
+            OcrEngineType.AZURE_AI_VISION -> stringResource(ATMR.strings.ocr_azure_ai_vision)
         }
     }
 
