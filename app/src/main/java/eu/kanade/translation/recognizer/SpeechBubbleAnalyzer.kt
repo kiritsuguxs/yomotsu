@@ -37,6 +37,7 @@ class SpeechBubbleAnalyzer(
     private val pageHeight: Int,
     textRegions: List<TranslationRegion> = emptyList(),
     private val bubblePopMask: BubblePopMask? = null,
+    private val useBubblePopCleanupMask: Boolean = true,
 ) {
     private val scaleX = bitmap.width / pageWidth.coerceAtLeast(1).toFloat()
     private val scaleY = bitmap.height / pageHeight.coerceAtLeast(1).toFloat()
@@ -81,7 +82,7 @@ class SpeechBubbleAnalyzer(
             foregroundColor = overlayColor?.let(TranslationColors::contrastingForeground) ?: Color.BLACK,
             balloonDetected = detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty(),
             regionType = if (detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty()) "balloon" else "text",
-            cleanupMask = if (visionConfirmed && overlayColor != null) {
+            cleanupMask = if (useBubblePopCleanupMask && visionConfirmed && overlayColor != null) {
                 buildBubbleCleanupMask(originalSources, overlayColor)
             } else {
                 null

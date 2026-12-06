@@ -1832,7 +1832,15 @@ class ChapterTranslator(
         } else {
             null
         }
-        return SpeechBubbleAnalyzer(bitmap, pageWidth, pageHeight, sourceRegions, bubbleMask)
+        return SpeechBubbleAnalyzer(
+            bitmap = bitmap,
+            pageWidth = pageWidth,
+            pageHeight = pageHeight,
+            textRegions = sourceRegions,
+            bubblePopMask = bubbleMask,
+            useBubblePopCleanupMask = translationPreferences.textCleanupEngine().get() ==
+                TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT,
+        )
     }
 
     private fun analyzeAndConvertPage(
