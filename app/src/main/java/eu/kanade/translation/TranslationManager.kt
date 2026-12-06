@@ -617,10 +617,16 @@ class TranslationManager(
                     val pages = readStoredPages(file).toMutableMap()
                     val page = pages[pageKey] ?: error("A página traduzida não foi encontrada.")
                     if (blockIndex in page.blocks.indices) {
-                        val removed = page.blocks.removeAt(blockIndex)
-                        if (removed.text.isNotBlank()) {
+                        val block = page.blocks[blockIndex]
+                        if (block.text.isNotBlank()) {
+                            // Keep OCR text and geometry so the existing editor can translate
+                            // this same balloon again after its translated text is cleared.
+                            block.translation = ""
                             val comicContext = ComicTranslationContext(mangaTitle, chapterName)
-                            TranslationMemory.forgetCorrection(comicContext, removed.text)
+                            TranslationMemory.forgetCorrection(comicContext, block.text)
+                        } else {
+                            // A manual block without source text has nothing to retranslate.
+                            page.blocks.removeAt(blockIndex)
                         }
                     }
                     writeStoredPages(file, pages)

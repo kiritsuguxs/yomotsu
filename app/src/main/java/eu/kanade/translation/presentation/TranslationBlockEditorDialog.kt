@@ -67,7 +67,7 @@ fun TranslationBlockEditorDialog(
     block: TranslationBlock,
     editor: TranslationPageEditor,
     onTranslationChanged: (String) -> Unit,
-    onBlockDeleted: () -> Unit = {},
+    onTranslationDeleted: () -> Unit = {},
     onDismissRequest: () -> Unit,
 ) {
     var translation by remember(blockIndex) { mutableStateOf(block.translation) }
@@ -108,7 +108,7 @@ fun TranslationBlockEditorDialog(
         editor.deleteTranslation(blockIndex) { result ->
             isWorking = false
             result.onSuccess {
-                onBlockDeleted()
+                onTranslationDeleted()
                 onDismissRequest()
             }.onFailure { error ->
                 errorMessage = error.localizedMessage?.takeIf(String::isNotBlank) ?: ""

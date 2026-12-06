@@ -122,9 +122,14 @@ class WebtoonTranslationsView : AbstractComposeView {
                         block.translation = translatedText
                         contentRevision++
                     },
-                    onBlockDeleted = {
+                    onTranslationDeleted = {
                         if (blockIndex in translation.blocks.indices) {
-                            translation.blocks.removeAt(blockIndex)
+                            val selectedBlock = translation.blocks[blockIndex]
+                            if (selectedBlock.text.isNotBlank()) {
+                                selectedBlock.translation = ""
+                            } else {
+                                translation.blocks.removeAt(blockIndex)
+                            }
                         }
                         contentRevision++
                         editingBlockIndexState = null
