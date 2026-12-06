@@ -10,6 +10,17 @@ data class OcrPoint(
     val y: Float,
 )
 
+data class OcrTextFragment(
+    val text: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val symbolWidth: Float,
+    val symbolHeight: Float,
+    val angle: Float,
+)
+
 data class OcrTextBlock(
     val text: String,
     val x: Float,
@@ -21,6 +32,7 @@ data class OcrTextBlock(
     val angle: Float,
     val confidence: Float? = null,
     val dbnetCleanupMask: DbnetCleanupMask? = null,
+    val fragments: List<OcrTextFragment> = emptyList(),
 )
 
 data class OcrPage(

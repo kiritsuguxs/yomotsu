@@ -123,6 +123,7 @@ internal object WebtoonBubbleAnalysisPlanner {
             y = (block.y - slice.top).coerceIn(0f, (slice.height - 1).coerceAtLeast(0).toFloat()),
             height = block.height.coerceAtMost(slice.height.toFloat()),
             sourceRegions = localSourceRegions,
+            balloonInstanceRegions = block.balloonInstanceRegions.map { shiftRegionY(it, -slice.top.toFloat(), slice.height.toFloat()) },
         )
     }
 
@@ -175,6 +176,7 @@ internal object WebtoonBubbleAnalysisPlanner {
             cleanupRegion = analysis.cleanupRegion.copy(y = analysis.cleanupRegion.y + dy).clamped(maxW, maxH),
             layoutRegion = analysis.layoutRegion.copy(y = analysis.layoutRegion.y + dy).clamped(maxW, maxH),
             cleanupMask = shiftedMask,
+            balloonInstanceRegions = analysis.balloonInstanceRegions.map { shiftRegionY(it, dy, maxH).clamped(maxW, maxH) },
         )
     }
 

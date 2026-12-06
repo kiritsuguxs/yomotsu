@@ -62,6 +62,7 @@ object TranslationBlockGrouper {
         panelBarrier: ((TranslationBlock, TranslationBlock) -> Boolean)?,
     ): Boolean {
         if (panelBarrier?.invoke(a, b) == true) return false
+        if (belongToDifferentBalloonInstances(a, b)) return false
         // Each experimental block owns a separately permission-clipped cleanup mask.
         // Merging would make ownership ambiguous and could authorize unrelated glyph removal.
         if (a.dbnetCleanupMask != null || b.dbnetCleanupMask != null) return false
@@ -259,7 +260,36 @@ object TranslationBlockGrouper {
             sourceRegions = a.sourceRegions.ifEmpty { listOf(a.sourceRegion()) } + b.sourceRegions.ifEmpty { listOf(b.sourceRegion()) },
             sourceCleanupRegions = (a.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE) +
                 b.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE)).map { it.region },
+            balloonInstanceRegions = (a.balloonInstanceRegions + b.balloonInstanceRegions).distinct(),
         )
+    }
+
+    private fun belongToDifferentBalloonInstances(a: TranslationBlock, b: TranslationBlock): Boolean {
+        val firstInstances = a.balloonInstanceRegions
+        val secondInstances = b.balloonInstanceRegions
+        if (firstInstances.isEmpty() && secondInstances.isEmpty()) return false
+
+        fun sourceCenters(block: TranslationBlock): List<Pair<Float, Float>> =
+            (block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) }).map { region ->
+                region.x + region.width / 2f to region.y + region.height / 2f
+            }
+
+        fun containsCenter(region: TranslationRegion, center: Pair<Float, Float>, block: TranslationBlock): Boolean {
+            val horizontalMargin = maxOf(2f, block.symWidth * INSTANCE_REGION_TOLERANCE)
+            val verticalMargin = maxOf(2f, block.symHeight * INSTANCE_REGION_TOLERANCE)
+            return center.first in (region.x - horizontalMargin)..(region.x + region.width + horizontalMargin) &&
+                center.second in (region.y - verticalMargin)..(region.y + region.height + verticalMargin)
+        }
+
+        return when {
+            firstInstances.isNotEmpty() && secondInstances.isNotEmpty() -> {
+                val firstInsideSecond = sourceCenters(a).all { center -> secondInstances.any { containsCenter(it, center, a) } }
+                val secondInsideFirst = sourceCenters(b).all { center -> firstInstances.any { containsCenter(it, center, b) } }
+                !(firstInsideSecond && secondInsideFirst)
+            }
+            firstInstances.isNotEmpty() -> sourceCenters(b).any { center -> firstInstances.none { containsCenter(it, center, b) } }
+            else -> sourceCenters(a).any { center -> secondInstances.none { containsCenter(it, center, a) } }
+        }
     }
 
     private fun mergeWithDetectedLayout(
@@ -299,6 +329,6 @@ object TranslationBlockGrouper {
     private fun enclosingNullable(first: TranslationRegion?, second: TranslationRegion?): TranslationRegion? = when { first == null -> second; second == null -> first; else -> enclosing(first, second) }
     private fun enclosing(first: TranslationRegion, second: TranslationRegion): TranslationRegion { val l = minOf(first.x, second.x); val t = minOf(first.y, second.y); val r = maxOf(first.x + first.width, second.x + second.width); val b = maxOf(first.y + first.height, second.y + second.height); return TranslationRegion(l, t, r - l, b - t) }
     private val RTL_OR_MANGA_RANGES = listOf(0x0590..0x08FF, 0x3040..0x30FF, 0x3400..0x9FFF)
-    private const val MAX_ANGLE_DIFFERENCE = 12f; private const val MIN_SHARED_BALLOON_RATIO = 0.15f; private const val DIAGONAL_SHARED_BALLOON_RATIO = 0.55f; private const val MAX_DIAGONAL_LOBE_OVERLAP = 0.25f; private const val MIN_DIAGONAL_CENTER_SHIFT_RATIO = 0.55f; private const val MAX_STAGGERED_LOBE_OVERLAP = 0.50f; private const val MIN_STAGGERED_CENTER_SHIFT_RATIO = 0.38f; private const val MAX_CENTER_OFFSET_RATIO = 0.65f; private const val MAX_GLYPH_GAP = 2.0f; private const val MAX_COMIC_PARAGRAPH_GLYPH_GAP = 2.8f; private const val MAX_PADDLE_PARAGRAPH_GLYPH_GAP = 2.6f; private const val MAX_CONNECTOR_GLYPH_GAP = 3.8f; private const val MAX_DETECTED_LAYOUT_GLYPH_GAP = 0.85f; private const val MIN_HORIZONTAL_OVERLAP = 0.15f; private const val MAX_COLOR_DISTANCE_SQUARED = 4_900; private const val MAX_VISUAL_SIZE_RATIO = 2.2f
+    private const val MAX_ANGLE_DIFFERENCE = 12f; private const val MIN_SHARED_BALLOON_RATIO = 0.15f; private const val DIAGONAL_SHARED_BALLOON_RATIO = 0.55f; private const val MAX_DIAGONAL_LOBE_OVERLAP = 0.25f; private const val MIN_DIAGONAL_CENTER_SHIFT_RATIO = 0.55f; private const val MAX_STAGGERED_LOBE_OVERLAP = 0.50f; private const val MIN_STAGGERED_CENTER_SHIFT_RATIO = 0.38f; private const val MAX_CENTER_OFFSET_RATIO = 0.65f; private const val MAX_GLYPH_GAP = 2.0f; private const val MAX_COMIC_PARAGRAPH_GLYPH_GAP = 2.8f; private const val MAX_PADDLE_PARAGRAPH_GLYPH_GAP = 2.6f; private const val MAX_CONNECTOR_GLYPH_GAP = 3.8f; private const val MAX_DETECTED_LAYOUT_GLYPH_GAP = 0.85f; private const val MIN_HORIZONTAL_OVERLAP = 0.15f; private const val MAX_COLOR_DISTANCE_SQUARED = 4_900; private const val MAX_VISUAL_SIZE_RATIO = 2.2f; private const val INSTANCE_REGION_TOLERANCE = 0.12f
     private val continuationConnectors = setOf("a", "an", "the", "of", "to", "in", "on", "at", "from", "for", "with", "by", "and", "or", "but", "my", "your", "his", "her", "our", "their", "this", "that", "o", "os", "as", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das", "em", "no", "na", "nos", "nas", "ao", "aos", "à", "às", "para", "por", "com", "sem", "pelo", "pela", "num", "numa", "e", "ou", "mas", "meu", "minha", "seu", "sua", "nosso", "nossa", "que")
 }

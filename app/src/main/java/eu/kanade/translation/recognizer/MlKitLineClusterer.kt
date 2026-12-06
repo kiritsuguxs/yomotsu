@@ -57,6 +57,20 @@ internal object MlKitLineClusterer {
                 symbolWidth = medianSymbolWidth,
                 symbolHeight = medianSymbolHeight,
                 angle = cluster.first().angle,
+                fragments = cluster.map { line ->
+                    val widths = line.symbolWidths.filter { it > 0f }.sorted()
+                    val heights = line.symbolHeights.filter { it > 0f }.sorted()
+                    OcrTextFragment(
+                        text = line.text.trim(),
+                        x = line.x,
+                        y = line.y + offsetY,
+                        width = line.width.coerceAtLeast(1f),
+                        height = line.height.coerceAtLeast(1f),
+                        symbolWidth = widths.getOrNull(widths.size / 2) ?: medianSymbolWidth,
+                        symbolHeight = heights.getOrNull(heights.size / 2) ?: medianSymbolHeight,
+                        angle = line.angle,
+                    )
+                },
             )
         }
     }

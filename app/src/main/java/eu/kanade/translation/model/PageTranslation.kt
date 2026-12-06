@@ -45,6 +45,8 @@ data class TranslationBlock(
     var layoutCustomized: Boolean = false,
     // BubblePop masks are kept separate so OCR text lines can still be grouped by balloon.
     var bubblePopCleanupMask: DbnetCleanupMask? = null,
+    // Instance bounds let OCR and translation grouping keep adjacent speech balloons apart.
+    var balloonInstanceRegions: List<TranslationRegion> = emptyList(),
 )
 
 /**

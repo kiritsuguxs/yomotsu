@@ -28,6 +28,7 @@ data class SpeechBubbleAnalysis(
     val contourLeftFractions: List<Float> = emptyList(),
     val contourRightFractions: List<Float> = emptyList(),
     val cleanupMask: DbnetCleanupMask? = null,
+    val balloonInstanceRegions: List<TranslationRegion> = emptyList(),
 )
 
 class SpeechBubbleAnalyzer(
@@ -48,13 +49,23 @@ class SpeechBubbleAnalyzer(
     }
     private val safeTextBoundsByColor = mutableMapOf<Int, List<IntArray>>()
 
+    private data class BalloonLayoutDetection(
+        val layoutRegion: TranslationRegion,
+        val separatedLobeRegion: TranslationRegion? = null,
+    )
+
     fun analyze(block: TranslationBlock): SpeechBubbleAnalysis {
         val cleanup = block.defaultCleanupRegion(pageWidth.toFloat(), pageHeight.toFloat())
         val fallbackLayout = block.defaultLayoutRegion(pageWidth.toFloat(), pageHeight.toFloat())
         val backgroundSample = sampleBackgroundColor(block)
-        val detectedLayout = backgroundSample?.takeIf { it.confidence >= MIN_DETECTION_CONFIDENCE }?.let { detectBalloonInterior(block, it.color) }
+        val detectedBalloon = backgroundSample?.takeIf { it.confidence >= MIN_DETECTION_CONFIDENCE }
+            ?.let { detectBalloonInterior(block, it.color) }
+        val detectedLayout = detectedBalloon?.layoutRegion
         val overlayColor = backgroundSample?.takeIf { it.confidence >= MIN_OVERLAY_CONFIDENCE }?.color
         val originalSources = block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) }
+        val balloonInstanceRegions = detectedBalloon?.separatedLobeRegion?.let(::listOf)
+            ?: originalSources.mapNotNull { source -> bubblePopMask?.instanceRegion(source, pageWidth, pageHeight) }
+                .distinct()
         val visionConfirmed = originalSources.any { source -> bubblePopMask?.contains(source, pageWidth, pageHeight) == true }
         val resolvedFallbackLayout = if (detectedLayout == null && overlayColor != null) {
             constrainToVisibleBoundary(fallbackLayout, block.sourceRegion(), overlayColor, originalSources)
@@ -68,13 +79,14 @@ class SpeechBubbleAnalyzer(
             layoutRegion = (detectedLayout ?: resolvedFallbackLayout).clamped(pageWidth.toFloat(), pageHeight.toFloat()),
             backgroundColor = overlayColor,
             foregroundColor = overlayColor?.let(TranslationColors::contrastingForeground) ?: Color.BLACK,
-            balloonDetected = detectedLayout != null || visionConfirmed,
-            regionType = if (detectedLayout != null || visionConfirmed) "balloon" else "text",
+            balloonDetected = detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty(),
+            regionType = if (detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty()) "balloon" else "text",
             cleanupMask = if (visionConfirmed && overlayColor != null) {
                 buildBubbleCleanupMask(originalSources, overlayColor)
             } else {
                 null
             },
+            balloonInstanceRegions = balloonInstanceRegions,
         )
     }
 
@@ -302,7 +314,7 @@ class SpeechBubbleAnalyzer(
         return BackgroundSample(color, backgroundSamples.size / samples.size.toFloat())
     }
 
-    private fun detectBalloonInterior(block: TranslationBlock, backgroundColor: Int): TranslationRegion? {
+    private fun detectBalloonInterior(block: TranslationBlock, backgroundColor: Int): BalloonLayoutDetection? {
         val source = block.sourceRegion()
         val sourceLeft = toBitmapX(source.x); val sourceRight = toBitmapX(source.x + source.width); val sourceTop = toBitmapY(source.y); val sourceBottom = toBitmapY(source.y + source.height)
         val horizontalReach = maxOf(block.width * 1.6f, block.symWidth * 14f, pageWidth * 0.32f)
@@ -354,7 +366,11 @@ class SpeechBubbleAnalyzer(
         // it fractionally smaller. Falling back would expand outside this balloon.
         val constrainedLayout = constrainToVisibleBoundary(safeLayout, source, backgroundColor, originalSources)
         if (!isUniformBalloonInterior(constrainedLayout, originalSources, backgroundColor)) return null
-        return splitConnectedBalloonAtPinch(block, constrainedLayout, backgroundColor) ?: constrainedLayout
+        val separatedLobe = splitConnectedBalloonAtPinch(block, constrainedLayout, backgroundColor)
+        return BalloonLayoutDetection(
+            layoutRegion = separatedLobe ?: constrainedLayout,
+            separatedLobeRegion = separatedLobe,
+        )
     }
 
     /**

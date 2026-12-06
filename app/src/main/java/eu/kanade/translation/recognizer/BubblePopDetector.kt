@@ -80,15 +80,23 @@ internal class BubblePopDetector(context: Context) : Closeable {
                     val logits = outputTensor.floatBuffer.duplicate().apply { rewind() }
                     if (logits.remaining() < MODEL_WIDTH * MODEL_HEIGHT * OUTPUT_CHANNELS) return@runCatching null
                     val scores = FloatArray(MODEL_WIDTH * MODEL_HEIGHT)
+                    val maskProbabilities = ByteArray(MODEL_WIDTH * MODEL_HEIGHT)
+                    val boundaryProbabilities = ByteArray(MODEL_WIDTH * MODEL_HEIGHT)
                     for (pixelIndex in scores.indices) {
-                        val maskLogit = logits.get(pixelIndex * OUTPUT_CHANNELS)
-                        if (maskLogit >= 0f) {
-                            val confidenceLogit = logits.get(pixelIndex * OUTPUT_CHANNELS + 2)
-                            scores[pixelIndex] = (sigmoid(maskLogit) + sigmoid(confidenceLogit)) * 0.5f
+                        val offset = pixelIndex * OUTPUT_CHANNELS
+                        val maskProbability = sigmoid(logits.get(offset))
+                        val boundaryProbability = sigmoid(logits.get(offset + 1))
+                        val confidenceProbability = sigmoid(logits.get(offset + 2))
+                        maskProbabilities[pixelIndex] = (maskProbability * 255f).roundToInt().toByte()
+                        boundaryProbabilities[pixelIndex] = (boundaryProbability * 255f).roundToInt().toByte()
+                        if (maskProbability >= MIN_MASK_PROBABILITY) {
+                            scores[pixelIndex] = (maskProbability + confidenceProbability) * 0.5f
                         }
                     }
                     BubblePopMask(
                         scores = scores,
+                        maskProbabilities = maskProbabilities,
+                        boundaryProbabilities = boundaryProbabilities,
                         contentX = offsetX,
                         contentY = offsetY,
                         contentWidth = contentWidth,
@@ -137,54 +145,191 @@ internal class BubblePopDetector(context: Context) : Closeable {
         const val MODEL_BYTES = 3_752_020L
         const val NORMALIZE_MEAN = 0.449f
         const val NORMALIZE_STD = 0.226f
+        const val MIN_MASK_PROBABILITY = 0.5f
     }
 }
 
 class BubblePopMask(
     private val scores: FloatArray,
+    private val maskProbabilities: ByteArray,
+    private val boundaryProbabilities: ByteArray,
     private val contentX: Int,
     private val contentY: Int,
     private val contentWidth: Int,
     private val contentHeight: Int,
 ) {
+    private val boundaryComponents by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        buildComponents(ignoreBoundaries = true)
+    }
+    private val completeComponents by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        buildComponents(ignoreBoundaries = false)
+    }
+
     fun contains(region: TranslationRegion, pageWidth: Int, pageHeight: Int): Boolean {
-        if (pageWidth <= 0 || pageHeight <= 0 || region.width <= 0f || region.height <= 0f) return false
+        return sample(region, pageWidth, pageHeight)?.let { it.positiveRatio >= MIN_POSITIVE_RATIO && it.meanScore >= MIN_COMPONENT_CONFIDENCE } == true
+    }
+
+    /**
+     * Returns the connected balloon instance covering an OCR region. Strong model
+     * boundary pixels are removed before labeling so joined lobes can remain
+     * separate when BubblePop predicts an internal contour between them.
+     */
+    fun instanceRegion(region: TranslationRegion, pageWidth: Int, pageHeight: Int): TranslationRegion? {
+        val sample = sample(region, pageWidth, pageHeight) ?: return null
+        if (sample.positiveRatio < MIN_POSITIVE_RATIO || sample.meanScore < MIN_COMPONENT_CONFIDENCE) return null
+        val boundaryLabel = sample.dominantLabel(boundaryComponents.labels)
+        val component = boundaryComponents.regions[boundaryLabel]
+            ?: sample.dominantLabel(completeComponents.labels).let(completeComponents.regions::get)
+            ?: return null
+        val componentLeft = ((max(contentX, component.left) - contentX) / contentWidth.toFloat() * pageWidth)
+            .coerceIn(0f, pageWidth.toFloat())
+        val componentTop = ((max(contentY, component.top) - contentY) / contentHeight.toFloat() * pageHeight)
+            .coerceIn(0f, pageHeight.toFloat())
+        val componentRight = ((min(contentX + contentWidth, component.right) - contentX) / contentWidth.toFloat() * pageWidth)
+            .coerceIn(componentLeft, pageWidth.toFloat())
+        val componentBottom = ((min(contentY + contentHeight, component.bottom) - contentY) / contentHeight.toFloat() * pageHeight)
+            .coerceIn(componentTop, pageHeight.toFloat())
+        return TranslationRegion(
+            x = componentLeft,
+            y = componentTop,
+            width = (componentRight - componentLeft).coerceAtLeast(1f),
+            height = (componentBottom - componentTop).coerceAtLeast(1f),
+        )
+    }
+
+    private fun sample(region: TranslationRegion, pageWidth: Int, pageHeight: Int): Sample? {
+        if (pageWidth <= 0 || pageHeight <= 0 || region.width <= 0f || region.height <= 0f) return null
         val left = contentX + (region.x / pageWidth * contentWidth).coerceIn(0f, contentWidth.toFloat())
         val top = contentY + (region.y / pageHeight * contentHeight).coerceIn(0f, contentHeight.toFloat())
         val right = contentX + ((region.x + region.width) / pageWidth * contentWidth).coerceIn(0f, contentWidth.toFloat())
         val bottom = contentY + ((region.y + region.height) / pageHeight * contentHeight).coerceIn(0f, contentHeight.toFloat())
-        if (right <= left || bottom <= top || (right - left) * (bottom - top) < MIN_SAMPLE_AREA) return false
+        if (right <= left || bottom <= top || (right - left) * (bottom - top) < MIN_SAMPLE_AREA) return null
 
-        val sampleColumns = 7
-        val sampleRows = 7
+        val labels = HashMap<Int, Int>()
         var total = 0
         var positives = 0
         var confidence = 0f
-        for (row in 0 until sampleRows) {
-            val y = floor(top + (row + 0.5f) / sampleRows * (bottom - top)).toInt()
+        for (row in 0 until SAMPLE_GRID_SIZE) {
+            val y = floor(top + (row + 0.5f) / SAMPLE_GRID_SIZE * (bottom - top)).toInt()
                 .coerceIn(contentY, contentY + contentHeight - 1)
-            for (column in 0 until sampleColumns) {
-                val x = floor(left + (column + 0.5f) / sampleColumns * (right - left)).toInt()
+            for (column in 0 until SAMPLE_GRID_SIZE) {
+                val x = floor(left + (column + 0.5f) / SAMPLE_GRID_SIZE * (right - left)).toInt()
                     .coerceIn(contentX, contentX + contentWidth - 1)
                 total++
-                val score = scores[y * MODEL_WIDTH + x]
+                val index = y * MODEL_WIDTH + x
+                val score = scores[index]
                 if (score > 0f) {
                     positives++
                     confidence += score
+                    labels[index] = labels.getOrDefault(index, 0) + 1
                 }
             }
         }
-        if (positives < MIN_POSITIVE_SAMPLES || total == 0) return false
-        val positiveRatio = positives / total.toFloat()
-        val meanConfidence = confidence / positives.toFloat()
-        return positiveRatio >= MIN_POSITIVE_RATIO && meanConfidence >= MIN_COMPONENT_CONFIDENCE
+        if (positives < MIN_POSITIVE_SAMPLES || total == 0) return null
+        return Sample(
+            positiveRatio = positives / total.toFloat(),
+            meanScore = confidence / positives.toFloat(),
+            sampledIndices = labels,
+        )
     }
+
+    private fun buildComponents(ignoreBoundaries: Boolean): ComponentMap {
+        val labels = IntArray(scores.size)
+        val queue = IntArray(scores.size)
+        val regions = HashMap<Int, ComponentBounds>()
+        var nextLabel = 0
+
+        fun isForeground(index: Int): Boolean {
+            if ((maskProbabilities[index].toInt() and 0xff) < MASK_THRESHOLD_BYTE) return false
+            return !ignoreBoundaries || (boundaryProbabilities[index].toInt() and 0xff) < BOUNDARY_CUT_BYTE
+        }
+
+        for (seed in scores.indices) {
+            if (labels[seed] != 0 || !isForeground(seed)) continue
+            val candidateLabel = nextLabel + 1
+            var head = 0
+            var tail = 1
+            queue[0] = seed
+            labels[seed] = candidateLabel
+            var scoreTotal = 0f
+            var left = MODEL_WIDTH
+            var top = MODEL_HEIGHT
+            var right = 0
+            var bottom = 0
+
+            while (head < tail) {
+                val index = queue[head++]
+                val x = index % MODEL_WIDTH
+                val y = index / MODEL_WIDTH
+                scoreTotal += scores[index]
+                left = min(left, x)
+                top = min(top, y)
+                right = max(right, x + 1)
+                bottom = max(bottom, y + 1)
+
+                val x0 = max(0, x - 1)
+                val x1 = min(MODEL_WIDTH - 1, x + 1)
+                val y0 = max(0, y - 1)
+                val y1 = min(MODEL_HEIGHT - 1, y + 1)
+                for (nextY in y0..y1) {
+                    for (nextX in x0..x1) {
+                        if (ignoreBoundaries && nextX != x && nextY != y) continue
+                        val next = nextY * MODEL_WIDTH + nextX
+                        if (labels[next] == 0 && isForeground(next)) {
+                            labels[next] = candidateLabel
+                            queue[tail++] = next
+                        }
+                    }
+                }
+            }
+
+            val meanScore = scoreTotal / tail.coerceAtLeast(1)
+            if (tail >= MIN_COMPONENT_AREA && meanScore >= MIN_COMPONENT_SCORE) {
+                nextLabel = candidateLabel
+                regions[candidateLabel] = ComponentBounds(left, top, right, bottom)
+            } else {
+                for (index in 0 until tail) labels[queue[index]] = -1
+            }
+        }
+        return ComponentMap(labels, regions)
+    }
+
+    private fun Sample.dominantLabel(componentLabels: IntArray): Int {
+        val counts = HashMap<Int, Int>()
+        for ((index, count) in sampledIndices) {
+            val label = componentLabels[index]
+            if (label > 0) counts[label] = counts.getOrDefault(label, 0) + count
+        }
+        val winner = counts.maxByOrNull { it.value } ?: return 0
+        return winner.key.takeIf { winner.value >= MIN_INSTANCE_LABEL_SAMPLES && winner.value / sampledIndices.values.sum().toFloat() >= MIN_INSTANCE_LABEL_RATIO } ?: 0
+    }
+
+    private data class Sample(
+        val positiveRatio: Float,
+        val meanScore: Float,
+        val sampledIndices: Map<Int, Int>,
+    )
+
+    private data class ComponentMap(
+        val labels: IntArray,
+        val regions: Map<Int, ComponentBounds>,
+    )
+
+    private data class ComponentBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
     private companion object {
         const val MODEL_WIDTH = 768
+        const val MODEL_HEIGHT = 1024
+        const val MASK_THRESHOLD_BYTE = 128
+        const val BOUNDARY_CUT_BYTE = 204
         const val MIN_SAMPLE_AREA = 20f
         const val MIN_POSITIVE_SAMPLES = 5
         const val MIN_POSITIVE_RATIO = 0.35f
         const val MIN_COMPONENT_CONFIDENCE = 0.60f
+        const val MIN_COMPONENT_AREA = 60
+        const val MIN_COMPONENT_SCORE = 0.65f
+        const val SAMPLE_GRID_SIZE = 7
+        const val MIN_INSTANCE_LABEL_SAMPLES = 3
+        const val MIN_INSTANCE_LABEL_RATIO = 0.55f
     }
 }

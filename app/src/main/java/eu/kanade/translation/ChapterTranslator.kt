@@ -36,6 +36,7 @@ import eu.kanade.translation.recognizer.OcrEngineFactory
 import eu.kanade.translation.recognizer.OcrEngineManager
 import eu.kanade.translation.recognizer.OcrEngineType
 import eu.kanade.translation.recognizer.OcrImage
+import eu.kanade.translation.recognizer.OcrModelManager
 import eu.kanade.translation.recognizer.OcrTextBlock
 import eu.kanade.translation.recognizer.SpeechBubbleAnalyzer
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
@@ -703,13 +704,8 @@ class ChapterTranslator(
     private suspend fun translateChapter(translation: Translation) {
         val pipelineStart = System.nanoTime()
         val selectedOcrType = OcrEngineType.fromPref(translationPreferences.ocrEngine())
-        val ocrCheckpointEngineName = if (
-            translationPreferences.textCleanupEngine().get() == TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT
-        ) {
-            "${selectedOcrType.name}_BUBBLE_POP_GROUPED"
-        } else {
-            selectedOcrType.name
-        }
+        val bubbleDetectorCheckpointKey = if (OcrModelManager.isBubblePopInstalled(context)) "BUBBLE_POP" else "GEOMETRY"
+        val ocrCheckpointEngineName = "${selectedOcrType.name}_BALLOON_INSTANCE_GROUPING_V1_$bubbleDetectorCheckpointKey"
         var processedPages = 0
         var accumulatedOcrTimeMs = 0L
         translation.status = Translation.State.TRANSLATING
@@ -1831,10 +1827,7 @@ class ChapterTranslator(
         pageHeight: Int,
         sourceRegions: List<TranslationRegion>,
     ): SpeechBubbleAnalyzer {
-        val bubbleMask = if (
-            sourceRegions.isNotEmpty() &&
-                translationPreferences.textCleanupEngine().get() == TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT
-        ) {
+        val bubbleMask = if (sourceRegions.isNotEmpty() && OcrModelManager.isBubblePopInstalled(context)) {
             bubblePopDetector.detect(bitmap)
         } else {
             null
@@ -1850,10 +1843,11 @@ class ChapterTranslator(
         includeSoundEffects: Boolean,
         strictOcrGrouping: Boolean,
     ): PageTranslation {
-        if (blocks.isNotEmpty() && WebtoonBubbleAnalysisPlanner.shouldUseTiledAnalysis(width, height)) {
+        val sourceBlocks = blocks.flatMap(::expandMlKitFragmentsForBalloonSegmentation)
+        if (sourceBlocks.isNotEmpty() && WebtoonBubbleAnalysisPlanner.shouldUseTiledAnalysis(width, height)) {
             val tiledTranslation = tryTiledPageAnalysis(
                 tmpFile = tmpFile,
-                blocks = blocks,
+                blocks = sourceBlocks,
                 width = width,
                 height = height,
                 includeSoundEffects = includeSoundEffects,
@@ -1862,13 +1856,13 @@ class ChapterTranslator(
             if (tiledTranslation != null) return tiledTranslation
         }
 
-        val rawRegions = blocks.map { block -> TranslationRegion(block.x, block.y, block.width, block.height) }
+        val rawRegions = sourceBlocks.map { block -> TranslationRegion(block.x, block.y, block.width, block.height) }
         val analysisBitmap = decodeAnalysisBitmap(tmpFile, width, height)
         return try {
             val analyzer = analysisBitmap?.let { createSpeechBubbleAnalyzer(it, width, height, rawRegions) }
             val barrierDetector = analysisBitmap?.let { eu.kanade.translation.recognizer.PanelBarrierDetector(it, width, height) }
             convertToPageTranslation(
-                blocks = blocks,
+                blocks = sourceBlocks,
                 width = width,
                 height = height,
                 includeSoundEffects = includeSoundEffects,
@@ -1987,6 +1981,25 @@ class ChapterTranslator(
         return translation
     }
 
+    private fun expandMlKitFragmentsForBalloonSegmentation(block: OcrTextBlock): List<OcrTextBlock> {
+        if (block.fragments.size <= 1 || block.dbnetCleanupMask != null) return listOf(block)
+        val fragments = block.fragments.filter { it.text.isNotBlank() && it.width > 0f && it.height > 0f }
+        if (fragments.size <= 1) return listOf(block)
+        return fragments.map { fragment ->
+            OcrTextBlock(
+                text = fragment.text,
+                x = fragment.x,
+                y = fragment.y,
+                width = fragment.width,
+                height = fragment.height,
+                symbolWidth = fragment.symbolWidth,
+                symbolHeight = fragment.symbolHeight,
+                angle = fragment.angle,
+                confidence = block.confidence,
+            )
+        }
+    }
+
     private fun analyzeTranslationBlocks(blocks: List<TranslationBlock>, analyzer: SpeechBubbleAnalyzer) {
         blocks.forEach { block ->
             applyBubbleAnalysis(block, analyzer.analyze(block))
@@ -2005,6 +2018,7 @@ class ChapterTranslator(
         block.regionType = analysis.regionType
         block.contourLeftFractions = analysis.contourLeftFractions
         block.contourRightFractions = analysis.contourRightFractions
+        block.balloonInstanceRegions = analysis.balloonInstanceRegions
         if (block.dbnetCleanupMask == null) block.bubblePopCleanupMask = analysis.cleanupMask
         block.geometryVersion = CURRENT_TRANSLATION_GEOMETRY_VERSION
     }
