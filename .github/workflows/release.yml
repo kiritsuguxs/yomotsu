@@ -112,11 +112,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          NOTES=$(awk -v version="$VERSION" '
-            $0 == "## " version {found=1; next}
-            found && /^## / {exit}
-            found {print}
-          ' YOMOTSU_CHANGELOG.md)
+          RELEASE_NOTES_FILE=".github/release-notes/${VERSION}.md"
+          if [[ -f "$RELEASE_NOTES_FILE" ]]; then
+            NOTES=$(cat "$RELEASE_NOTES_FILE")
+          else
+            NOTES=$(awk -v version="$VERSION" '
+              $0 == "## " version {found=1; next}
+              found && /^## / {exit}
+              found {print}
+            ' YOMOTSU_CHANGELOG.md)
+          fi
 
           if [[ -z "${NOTES//[[:space:]]/}" ]]; then
             NOTES="- Melhorias e correções no Yomotsu."
