@@ -270,16 +270,14 @@ object TranslationBlockGrouper {
         val firstKeys = a.balloonInstanceKeys.distinct()
         val secondKeys = b.balloonInstanceKeys.distinct()
         if (firstKeys.isNotEmpty() && secondKeys.isNotEmpty()) {
-            val firstScopes = firstKeys.map { it.substringBefore('|') }.toSet()
-            val secondScopes = secondKeys.map { it.substringBefore('|') }.toSet()
-            val firstLabelMaps = firstKeys.mapNotNull { it.substringAfter('|').toLongOrNull()?.let { id -> id > 0L } }.toSet()
-            val secondLabelMaps = secondKeys.mapNotNull { it.substringAfter('|').toLongOrNull()?.let { id -> id > 0L } }.toSet()
-            if (firstScopes.size == 1 && secondScopes.size == 1 && firstScopes == secondScopes &&
-                firstLabelMaps.size == 1 && secondLabelMaps == firstLabelMaps
-            ) {
+            val firstByDetector = firstKeys.mapNotNull(::parseBalloonInstanceKey).groupBy { it.scope to it.detector }
+            val secondByDetector = secondKeys.mapNotNull(::parseBalloonInstanceKey).groupBy { it.scope to it.detector }
+            for (detectorKey in firstByDetector.keys.intersect(secondByDetector.keys)) {
+                val firstIds = firstByDetector.getValue(detectorKey).map { it.id }.toSet()
+                val secondIds = secondByDetector.getValue(detectorKey).map { it.id }.toSet()
                 // A grouped block which already spans multiple model instances
                 // must not absorb another OCR fragment during later regrouping.
-                if (firstKeys.size != 1 || secondKeys.size != 1 || firstKeys.single() != secondKeys.single()) return true
+                if (firstIds.size != 1 || secondIds.size != 1 || firstIds != secondIds) return true
             }
         }
 
@@ -308,6 +306,19 @@ object TranslationBlockGrouper {
             firstInstances.isNotEmpty() -> sourceCenters(b).any { center -> firstInstances.none { containsCenter(it, center, b) } }
             else -> sourceCenters(a).any { center -> secondInstances.none { containsCenter(it, center, a) } }
         }
+    }
+
+    private data class BalloonInstanceKey(val scope: String, val detector: String, val id: String)
+
+    private fun parseBalloonInstanceKey(value: String): BalloonInstanceKey? {
+        val parts = value.split('|')
+        if (parts.size == 2) {
+            // BubblePop keys written before detector names were included remain valid.
+            return BalloonInstanceKey(parts[0], "bubblepop", parts[1])
+        }
+        if (parts.size < 3 || parts[0].isBlank() || parts[1].isBlank()) return null
+        val id = parts.drop(2).joinToString("|").takeIf { it.isNotBlank() } ?: return null
+        return BalloonInstanceKey(parts[0], parts[1], id)
     }
 
     private fun mergeWithDetectedLayout(

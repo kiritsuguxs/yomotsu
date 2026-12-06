@@ -200,6 +200,8 @@
     <string name="ocr_models_selection_hint">Downloaded models are available on this device. Choose the OCR mode on the previous screen; the Korean pack is used automatically for Korean text.</string>
     <string name="ocr_models_installed_section">Available on this device</string>
     <string name="ocr_models_download_section">Models to download</string>
+    <string name="ocr_models_balloon_section">Speech balloon detection</string>
+    <string name="ocr_models_balloon_summary">After download, YOLO11 runs offline and helps keep text from connected speech balloons in separate OCR groups.</string>
     <string name="ocr_models_mlkit_ocr_summary">Built-in OCR for English, Japanese, Korean, and Chinese.</string>
     <string name="ocr_models_bundled_status">Ready to use</string>
     <string name="ocr_paddle_medium">PaddleOCR v6 Medium</string>

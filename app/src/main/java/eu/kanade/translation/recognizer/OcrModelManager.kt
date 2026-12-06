@@ -133,6 +133,15 @@ class OcrModelManager(private val context: Context) {
             requiresArm64 = false,
         ),
         PackSpec(
+            id = PACK_YOLO_BUBBLE,
+            title = "YOLO11n (separação de balões)",
+            subtitle = "Segmentação offline por instância para manter falas de balões conectados separadas (~11,8 MB).",
+            relativeDir = YOLO_BUBBLE_RELATIVE_DIR,
+            assets = YOLO_BUBBLE_ASSETS,
+            bundled = false,
+            requiresArm64 = false,
+        ),
+        PackSpec(
             id = PACK_AOT_INPAINT,
             title = "AOT-GAN Neural Inpainter (ARM64)",
             subtitle = "Reconstrução neural de fundo atrás de SFX/gradientes (~11,4 MB, SHA-256 verificado)",
@@ -442,9 +451,12 @@ class OcrModelManager(private val context: Context) {
         const val PACK_DBNET_V3 = "dbnet_v3_native"
         const val PACK_AOT_INPAINT = "aot_gan_inpainter"
         const val PACK_BUBBLE_POP = "bubble_pop_detector"
+        const val PACK_YOLO_BUBBLE = "yolo_bubble_segmentation"
 
         const val BUBBLE_POP_RELATIVE_DIR = "models/bubble-pop"
         private const val BUBBLE_POP_REV = "4d061822eb75994f8d9cc9c610d518654a8e4df0"
+        const val YOLO_BUBBLE_RELATIVE_DIR = "models/yolo-bubble"
+        private const val YOLO_BUBBLE_REV = "6839b4ea9d95be14f5bbd21ac675d92a7da95ed0"
 
         const val MANGA_OCR_RELATIVE_DIR = "models/manga-ocr-mobile"
         const val PADDLE_MEDIUM_RELATIVE_DIR = "models/paddle-medium-v6"
@@ -460,6 +472,15 @@ class OcrModelManager(private val context: Context) {
                 url = "https://raw.githubusercontent.com/letmutex/bubble-pop/$BUBBLE_POP_REV/web-demo/assets/model.onnx",
                 size = 3_752_020L,
                 sha256 = "6a3973677f55b4cac1618714e0565af5f41c9a2158068353abd98e115de4e319",
+            ),
+        )
+
+        val YOLO_BUBBLE_ASSETS = listOf(
+            DbnetModelAsset(
+                name = "manga109_segmentation_bubble_1024.onnx",
+                url = "https://huggingface.co/mednasserallah/manga109-segmentation-bubble-onnx/resolve/$YOLO_BUBBLE_REV/manga109_segmentation_bubble_1024.onnx",
+                size = 11_845_329L,
+                sha256 = "593cae61f4c9ffc773fee34d55c28069390d19415c24dc04600f983311618ea3",
             ),
         )
 
@@ -479,8 +500,10 @@ class OcrModelManager(private val context: Context) {
         fun isPaddleMediumInstalled(context: Context): Boolean = assetsInstalled(context, PADDLE_MEDIUM_RELATIVE_DIR, PADDLE_MEDIUM_ASSETS)
         fun isBaberuInstalled(context: Context): Boolean = assetsInstalled(context, BABERU_RELATIVE_DIR, BABERU_ASSETS)
         fun isBubblePopInstalled(context: Context): Boolean = assetsInstalled(context, BUBBLE_POP_RELATIVE_DIR, BUBBLE_POP_ASSETS)
+        fun isYoloBubbleInstalled(context: Context): Boolean = assetsInstalled(context, YOLO_BUBBLE_RELATIVE_DIR, YOLO_BUBBLE_ASSETS)
         fun isAotInpaintInstalled(context: Context): Boolean = assetsInstalled(context, AotInpaintService.MODEL_RELATIVE_DIR, DbnetModelStore.INPAINTER_ASSETS)
         fun bubblePopModelFile(context: Context): File = File(context.applicationContext.filesDir, "$BUBBLE_POP_RELATIVE_DIR/model.onnx")
+        fun yoloBubbleModelFile(context: Context): File = File(context.applicationContext.filesDir, "$YOLO_BUBBLE_RELATIVE_DIR/${YOLO_BUBBLE_ASSETS.single().name}")
 
         private fun assetsInstalled(context: Context, dirName: String, assets: List<DbnetModelAsset>): Boolean {
             val dir = File(context.applicationContext.filesDir, dirName)

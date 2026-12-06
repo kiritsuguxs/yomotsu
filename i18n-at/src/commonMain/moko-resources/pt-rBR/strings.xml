@@ -200,6 +200,8 @@
     <string name="ocr_models_selection_hint">Os modelos baixados ficam disponíveis no aparelho. Escolha o modo de OCR na tela anterior; o pacote coreano é usado automaticamente para textos em coreano.</string>
     <string name="ocr_models_installed_section">Disponíveis no aparelho</string>
     <string name="ocr_models_download_section">Modelos para baixar</string>
+    <string name="ocr_models_balloon_section">Detecção de balões</string>
+    <string name="ocr_models_balloon_summary">Depois de baixado, o YOLO11 funciona offline e ajuda a manter separadas as falas de balões conectados no agrupamento do OCR.</string>
     <string name="ocr_models_mlkit_ocr_summary">OCR embutido para inglês, japonês, coreano e chinês.</string>
     <string name="ocr_models_bundled_status">Pronto para usar</string>
     <string name="ocr_paddle_medium">PaddleOCR v6 Medium</string>

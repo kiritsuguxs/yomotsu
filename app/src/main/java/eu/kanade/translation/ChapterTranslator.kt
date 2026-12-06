@@ -41,6 +41,7 @@ import eu.kanade.translation.recognizer.OcrTextBlock
 import eu.kanade.translation.recognizer.SpeechBubbleAnalyzer
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import eu.kanade.translation.recognizer.WebtoonBubbleAnalysisPlanner
+import eu.kanade.translation.recognizer.YoloBubbleDetector
 import eu.kanade.translation.translator.ComicTranslationContext
 import eu.kanade.translation.translator.TextTranslator
 import eu.kanade.translation.translator.TextTranslatorLanguage
@@ -195,6 +196,7 @@ class ChapterTranslator(
     }
     private val aotInpaintClient = AotInpaintClient(context)
     private val bubblePopDetector = BubblePopDetector(context)
+    private val yoloBubbleDetector = YoloBubbleDetector(context)
     private val activeInpaintJobs = AtomicInteger(0)
     private val translatorMutex = Mutex()
     private var textTranslator: TextTranslator? = null
@@ -704,7 +706,12 @@ class ChapterTranslator(
     private suspend fun translateChapter(translation: Translation) {
         val pipelineStart = System.nanoTime()
         val selectedOcrType = OcrEngineType.fromPref(translationPreferences.ocrEngine())
-        val bubbleDetectorCheckpointKey = if (OcrModelManager.isBubblePopInstalled(context)) "BUBBLE_POP" else "GEOMETRY"
+        val bubbleDetectorCheckpointKey = when {
+            OcrModelManager.isYoloBubbleInstalled(context) && OcrModelManager.isBubblePopInstalled(context) -> "BUBBLE_POP_YOLO"
+            OcrModelManager.isYoloBubbleInstalled(context) -> "YOLO"
+            OcrModelManager.isBubblePopInstalled(context) -> "BUBBLE_POP"
+            else -> "GEOMETRY"
+        }
         val ocrCheckpointEngineName = "${selectedOcrType.name}_BALLOON_INSTANCE_GROUPING_V3_$bubbleDetectorCheckpointKey"
         var processedPages = 0
         var accumulatedOcrTimeMs = 0L
@@ -1159,6 +1166,7 @@ class ChapterTranslator(
                                 if (!hasMoreQueued) {
                                     runCatching { aotInpaintClient.close() }
                                     runCatching { bubblePopDetector.close() }
+                                    runCatching { yoloBubbleDetector.close() }
                                 }
                             }
                         }
@@ -1348,6 +1356,7 @@ class ChapterTranslator(
         }
         runCatching { aotInpaintClient.close() }
         runCatching { bubblePopDetector.close() }
+        runCatching { yoloBubbleDetector.close() }
     }
 
     /**
@@ -1600,6 +1609,7 @@ class ChapterTranslator(
                             if (closeInpaintAfterRun) {
                                 runCatching { aotInpaintClient.close() }
                                 runCatching { bubblePopDetector.close() }
+                                runCatching { yoloBubbleDetector.close() }
                             }
                         }
                     }
@@ -1833,6 +1843,11 @@ class ChapterTranslator(
         } else {
             null
         }
+        val yoloMap = if (sourceRegions.isNotEmpty() && OcrModelManager.isYoloBubbleInstalled(context)) {
+            yoloBubbleDetector.detect(bitmap, pageWidth, pageHeight)
+        } else {
+            null
+        }
         return SpeechBubbleAnalyzer(
             bitmap = bitmap,
             pageWidth = pageWidth,
@@ -1842,7 +1857,7 @@ class ChapterTranslator(
             useBubblePopCleanupMask = translationPreferences.textCleanupEngine().get() ==
                 TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT,
             bubblePopInstanceScope = instanceScope,
-        )
+        ).apply { setYoloBubbleMap(yoloMap) }
     }
 
     private fun analyzeAndConvertPage(
@@ -2242,6 +2257,7 @@ class ChapterTranslator(
                 try {
                     aotInpaintClient.close()
                     bubblePopDetector.close()
+                    yoloBubbleDetector.close()
                 } catch (error: Throwable) {
                     logcat(LogPriority.ERROR, error)
                 }

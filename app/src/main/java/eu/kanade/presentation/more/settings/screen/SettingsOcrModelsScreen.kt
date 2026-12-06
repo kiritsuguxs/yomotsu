@@ -59,6 +59,10 @@ private val CLEANUP_MODEL_PACK_IDS = setOf(
     OcrModelManager.PACK_BUBBLE_POP,
 )
 
+private val BALLOON_DETECTION_MODEL_PACK_IDS = setOf(
+    OcrModelManager.PACK_YOLO_BUBBLE,
+)
+
 private data class MlKitLangPackInfo(
     val code: String,
     val label: String,
@@ -170,7 +174,7 @@ object SettingsOcrModelsScreen : Screen {
                         }
                     }
                 }
-                items(packs.filter { it.id !in CLEANUP_MODEL_PACK_IDS && (it.state == ModelPackState.BUNDLED || it.state == ModelPackState.INSTALLED) }, key = { "installed_${it.id}" }) { pack ->
+                items(packs.filter { it.id !in CLEANUP_MODEL_PACK_IDS && it.id !in BALLOON_DETECTION_MODEL_PACK_IDS && (it.state == ModelPackState.BUNDLED || it.state == ModelPackState.INSTALLED) }, key = { "installed_${it.id}" }) { pack ->
                     ModelPackCard(
                         pack = pack,
                         formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
@@ -183,7 +187,30 @@ object SettingsOcrModelsScreen : Screen {
                 item {
                     Text(stringResource(ATMR.strings.ocr_models_download_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                items(packs.filter { it.id !in CLEANUP_MODEL_PACK_IDS && it.state != ModelPackState.BUNDLED && it.state != ModelPackState.INSTALLED }, key = { "download_${it.id}" }) { pack ->
+                items(packs.filter { it.id !in CLEANUP_MODEL_PACK_IDS && it.id !in BALLOON_DETECTION_MODEL_PACK_IDS && it.state != ModelPackState.BUNDLED && it.state != ModelPackState.INSTALLED }, key = { "download_${it.id}" }) { pack ->
+                    ModelPackCard(
+                        pack = pack,
+                        formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
+                        formattedInstalled = Formatter.formatShortFileSize(context, pack.installedBytes),
+                        onDownload = { manager.downloadPack(pack.id) },
+                        onPause = { manager.pauseOrCancel(pack.id) },
+                        onRemove = { manager.removePack(pack.id) },
+                    )
+                }
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = stringResource(ATMR.strings.ocr_models_balloon_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(ATMR.strings.ocr_models_balloon_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(packs.filter { it.id in BALLOON_DETECTION_MODEL_PACK_IDS }, key = { "balloon_${it.id}" }) { pack ->
                     ModelPackCard(
                         pack = pack,
                         formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
