@@ -705,7 +705,7 @@ class ChapterTranslator(
         val pipelineStart = System.nanoTime()
         val selectedOcrType = OcrEngineType.fromPref(translationPreferences.ocrEngine())
         val bubbleDetectorCheckpointKey = if (OcrModelManager.isBubblePopInstalled(context)) "BUBBLE_POP" else "GEOMETRY"
-        val ocrCheckpointEngineName = "${selectedOcrType.name}_BALLOON_INSTANCE_GROUPING_V1_$bubbleDetectorCheckpointKey"
+        val ocrCheckpointEngineName = "${selectedOcrType.name}_BALLOON_INSTANCE_GROUPING_V2_$bubbleDetectorCheckpointKey"
         var processedPages = 0
         var accumulatedOcrTimeMs = 0L
         translation.status = Translation.State.TRANSLATING
