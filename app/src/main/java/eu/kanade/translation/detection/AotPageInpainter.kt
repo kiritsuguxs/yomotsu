@@ -208,15 +208,15 @@ internal class AotPageInpainter(
             unionRect = unionRect.union(toRawRect(region, pad, scaleX, scaleY, rawW, rawH))
         }
 
-        val dbnetMask = block.dbnetCleanupMask
-        if (dbnetMask != null && !dbnetMask.isEmpty &&
+        val cleanupMask = block.dbnetCleanupMask ?: block.bubblePopCleanupMask
+        if (cleanupMask != null && !cleanupMask.isEmpty &&
             rawW == pageW.roundToInt() && rawH == pageH.roundToInt()
         ) {
             var minX = rawW
             var minY = rawH
             var maxX = 0
             var maxY = 0
-            val valid = dbnetMask.forEachRun(rawW, rawH) { y, x, length ->
+            val valid = cleanupMask.forEachRun(rawW, rawH) { y, x, length ->
                 if (x < minX) minX = x
                 if (y < minY) minY = y
                 if (x + length > maxX) maxX = x + length
@@ -256,13 +256,13 @@ internal class AotPageInpainter(
         val minLocalY = if (patchRect.top > 0 && ph > 8) 2 else 0
         val maxLocalY = if (patchRect.bottom < rawH && ph > 8) ph - 2 else ph
 
-        val dbnetMask = block.dbnetCleanupMask
-        if (dbnetMask != null && !dbnetMask.isEmpty &&
+        val cleanupMask = block.dbnetCleanupMask ?: block.bubblePopCleanupMask
+        if (cleanupMask != null && !cleanupMask.isEmpty &&
             rawW == (rawW / scaleX).roundToInt() && rawH == (rawH / scaleY).roundToInt()
         ) {
             val seed = BooleanArray(pw * ph)
             var count = 0
-            val valid = dbnetMask.forEachRun(rawW, rawH) { y, x, length ->
+            val valid = cleanupMask.forEachRun(rawW, rawH) { y, x, length ->
                 val ly = y - patchRect.top
                 if (ly in 0 until ph) {
                     val startX = (x - patchRect.left).coerceAtLeast(0)

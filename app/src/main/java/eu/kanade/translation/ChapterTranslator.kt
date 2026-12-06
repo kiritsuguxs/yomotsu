@@ -706,7 +706,7 @@ class ChapterTranslator(
         val ocrCheckpointEngineName = if (
             translationPreferences.textCleanupEngine().get() == TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT
         ) {
-            "${selectedOcrType.name}_BUBBLE_POP"
+            "${selectedOcrType.name}_BUBBLE_POP_GROUPED"
         } else {
             selectedOcrType.name
         }
@@ -2005,7 +2005,7 @@ class ChapterTranslator(
         block.regionType = analysis.regionType
         block.contourLeftFractions = analysis.contourLeftFractions
         block.contourRightFractions = analysis.contourRightFractions
-        if (block.dbnetCleanupMask == null) block.dbnetCleanupMask = analysis.cleanupMask
+        if (block.dbnetCleanupMask == null) block.bubblePopCleanupMask = analysis.cleanupMask
         block.geometryVersion = CURRENT_TRANSLATION_GEOMETRY_VERSION
     }
 

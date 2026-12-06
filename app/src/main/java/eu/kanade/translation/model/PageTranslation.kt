@@ -43,6 +43,8 @@ data class TranslationBlock(
     var aotPatchBase64: String? = null,
     var aotPatchRegion: TranslationRegion? = null,
     var layoutCustomized: Boolean = false,
+    // BubblePop masks are kept separate so OCR text lines can still be grouped by balloon.
+    var bubblePopCleanupMask: DbnetCleanupMask? = null,
 )
 
 /**
