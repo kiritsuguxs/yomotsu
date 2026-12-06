@@ -19,105 +19,6 @@ internal object TranslationRecoveryPolicy {
     private val koreanCreditLineRegex = Regex(
         pattern = """(?iu)^\s*(?:글|그림)\s+[\p{L}\p{N}·._/-]{2,}\s*$""",
     )
-    private val creditRoleLabels = listOf(
-        "quality checker", "quality control", "quality check", "proofreader", "typesetter",
-        "letterer", "cleaner", "redrawer", "redesigner", "colorist", "translator", "translation by",
-        "editor", "author", "writer", "artist", "story", "art",
-        "tradutor", "tradutora", "tradução", "editor", "editora", "revisor", "revisora",
-        "limpeza", "redesenhista", "colorista", "roteiro", "história", "arte", "autor", "autora",
-        "verificador de qualidade", "controle de qualidade",
-        "번역", "식자", "편집", "각색", "작화", "글", "그림",
-        "原作", "作画", "著者", "翻訳", "編集",
-    ).distinct()
-
-    private val staffCreditHeaders = setOf(
-        "staff credits", "staff credit", "team credits", "team credit", "credits team",
-        "staffcredits", "teamcredits",
-    )
-
-    private fun normalizeMetadataLine(value: String): String = value.lowercase()
-        .replace('’', '\'')
-        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
-
-    private fun isCreditRoleRow(normalizedLine: String): Boolean {
-        if (normalizedLine.isBlank() || normalizedLine.length > 120) return false
-        return creditRoleLabels.any { role ->
-            normalizedLine == role ||
-                normalizedLine.startsWith("$role ") ||
-                normalizedLine.contains(" $role ")
-        }
-    }
-
-    private fun isCreditHeader(normalizedLines: List<String>): Boolean {
-        return normalizedLines.any { line ->
-            staffCreditHeaders.any { header -> line == header || line.startsWith("$header ") }
-        } ||
-            (normalizedLines.any { it == "staff" } && normalizedLines.any { it == "credits" }) ||
-            (normalizedLines.any { it == "team" } && normalizedLines.any { it == "credits" })
-    }
-
-    fun isCreditsPage(texts: List<String>): Boolean {
-        val normalizedLines = texts.map(::normalizeMetadataLine).filter { it.isNotBlank() }
-        if (normalizedLines.isEmpty()) return false
-        val matchedRoles = creditRoleLabels.filter { role ->
-            normalizedLines.any { line ->
-                line.length <= 512 &&
-                    (line == role || line.startsWith("$role ") || line.contains(" $role "))
-            }
-        }.toSet()
-        return (isCreditHeader(normalizedLines) && matchedRoles.size >= 2) ||
-            matchedRoles.size >= 4
-    }
-
-    private val promotionalPhrases = setOf(
-        "thank you for reading",
-        "thanks for reading",
-        "thank you for your support",
-        "thanks for your support",
-        "your support means the world",
-        "your support keeps us going",
-        "your support keeps us alive",
-        "check out our other works",
-        "check out our other series",
-        "check out our other projects",
-        "read our other works",
-        "please support the team",
-        "support us on ko fi",
-        "ko fi",
-        "our links discord",
-        "our discord links",
-        "links discord",
-        "links discordia",
-        "nossos links discord",
-        "nossos links discordia",
-        "obrigado por ler",
-        "obrigada por ler",
-        "obrigado por acompanhar",
-        "obrigada por acompanhar",
-        "obrigado pelo apoio",
-        "obrigada pelo apoio",
-        "seu apoio significa o mundo",
-        "seu apoio nos mantem",
-        "seu apoio nos mantém",
-        "confira nossos outros trabalhos",
-        "confira nossas outras obras",
-        "confira outras obras",
-        "confira nossos outros projetos",
-        "nota do tradutor",
-        "notas do tradutor",
-        "nota de tl",
-        "notas de tl",
-        "읽어주셔서 감사합니다",
-        "읽어 주셔서 감사합니다",
-        "후원해 주셔서 감사합니다",
-        "谢谢阅读",
-        "感谢阅读",
-        "感谢支持",
-        "読んでくれてありがとう",
-        "読んでいただきありがとうございます",
-    )
 
     private val scanlatorKeywords = listOf(
         "translated by",
@@ -161,25 +62,6 @@ internal object TranslationRecoveryPolicy {
         val lower = trimmed.lowercase()
         if (scanlatorKeywords.any { lower.contains(it) }) return true
         return false
-    }
-
-    fun isPromotionalMetadata(text: String): Boolean {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return false
-        val lines = trimmed.lineSequence().map(::normalizeMetadataLine).filter { it.isNotEmpty() }.toList()
-        if (isCreditHeader(lines) && lines.any(::isCreditRoleRow)) return true
-        if (lines.size == 1 && (isCreditHeader(lines) || isCreditRoleRow(lines.single()))) return true
-        if (lines.isNotEmpty() && lines.all {
-            it in staffCreditHeaders || isCreditRoleRow(it) || koreanCreditLineRegex.matches(it)
-        }) return true
-
-        val normalized = normalizeMetadataLine(trimmed)
-        return promotionalPhrases.any { phrase -> normalized.contains(normalizeMetadataLine(phrase)) }
-    }
-
-    fun shouldIgnoreAutomaticTranslationText(text: String, ignorePromotionalMetadata: Boolean): Boolean {
-        return isWatermarkOrCredit(text) ||
-            (ignorePromotionalMetadata && isPromotionalMetadata(text))
     }
 
     fun isTranslatable(block: TranslationBlock): Boolean {

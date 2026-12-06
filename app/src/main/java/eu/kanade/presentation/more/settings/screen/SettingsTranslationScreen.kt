@@ -106,11 +106,6 @@ object SettingsTranslationScreen : SearchableSettings {
                 title = stringResource(ATMR.strings.pref_translate_sound_effects),
                 subtitle = stringResource(ATMR.strings.pref_translate_sound_effects_summary),
             ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = translationPreferences.ignoreOcrCreditsAndPromotions(),
-                title = stringResource(ATMR.strings.pref_ignore_ocr_credits_promotions),
-                subtitle = stringResource(ATMR.strings.pref_ignore_ocr_credits_promotions_summary),
-            ),
             Preference.PreferenceItem.ListPreference(
                 preference = translationPreferences.translationFont(),
                 title = stringResource(ATMR.strings.pref_reader_font),

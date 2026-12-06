@@ -10,8 +10,6 @@
     <string name="pref_translate_after_downloading">Traduzir após o download</string>
     <string name="pref_translate_sound_effects">Traduzir efeitos sonoros</string>
     <string name="pref_translate_sound_effects_summary">Mantenha desativado para preservar os efeitos sonoros no idioma original</string>
-    <string name="pref_ignore_ocr_credits_promotions">Ignorar créditos e textos promocionais</string>
-    <string name="pref_ignore_ocr_credits_promotions_summary">Ignora os créditos da equipa, agradecimentos e mensagens promocionais reconhecidos pelo OCR.</string>
     <string name="pref_reader_font">Fonte do leitor</string>
     <string name="pref_group_setup">Configuração da tradução</string>
     <string name="pref_translate_from">Traduzir de</string>
