@@ -31,6 +31,7 @@ import eu.kanade.translation.model.TranslationRegion
 import eu.kanade.translation.model.TranslationStage
 import eu.kanade.translation.model.normalizeTranslationText
 import eu.kanade.translation.model.withReliableSourceMetrics
+import eu.kanade.translation.recognizer.BubblePopDetector
 import eu.kanade.translation.recognizer.OcrEngineFactory
 import eu.kanade.translation.recognizer.OcrEngineManager
 import eu.kanade.translation.recognizer.OcrEngineType
@@ -192,6 +193,7 @@ class ChapterTranslator(
         )
     }
     private val aotInpaintClient = AotInpaintClient(context)
+    private val bubblePopDetector = BubblePopDetector(context)
     private val activeInpaintJobs = AtomicInteger(0)
     private val translatorMutex = Mutex()
     private var textTranslator: TextTranslator? = null
@@ -701,6 +703,13 @@ class ChapterTranslator(
     private suspend fun translateChapter(translation: Translation) {
         val pipelineStart = System.nanoTime()
         val selectedOcrType = OcrEngineType.fromPref(translationPreferences.ocrEngine())
+        val ocrCheckpointEngineName = if (
+            translationPreferences.textCleanupEngine().get() == TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT
+        ) {
+            "${selectedOcrType.name}_BUBBLE_POP"
+        } else {
+            selectedOcrType.name
+        }
         var processedPages = 0
         var accumulatedOcrTimeMs = 0L
         translation.status = Translation.State.TRANSLATING
@@ -743,7 +752,7 @@ class ChapterTranslator(
                 val cachedCheckpoint = OcrChapterCheckpointStore.loadPartialIfValid(
                     context = context,
                     chapterId = translation.chapter.id,
-                    ocrEngineName = selectedOcrType.name,
+                    ocrEngineName = ocrCheckpointEngineName,
                     fromLangName = translation.fromLang.name,
                     pageCount = totalPageCount,
                 )
@@ -888,7 +897,7 @@ class ChapterTranslator(
                                                         OcrChapterCheckpointStore.saveCheckpoint(
                                                             context = context,
                                                             chapterId = translation.chapter.id,
-                                                            ocrEngineName = selectedOcrType.name,
+                                                            ocrEngineName = ocrCheckpointEngineName,
                                                             fromLangName = translation.fromLang.name,
                                                             pageCount = totalPageCount,
                                                             pages = snapshotPages,
@@ -936,7 +945,7 @@ class ChapterTranslator(
                             OcrChapterCheckpointStore.saveCheckpoint(
                                 context = context,
                                 chapterId = translation.chapter.id,
-                                ocrEngineName = selectedOcrType.name,
+                                ocrEngineName = ocrCheckpointEngineName,
                                 fromLangName = translation.fromLang.name,
                                 pageCount = totalPageCount,
                                 pages = snapshotPages,
@@ -957,7 +966,7 @@ class ChapterTranslator(
                     OcrChapterCheckpointStore.saveCheckpoint(
                         context = context,
                         chapterId = translation.chapter.id,
-                        ocrEngineName = selectedOcrType.name,
+                        ocrEngineName = ocrCheckpointEngineName,
                         fromLangName = translation.fromLang.name,
                         pageCount = totalPageCount,
                         pages = pages,
@@ -1111,7 +1120,7 @@ class ChapterTranslator(
                         OcrChapterCheckpointStore.saveCheckpoint(
                             context = context,
                             chapterId = translation.chapter.id,
-                            ocrEngineName = selectedOcrType.name,
+                            ocrEngineName = ocrCheckpointEngineName,
                             fromLangName = translation.fromLang.name,
                             pageCount = totalPageCount,
                             pages = pages,
@@ -1127,7 +1136,7 @@ class ChapterTranslator(
                         )
                     }
 
-                    if (translationPreferences.inpainterAot().get() && AotInpaintClient.isDeviceSupported()) {
+                    if (usesAotTextCleanup() && AotInpaintClient.isDeviceSupported()) {
                         val inpaintStart = System.nanoTime()
                         activeInpaintJobs.incrementAndGet()
                         inpaintedBlocksTotal = try {
@@ -1153,6 +1162,7 @@ class ChapterTranslator(
                                 }
                                 if (!hasMoreQueued) {
                                     runCatching { aotInpaintClient.close() }
+                                    runCatching { bubblePopDetector.close() }
                                 }
                             }
                         }
@@ -1341,6 +1351,7 @@ class ChapterTranslator(
             textTranslatorConfiguration = null
         }
         runCatching { aotInpaintClient.close() }
+        runCatching { bubblePopDetector.close() }
     }
 
     /**
@@ -1572,7 +1583,7 @@ class ChapterTranslator(
                 }
                 groupingAndLayoutMs = elapsedMs(groupStart)
 
-                if (translationPreferences.inpainterAot().get() && AotInpaintClient.isDeviceSupported()) {
+                if (usesAotTextCleanup() && AotInpaintClient.isDeviceSupported()) {
                     val aotStart = System.nanoTime()
                     queueStore.updateState(chapterId, PersistedTranslationState.RENDERING)
                     activeInpaintJobs.incrementAndGet()
@@ -1592,6 +1603,7 @@ class ChapterTranslator(
                             activeInpaintJobs.set(0)
                             if (closeInpaintAfterRun) {
                                 runCatching { aotInpaintClient.close() }
+                                runCatching { bubblePopDetector.close() }
                             }
                         }
                     }
@@ -1809,6 +1821,27 @@ class ChapterTranslator(
         return inpainted.get()
     }
 
+    private fun usesAotTextCleanup(): Boolean =
+        translationPreferences.textCleanupEngine().get() in
+            TranslationPreferences.TEXT_CLEANUP_AOT..TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT
+
+    private fun createSpeechBubbleAnalyzer(
+        bitmap: Bitmap,
+        pageWidth: Int,
+        pageHeight: Int,
+        sourceRegions: List<TranslationRegion>,
+    ): SpeechBubbleAnalyzer {
+        val bubbleMask = if (
+            sourceRegions.isNotEmpty() &&
+                translationPreferences.textCleanupEngine().get() == TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT
+        ) {
+            bubblePopDetector.detect(bitmap)
+        } else {
+            null
+        }
+        return SpeechBubbleAnalyzer(bitmap, pageWidth, pageHeight, sourceRegions, bubbleMask)
+    }
+
     private fun analyzeAndConvertPage(
         tmpFile: UniFile,
         blocks: List<OcrTextBlock>,
@@ -1832,7 +1865,7 @@ class ChapterTranslator(
         val rawRegions = blocks.map { block -> TranslationRegion(block.x, block.y, block.width, block.height) }
         val analysisBitmap = decodeAnalysisBitmap(tmpFile, width, height)
         return try {
-            val analyzer = analysisBitmap?.let { SpeechBubbleAnalyzer(it, width, height, rawRegions) }
+            val analyzer = analysisBitmap?.let { createSpeechBubbleAnalyzer(it, width, height, rawRegions) }
             val barrierDetector = analysisBitmap?.let { eu.kanade.translation.recognizer.PanelBarrierDetector(it, width, height) }
             convertToPageTranslation(
                 blocks = blocks,
@@ -1888,7 +1921,7 @@ class ChapterTranslator(
                         }.getOrNull() ?: continue
                         try {
                             val localRawRegions = WebtoonBubbleAnalysisPlanner.toSliceLocalRegions(rawRegions, slice)
-                            val analyzer = SpeechBubbleAnalyzer(sliceBitmap, width, slice.height, localRawRegions)
+                            val analyzer = createSpeechBubbleAnalyzer(sliceBitmap, width, slice.height, localRawRegions)
                             for (blockIdx in indices) {
                                 val block = targetBlocks[blockIdx]
                                 val localBlock = WebtoonBubbleAnalysisPlanner.toSliceLocalBlock(block, slice)
@@ -1972,6 +2005,7 @@ class ChapterTranslator(
         block.regionType = analysis.regionType
         block.contourLeftFractions = analysis.contourLeftFractions
         block.contourRightFractions = analysis.contourRightFractions
+        if (block.dbnetCleanupMask == null) block.dbnetCleanupMask = analysis.cleanupMask
         block.geometryVersion = CURRENT_TRANSLATION_GEOMETRY_VERSION
     }
 
@@ -2175,6 +2209,7 @@ class ChapterTranslator(
             if (activeInpaintJobs.get() == 0) {
                 try {
                     aotInpaintClient.close()
+                    bubblePopDetector.close()
                 } catch (error: Throwable) {
                     logcat(LogPriority.ERROR, error)
                 }

@@ -39,7 +39,7 @@ data class TranslationBlock(
     val sourceRegions: List<TranslationRegion> = emptyList(),
     // Safe erasers measured for those footprints before grouping/reanalysis.
     val sourceCleanupRegions: List<TranslationRegion> = emptyList(),
-    val dbnetCleanupMask: DbnetCleanupMask? = null,
+    var dbnetCleanupMask: DbnetCleanupMask? = null,
     var aotPatchBase64: String? = null,
     var aotPatchRegion: TranslationRegion? = null,
     var layoutCustomized: Boolean = false,

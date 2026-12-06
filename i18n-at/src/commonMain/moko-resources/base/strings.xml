@@ -208,4 +208,12 @@
     <string name="pref_ocr_profile_quality">Higher quality</string>
     <string name="pref_translation_queue">Translation queue</string>
     <string name="pref_translation_queue_summary">%1$d waiting · %2$d completed</string>
+    <string name="pref_group_text_cleanup">Text cleanup</string>
+    <string name="text_cleanup_models_title">Offline cleanup packs</string>
+    <string name="text_cleanup_models_summary">Download the speech balloon detector and text removal model. Cleanup modes appear after the required models are installed.</string>
+    <string name="pref_text_cleanup_engine">Cleanup mode</string>
+    <string name="pref_text_cleanup_engine_summary">Choose the offline models used to remove text from speech balloons.</string>
+    <string name="pref_text_cleanup_engine_default">Default color fill</string>
+    <string name="pref_text_cleanup_engine_aot">AOT-GAN</string>
+    <string name="pref_text_cleanup_engine_bubble_pop">BubblePop + AOT-GAN</string>
 </resources>

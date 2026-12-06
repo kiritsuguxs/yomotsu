@@ -2,6 +2,7 @@ package eu.kanade.translation.recognizer
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import eu.kanade.translation.detection.DbnetCleanupMask
 import eu.kanade.translation.model.TranslationBlock
 import eu.kanade.translation.model.TranslationColors
 import eu.kanade.translation.model.TranslationRegion
@@ -26,6 +27,7 @@ data class SpeechBubbleAnalysis(
     val regionType: String? = null,
     val contourLeftFractions: List<Float> = emptyList(),
     val contourRightFractions: List<Float> = emptyList(),
+    val cleanupMask: DbnetCleanupMask? = null,
 )
 
 class SpeechBubbleAnalyzer(
@@ -33,6 +35,7 @@ class SpeechBubbleAnalyzer(
     private val pageWidth: Int,
     private val pageHeight: Int,
     textRegions: List<TranslationRegion> = emptyList(),
+    private val bubblePopMask: BubblePopMask? = null,
 ) {
     private val scaleX = bitmap.width / pageWidth.coerceAtLeast(1).toFloat()
     private val scaleY = bitmap.height / pageHeight.coerceAtLeast(1).toFloat()
@@ -52,6 +55,7 @@ class SpeechBubbleAnalyzer(
         val detectedLayout = backgroundSample?.takeIf { it.confidence >= MIN_DETECTION_CONFIDENCE }?.let { detectBalloonInterior(block, it.color) }
         val overlayColor = backgroundSample?.takeIf { it.confidence >= MIN_OVERLAY_CONFIDENCE }?.color
         val originalSources = block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) }
+        val visionConfirmed = originalSources.any { source -> bubblePopMask?.contains(source, pageWidth, pageHeight) == true }
         val resolvedFallbackLayout = if (detectedLayout == null && overlayColor != null) {
             constrainToVisibleBoundary(fallbackLayout, block.sourceRegion(), overlayColor, originalSources)
         } else {
@@ -64,9 +68,109 @@ class SpeechBubbleAnalyzer(
             layoutRegion = (detectedLayout ?: resolvedFallbackLayout).clamped(pageWidth.toFloat(), pageHeight.toFloat()),
             backgroundColor = overlayColor,
             foregroundColor = overlayColor?.let(TranslationColors::contrastingForeground) ?: Color.BLACK,
-            balloonDetected = detectedLayout != null,
-            regionType = if (detectedLayout != null) "balloon" else "text",
+            balloonDetected = detectedLayout != null || visionConfirmed,
+            regionType = if (detectedLayout != null || visionConfirmed) "balloon" else "text",
+            cleanupMask = if (visionConfirmed && overlayColor != null) {
+                buildBubbleCleanupMask(originalSources, overlayColor)
+            } else {
+                null
+            },
         )
+    }
+
+    private fun buildBubbleCleanupMask(
+        sources: List<TranslationRegion>,
+        backgroundColor: Int,
+    ): DbnetCleanupMask? {
+        if (pageWidth <= 0 || pageHeight <= 0 || bitmap.isRecycled) return null
+        val rangesByRow = sortedMapOf<Int, MutableList<Pair<Int, Int>>>()
+        var scannedPixels = 0L
+        var textPixels = 0L
+
+        for (source in sources) {
+            val left = (source.x * scaleX).roundToInt().coerceIn(0, bitmap.width)
+            val top = (source.y * scaleY).roundToInt().coerceIn(0, bitmap.height)
+            val right = ((source.x + source.width) * scaleX).roundToInt().coerceIn(0, bitmap.width)
+            val bottom = ((source.y + source.height) * scaleY).roundToInt().coerceIn(0, bitmap.height)
+            if (right <= left || bottom <= top) continue
+            scannedPixels += (right - left).toLong() * (bottom - top).toLong()
+            if (scannedPixels > MAX_BUBBLE_MASK_SCAN_PIXELS) return null
+
+            for (bitmapY in top until bottom) {
+                var runStart = -1
+                val rowOffset = bitmapY * bitmap.width
+                for (bitmapX in left until right) {
+                    val pixel = pixels[rowOffset + bitmapX]
+                    val isTextPixel = Color.alpha(pixel) >= MIN_ALPHA &&
+                        (colorDistanceSquared(pixel, backgroundColor) >= MIN_CLEANUP_COLOR_DISTANCE_SQUARED ||
+                            abs(luminance(pixel) - luminance(backgroundColor)) >= MIN_CLEANUP_LUMINANCE_DELTA)
+                    if (isTextPixel) {
+                        if (runStart < 0) runStart = bitmapX
+                        textPixels++
+                    } else if (runStart >= 0) {
+                        addPageMaskRun(rangesByRow, bitmapY, runStart, bitmapX)
+                        runStart = -1
+                    }
+                }
+                if (runStart >= 0) addPageMaskRun(rangesByRow, bitmapY, runStart, right)
+            }
+        }
+
+        if (textPixels < MIN_BUBBLE_MASK_PIXELS || rangesByRow.isEmpty()) return null
+        val encodedRuns = ArrayList<Int>()
+        var erasedPixels = 0L
+        for ((y, intervals) in rangesByRow) {
+            intervals.sortBy { it.first }
+            var start = -1
+            var end = -1
+            for ((nextStartRaw, nextEndRaw) in intervals) {
+                val nextStart = nextStartRaw.coerceIn(0, pageWidth)
+                val nextEnd = nextEndRaw.coerceIn(nextStart, pageWidth)
+                if (nextEnd <= nextStart) continue
+                if (start < 0) {
+                    start = nextStart
+                    end = nextEnd
+                } else if (nextStart <= end) {
+                    end = maxOf(end, nextEnd)
+                } else {
+                    val length = end - start
+                    encodedRuns += y
+                    encodedRuns += start
+                    encodedRuns += length
+                    erasedPixels += length
+                    if (encodedRuns.size / 3 > DbnetCleanupMask.MAX_RUNS ||
+                        erasedPixels > DbnetCleanupMask.MAX_ERASED_PIXELS
+                    ) return null
+                    start = nextStart
+                    end = nextEnd
+                }
+            }
+            if (start >= 0 && end > start) {
+                val length = end - start
+                encodedRuns += y
+                encodedRuns += start
+                encodedRuns += length
+                erasedPixels += length
+                if (encodedRuns.size / 3 > DbnetCleanupMask.MAX_RUNS ||
+                    erasedPixels > DbnetCleanupMask.MAX_ERASED_PIXELS
+                ) return null
+            }
+        }
+        if (encodedRuns.isEmpty()) return null
+        val mask = DbnetCleanupMask.fromRuns(pageWidth, pageHeight, encodedRuns.toIntArray())
+        return mask.takeIf { it.forEachRun(pageWidth, pageHeight) { _, _, _ -> } }
+    }
+
+    private fun addPageMaskRun(
+        rangesByRow: MutableMap<Int, MutableList<Pair<Int, Int>>>,
+        bitmapY: Int,
+        bitmapStartX: Int,
+        bitmapEndX: Int,
+    ) {
+        val row = (bitmapY / scaleY.coerceAtLeast(0.0001f)).toInt().coerceIn(0, pageHeight - 1)
+        val start = floor(bitmapStartX / scaleX.coerceAtLeast(0.0001f)).toInt().coerceIn(0, pageWidth)
+        val end = ceil(bitmapEndX / scaleX.coerceAtLeast(0.0001f)).toInt().coerceIn(start, pageWidth)
+        if (end > start) rangesByRow.getOrPut(row) { mutableListOf() }.add(start to end)
     }
 
     private fun sampleBackgroundColor(block: TranslationBlock): BackgroundSample? {
@@ -847,6 +951,10 @@ class SpeechBubbleAnalyzer(
         const val MAX_BALLOON_PINCH_PIXELS = 350_000L
         const val MAX_BALLOON_PINCH_DIMENSION = 1_800
         const val MAX_BALLOON_PINCH_PEERS = 6
+        const val MAX_BUBBLE_MASK_SCAN_PIXELS = 3_000_000L
+        const val MIN_BUBBLE_MASK_PIXELS = 12L
+        const val MIN_CLEANUP_COLOR_DISTANCE_SQUARED = 3_600
+        const val MIN_CLEANUP_LUMINANCE_DELTA = 38
         const val DARK_OUTER_LUMINANCE_THRESHOLD=100; const val BRIGHT_INTERIOR_MIN_LUMINANCE=150; const val MIN_INTERIOR_BRIGHT_RATIO=0.56f; const val STRONG_INTERIOR_BRIGHT_RATIO=0.65f; const val DARK_NEARBY_CONFIRM_RATIO=0.78f
     }
 }

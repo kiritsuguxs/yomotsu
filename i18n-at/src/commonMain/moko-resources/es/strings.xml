@@ -150,4 +150,12 @@
     <string name="translation_glossary_add_multiple_hint"> Para nombres protegidos, también puedes indicar solo el nombre.</string>
     <string name="translation_glossary_terms_list">Lista de términos</string>
     <string name="translation_glossary_save_list">Guardar lista</string>
+    <string name="pref_group_text_cleanup">Limpieza de texto</string>
+    <string name="text_cleanup_models_title">Paquetes de limpieza sin conexión</string>
+    <string name="text_cleanup_models_summary">Descarga los modelos de detección de globos y eliminación de texto. Los modos aparecen después de instalar los modelos necesarios.</string>
+    <string name="pref_text_cleanup_engine">Modo de limpieza</string>
+    <string name="pref_text_cleanup_engine_summary">Elige los modelos sin conexión para borrar el texto de los globos.</string>
+    <string name="pref_text_cleanup_engine_default">Relleno de color predeterminado</string>
+    <string name="pref_text_cleanup_engine_aot">AOT-GAN</string>
+    <string name="pref_text_cleanup_engine_bubble_pop">BubblePop + AOT-GAN</string>
 </resources>

@@ -50,6 +50,15 @@ class TranslationPreferences(
 
     fun inpainterAot() = preferenceStore.getBoolean("inpainter_aot", false)
 
+    /**
+     * 0 = default color-fill cleanup, 1 = AOT-GAN, 2 = BubblePop mask + AOT-GAN.
+     * The default preserves the existing AOT preference for users upgrading.
+     */
+    fun textCleanupEngine() = preferenceStore.getInt(
+        "translation_text_cleanup_engine",
+        if (inpainterAot().get()) TEXT_CLEANUP_AOT else TEXT_CLEANUP_DEFAULT,
+    )
+
     fun ocrEngine() = preferenceStore.getInt("ocr_engine", 0)
 
     fun translationEngine() = preferenceStore.getInt("translation_engine", 0)
@@ -67,6 +76,12 @@ class TranslationPreferences(
     fun llmModel(provider: TranslationLlmProvider) = llmModels.getValue(provider)
 
     fun novelLlmModel(provider: TranslationLlmProvider) = novelLlmModels.getValue(provider)
+
+    companion object {
+        const val TEXT_CLEANUP_DEFAULT = 0
+        const val TEXT_CLEANUP_AOT = 1
+        const val TEXT_CLEANUP_BUBBLE_POP_AOT = 2
+    }
 
     fun migrateLegacyLlmSettings(provider: TranslationLlmProvider) {
         val providerApiKey = llmApiKeys.getValue(provider)

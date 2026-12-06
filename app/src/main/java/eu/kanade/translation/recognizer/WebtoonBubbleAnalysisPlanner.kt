@@ -1,5 +1,6 @@
 package eu.kanade.translation.recognizer
 
+import eu.kanade.translation.detection.DbnetCleanupMask
 import eu.kanade.translation.model.TranslationBlock
 import eu.kanade.translation.model.TranslationRegion
 import eu.kanade.translation.model.clamped
@@ -156,9 +157,24 @@ internal object WebtoonBubbleAnalysisPlanner {
         val dy = slice.top.toFloat()
         val maxW = pageWidth.toFloat()
         val maxH = pageHeight.toFloat()
+        val shiftedMask = analysis.cleanupMask?.let { mask ->
+            val runs = ArrayList<Int>()
+            val valid = mask.forEachRun(pageWidth, slice.height) { y, x, length ->
+                runs += y + slice.top
+                runs += x
+                runs += length
+            }
+            if (valid && runs.isNotEmpty()) {
+                DbnetCleanupMask.fromRuns(pageWidth, pageHeight, runs.toIntArray())
+                    .takeIf { it.forEachRun(pageWidth, pageHeight) { _, _, _ -> } }
+            } else {
+                null
+            }
+        }
         return analysis.copy(
             cleanupRegion = analysis.cleanupRegion.copy(y = analysis.cleanupRegion.y + dy).clamped(maxW, maxH),
             layoutRegion = analysis.layoutRegion.copy(y = analysis.layoutRegion.y + dy).clamped(maxW, maxH),
+            cleanupMask = shiftedMask,
         )
     }
 

@@ -54,6 +54,11 @@ import kotlinx.coroutines.tasks.await
 import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.i18n.stringResource
 
+private val CLEANUP_MODEL_PACK_IDS = setOf(
+    OcrModelManager.PACK_AOT_INPAINT,
+    OcrModelManager.PACK_BUBBLE_POP,
+)
+
 private data class MlKitLangPackInfo(
     val code: String,
     val label: String,
@@ -165,7 +170,7 @@ object SettingsOcrModelsScreen : Screen {
                         }
                     }
                 }
-                items(packs.filter { it.state == ModelPackState.BUNDLED || it.state == ModelPackState.INSTALLED }, key = { "installed_${it.id}" }) { pack ->
+                items(packs.filter { it.id !in CLEANUP_MODEL_PACK_IDS && (it.state == ModelPackState.BUNDLED || it.state == ModelPackState.INSTALLED) }, key = { "installed_${it.id}" }) { pack ->
                     ModelPackCard(
                         pack = pack,
                         formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
@@ -178,7 +183,7 @@ object SettingsOcrModelsScreen : Screen {
                 item {
                     Text(stringResource(ATMR.strings.ocr_models_download_section), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
-                items(packs.filter { it.state != ModelPackState.BUNDLED && it.state != ModelPackState.INSTALLED }, key = { "download_${it.id}" }) { pack ->
+                items(packs.filter { it.id !in CLEANUP_MODEL_PACK_IDS && it.state != ModelPackState.BUNDLED && it.state != ModelPackState.INSTALLED }, key = { "download_${it.id}" }) { pack ->
                     ModelPackCard(
                         pack = pack,
                         formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
@@ -291,7 +296,7 @@ object SettingsOcrModelsScreen : Screen {
 }
 
 @Composable
-private fun ModelPackCard(
+internal fun ModelPackCard(
     pack: OcrModelPackInfo,
     formattedTotal: String,
     formattedInstalled: String,
@@ -396,6 +401,61 @@ private fun ModelPackCard(
                             Text(stringResource(ATMR.strings.ocr_models_action_remove))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+object SettingsTextCleanupModelsScreen : Screen {
+    @Suppress("unused")
+    private fun readResolve(): Any = SettingsTextCleanupModelsScreen
+
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
+        val manager = remember(context) { OcrModelManager(context) }
+        val packs by manager.packs.collectAsState()
+        val cleanupPacks = packs.filter { it.id in CLEANUP_MODEL_PACK_IDS }
+
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(ATMR.strings.text_cleanup_models_title)) },
+                    navigationIcon = {
+                        IconButton(onClick = { navigator.pop() }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null)
+                        }
+                    },
+                )
+            },
+        ) { paddingValues ->
+            LazyColumn(
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    bottom = paddingValues.calculateBottomPadding() + 24.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Text(
+                        text = stringResource(ATMR.strings.text_cleanup_models_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(cleanupPacks, key = { "cleanup_${it.id}" }) { pack ->
+                    ModelPackCard(
+                        pack = pack,
+                        formattedTotal = Formatter.formatShortFileSize(context, pack.totalBytes),
+                        formattedInstalled = Formatter.formatShortFileSize(context, pack.installedBytes),
+                        onDownload = { manager.downloadPack(pack.id) },
+                        onPause = { manager.pauseOrCancel(pack.id) },
+                        onRemove = { manager.removePack(pack.id) },
+                    )
                 }
             }
         }

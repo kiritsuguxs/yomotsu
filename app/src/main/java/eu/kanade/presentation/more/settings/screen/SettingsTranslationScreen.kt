@@ -72,6 +72,24 @@ object SettingsTranslationScreen : SearchableSettings {
                 if (OcrModelManager.isBaberuInstalled(context)) add(OcrEngineType.BABERU)
             }
         }
+        val hasAotInpaintModel = remember(context, modelPackRevision) {
+            OcrModelManager.isAotInpaintInstalled(context)
+        }
+        val hasBubblePopModel = remember(context, modelPackRevision) {
+            OcrModelManager.isBubblePopInstalled(context)
+        }
+        val selectedCleanupEngine by translationPreferences.textCleanupEngine().collectAsState()
+        LaunchedEffect(selectedCleanupEngine, hasAotInpaintModel, hasBubblePopModel) {
+            val selectedModeIsInstalled = when (selectedCleanupEngine) {
+                TranslationPreferences.TEXT_CLEANUP_DEFAULT -> true
+                TranslationPreferences.TEXT_CLEANUP_AOT -> hasAotInpaintModel
+                TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT -> hasAotInpaintModel && hasBubblePopModel
+                else -> false
+            }
+            if (!selectedModeIsInstalled) {
+                translationPreferences.textCleanupEngine().set(TranslationPreferences.TEXT_CLEANUP_DEFAULT)
+            }
+        }
         val selectedOcr by translationPreferences.ocrEngine().collectAsState()
         LaunchedEffect(selectedOcr, installedOptionalOcr) {
             val selectedType = OcrEngineType.fromPreferenceValue(selectedOcr)
@@ -125,6 +143,7 @@ object SettingsTranslationScreen : SearchableSettings {
             ),
             getAutoTranslationGroup(translationPreferences),
             getOcrEngineGroup(translationPreferences, installedOptionalOcr),
+            getTextCleanupGroup(translationPreferences, hasAotInpaintModel, hasBubblePopModel),
             getTranslatioAdvancedGroup(translationPreferences, translationQueue),
         )
     }
@@ -292,20 +311,6 @@ object SettingsTranslationScreen : SearchableSettings {
                 ),
             )
             add(
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = translationPreferences.inpainterAot(),
-                    title = stringResource(ATMR.strings.pref_inpainter_aot),
-                    subtitle = stringResource(ATMR.strings.pref_inpainter_aot_summary),
-                ),
-            )
-            add(
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = translationPreferences.hybridInpainting(),
-                    title = stringResource(ATMR.strings.pref_translation_hybrid_inpainting),
-                    subtitle = stringResource(ATMR.strings.pref_translation_hybrid_inpainting_summary),
-                ),
-            )
-            add(
                 Preference.PreferenceItem.ListPreference(
                     preference = translationPreferences.ocrReadingOrderMode(),
                     title = stringResource(ATMR.strings.pref_ocr_reading_order),
@@ -337,6 +342,53 @@ object SettingsTranslationScreen : SearchableSettings {
         }.toPersistentList()
         return Preference.PreferenceGroup(
             title = stringResource(ATMR.strings.pref_group_ocr),
+            preferenceItems = items,
+        )
+    }
+
+    @Composable
+    private fun getTextCleanupGroup(
+        translationPreferences: TranslationPreferences,
+        hasAotInpaintModel: Boolean,
+        hasBubblePopModel: Boolean,
+    ): Preference.PreferenceGroup {
+        val navigator = LocalNavigator.currentOrThrow
+        val items = buildList<Preference.PreferenceItem<out Any, out Any>> {
+            if (hasAotInpaintModel) {
+                val entries = linkedMapOf(
+                    TranslationPreferences.TEXT_CLEANUP_DEFAULT to stringResource(ATMR.strings.pref_text_cleanup_engine_default),
+                    TranslationPreferences.TEXT_CLEANUP_AOT to stringResource(ATMR.strings.pref_text_cleanup_engine_aot),
+                )
+                if (hasBubblePopModel) {
+                    entries[TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT] =
+                        stringResource(ATMR.strings.pref_text_cleanup_engine_bubble_pop)
+                }
+                add(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = translationPreferences.textCleanupEngine(),
+                        title = stringResource(ATMR.strings.pref_text_cleanup_engine),
+                        subtitle = stringResource(ATMR.strings.pref_text_cleanup_engine_summary),
+                        entries = entries.toImmutableMap(),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = translationPreferences.hybridInpainting(),
+                        title = stringResource(ATMR.strings.pref_translation_hybrid_inpainting),
+                        subtitle = stringResource(ATMR.strings.pref_translation_hybrid_inpainting_summary),
+                    ),
+                )
+            }
+            add(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(ATMR.strings.text_cleanup_models_title),
+                    subtitle = stringResource(ATMR.strings.text_cleanup_models_summary),
+                    onClick = { navigator.push(SettingsTextCleanupModelsScreen) },
+                ),
+            )
+        }.toPersistentList()
+        return Preference.PreferenceGroup(
+            title = stringResource(ATMR.strings.pref_group_text_cleanup),
             preferenceItems = items,
         )
     }

@@ -49,7 +49,7 @@ data class OcrModelPackInfo(
 
 /**
  * Manages built-in bundled OCR assets as well as optional downloadable local detection,
- * specialist recognition, and inpainting packs with SHA-256 verification and atomic writes.
+ * specialist recognition, bubble detection, and inpainting packs with SHA-256 verification and atomic writes.
  */
 class OcrModelManager(private val context: Context) {
 
@@ -122,6 +122,15 @@ class OcrModelManager(private val context: Context) {
             assets = DbnetModelStore.ASSETS,
             bundled = false,
             requiresArm64 = true,
+        ),
+        PackSpec(
+            id = PACK_BUBBLE_POP,
+            title = "BubblePop (detecção de balões)",
+            subtitle = "Segmentação offline de balões para refinar a máscara de remoção com AOT-GAN (~3,8 MB, Apache-2.0)",
+            relativeDir = BUBBLE_POP_RELATIVE_DIR,
+            assets = BUBBLE_POP_ASSETS,
+            bundled = false,
+            requiresArm64 = false,
         ),
         PackSpec(
             id = PACK_AOT_INPAINT,
@@ -432,6 +441,10 @@ class OcrModelManager(private val context: Context) {
         const val PACK_MANGA_OCR_JP = "manga_ocr_mobile_jp"
         const val PACK_DBNET_V3 = "dbnet_v3_native"
         const val PACK_AOT_INPAINT = "aot_gan_inpainter"
+        const val PACK_BUBBLE_POP = "bubble_pop_detector"
+
+        const val BUBBLE_POP_RELATIVE_DIR = "models/bubble-pop"
+        private const val BUBBLE_POP_REV = "4d061822eb75994f8d9cc9c610d518654a8e4df0"
 
         const val MANGA_OCR_RELATIVE_DIR = "models/manga-ocr-mobile"
         const val PADDLE_MEDIUM_RELATIVE_DIR = "models/paddle-medium-v6"
@@ -440,6 +453,15 @@ class OcrModelManager(private val context: Context) {
         private const val PADDLE_DET_REV = "61323801669c338b7891481ec7bac61ce31b576a"
         private const val PADDLE_REC_REV = "50c7eacafc52fa7bcf4194e8cd08e46f8558504b"
         private const val BABERU_REV = "b9868433dbda3ed9ba1357d008599ff4ada873d5"
+
+        val BUBBLE_POP_ASSETS = listOf(
+            DbnetModelAsset(
+                name = "model.onnx",
+                url = "https://raw.githubusercontent.com/letmutex/bubble-pop/$BUBBLE_POP_REV/web-demo/assets/model.onnx",
+                size = 3_752_020L,
+                sha256 = "6a3973677f55b4cac1618714e0565af5f41c9a2158068353abd98e115de4e319",
+            ),
+        )
 
         val PADDLE_MEDIUM_ASSETS = listOf(
             DbnetModelAsset("det.onnx", "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/$PADDLE_DET_REV/inference.onnx", 62_032_837L, "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1"),
@@ -456,6 +478,9 @@ class OcrModelManager(private val context: Context) {
 
         fun isPaddleMediumInstalled(context: Context): Boolean = assetsInstalled(context, PADDLE_MEDIUM_RELATIVE_DIR, PADDLE_MEDIUM_ASSETS)
         fun isBaberuInstalled(context: Context): Boolean = assetsInstalled(context, BABERU_RELATIVE_DIR, BABERU_ASSETS)
+        fun isBubblePopInstalled(context: Context): Boolean = assetsInstalled(context, BUBBLE_POP_RELATIVE_DIR, BUBBLE_POP_ASSETS)
+        fun isAotInpaintInstalled(context: Context): Boolean = assetsInstalled(context, AotInpaintService.MODEL_RELATIVE_DIR, DbnetModelStore.INPAINTER_ASSETS)
+        fun bubblePopModelFile(context: Context): File = File(context.applicationContext.filesDir, "$BUBBLE_POP_RELATIVE_DIR/model.onnx")
 
         private fun assetsInstalled(context: Context, dirName: String, assets: List<DbnetModelAsset>): Boolean {
             val dir = File(context.applicationContext.filesDir, dirName)

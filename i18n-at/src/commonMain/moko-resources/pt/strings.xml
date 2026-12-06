@@ -150,4 +150,12 @@
     <string name="translation_glossary_add_multiple_hint"> Para nomes protegidos, também é possível informar apenas o nome.</string>
     <string name="translation_glossary_terms_list">Lista de termos</string>
     <string name="translation_glossary_save_list">Salvar lista</string>
+    <string name="pref_group_text_cleanup">Limpeza de texto</string>
+    <string name="text_cleanup_models_title">Pacotes offline de limpeza</string>
+    <string name="text_cleanup_models_summary">Transfira os modelos de deteção de balões e remoção de texto. Os modos aparecem após instalar os modelos necessários.</string>
+    <string name="pref_text_cleanup_engine">Modo de limpeza</string>
+    <string name="pref_text_cleanup_engine_summary">Escolha os modelos offline usados para apagar o texto dos balões.</string>
+    <string name="pref_text_cleanup_engine_default">Preenchimento padrão</string>
+    <string name="pref_text_cleanup_engine_aot">AOT-GAN</string>
+    <string name="pref_text_cleanup_engine_bubble_pop">BubblePop + AOT-GAN</string>
 </resources>

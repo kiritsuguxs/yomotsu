@@ -208,4 +208,12 @@
     <string name="pref_ocr_profile_quality">Maior qualidade</string>
     <string name="pref_translation_queue">Fila de tradução</string>
     <string name="pref_translation_queue_summary">%1$d aguardando · %2$d concluído(s)</string>
+    <string name="pref_group_text_cleanup">Limpeza de texto</string>
+    <string name="text_cleanup_models_title">Pacotes offline de limpeza</string>
+    <string name="text_cleanup_models_summary">Baixe os modelos de detecção de balões e remoção de texto. Os modos aparecem após a instalação dos modelos necessários.</string>
+    <string name="pref_text_cleanup_engine">Modo de limpeza</string>
+    <string name="pref_text_cleanup_engine_summary">Escolha os modelos offline usados para apagar o texto dos balões.</string>
+    <string name="pref_text_cleanup_engine_default">Preenchimento padrão</string>
+    <string name="pref_text_cleanup_engine_aot">AOT-GAN</string>
+    <string name="pref_text_cleanup_engine_bubble_pop">BubblePop + AOT-GAN</string>
 </resources>
