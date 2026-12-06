@@ -416,7 +416,7 @@ class SpeechBubbleAnalyzer(
 
         data class PeerCandidate(val x: Float, val y: Float, val distance: Float)
         val peerMinDistance = max(8f, (srcY1 - srcY0) * 0.25f)
-        val peers = textBounds.mapNotNull { peer ->
+        val peerCandidates = textBounds.mapNotNull { peer ->
             val peerLeft = peer[0] - left
             val peerTop = peer[1] - top
             val peerRight = peer[2] - left
@@ -440,7 +440,17 @@ class SpeechBubbleAnalyzer(
             val distance = sqrt(dx * dx + dy * dy)
             if (distance < peerMinDistance || distance <= 0f) return@mapNotNull null
             PeerCandidate(centerX, centerY, distance)
-        }.sortedBy { it.distance }.take(MAX_BALLOON_PINCH_PEERS)
+        }.sortedBy { it.distance }
+        // Nearby OCR lines usually belong to the same dialogue. Keep the local
+        // contour checks, but also inspect the farthest text in the detected
+        // balloon: it may belong to a second lobe joined at a waist.
+        val nearestPeers = peerCandidates.take(MAX_BALLOON_PINCH_PEERS)
+        val farthestPeer = peerCandidates.lastOrNull()
+        val peers = if (farthestPeer != null && farthestPeer !in nearestPeers) {
+            nearestPeers + farthestPeer
+        } else {
+            nearestPeers
+        }
         if (peers.isEmpty()) return null
 
         val clear = BooleanArray(area)
