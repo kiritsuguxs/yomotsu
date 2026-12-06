@@ -51,8 +51,6 @@ class TranslationPreferences(
     fun inpainterAot() = preferenceStore.getBoolean("inpainter_aot", false)
 
     fun ocrEngine() = preferenceStore.getInt("ocr_engine", 0)
-    fun ocrAzureVisionEndpoint() = preferenceStore.getString("ocr_azure_vision_endpoint", "")
-    fun ocrAzureVisionApiKey() = preferenceStore.getString("ocr_azure_vision_api_key", "")
 
     fun translationEngine() = preferenceStore.getInt("translation_engine", 0)
     fun translationFallbackEngine() = preferenceStore.getInt("translation_fallback_engine", 0)

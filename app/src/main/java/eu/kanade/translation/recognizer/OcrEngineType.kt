@@ -8,7 +8,7 @@ enum class OcrEngineType(val preferenceValue: Int) {
     AUTO_SMART(2),
     PADDLE_MEDIUM(3),
     BABERU(4),
-    AZURE_AI_VISION(5),
+    GEMINI_VISION(5),
     ;
 
     fun supports(language: TextRecognizerLanguage): Boolean = when (this) {

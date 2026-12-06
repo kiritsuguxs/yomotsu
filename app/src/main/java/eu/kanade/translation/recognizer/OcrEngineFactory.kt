@@ -1,7 +1,7 @@
 package eu.kanade.translation.recognizer
 
 import android.content.Context
-import eu.kanade.translation.recognizer.online.AzureVisionOcrEngine
+import eu.kanade.translation.recognizer.online.GeminiVisionOcrEngine
 import tachiyomi.domain.translation.TranslationPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -26,7 +26,7 @@ object OcrEngineFactory {
                 require(OcrModelManager.isBaberuInstalled(context)) { "Baixe o pacote Baberu nas configurações de OCR." }
                 BaberuOcrEngine(context, language)
             }
-            OcrEngineType.AZURE_AI_VISION -> AzureVisionOcrEngine(
+            OcrEngineType.GEMINI_VISION -> GeminiVisionOcrEngine(
                 language = language,
                 preferences = Injekt.get<TranslationPreferences>(),
             )

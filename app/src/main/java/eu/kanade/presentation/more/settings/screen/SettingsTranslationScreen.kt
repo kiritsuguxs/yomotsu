@@ -253,6 +253,11 @@ object SettingsTranslationScreen : SearchableSettings {
         val navigator = LocalNavigator.currentOrThrow
         val selectedOcr by translationPreferences.ocrEngine().collectAsState()
         val selectedEngine = OcrEngineType.fromPreferenceValue(selectedOcr)
+        LaunchedEffect(selectedEngine) {
+            if (selectedEngine == OcrEngineType.GEMINI_VISION) {
+                translationPreferences.migrateLegacyLlmSettings(TranslationLlmProvider.GEMINI)
+            }
+        }
         val items = buildList<Preference.PreferenceItem<out Any, out Any>> {
             add(
                 Preference.PreferenceItem.ListPreference(
@@ -264,25 +269,18 @@ object SettingsTranslationScreen : SearchableSettings {
                         .toImmutableMap(),
                 ),
             )
-            if (selectedEngine == OcrEngineType.AZURE_AI_VISION) {
+            if (selectedEngine == OcrEngineType.GEMINI_VISION) {
                 add(
                     Preference.PreferenceItem.TextPreference(
-                        title = stringResource(ATMR.strings.ocr_azure_cloud_info_title),
-                        subtitle = stringResource(ATMR.strings.ocr_azure_cloud_info_summary),
+                        title = stringResource(ATMR.strings.ocr_gemini_cloud_info_title),
+                        subtitle = stringResource(ATMR.strings.ocr_gemini_cloud_info_summary),
                     ),
                 )
                 add(
                     Preference.PreferenceItem.EditTextPreference(
-                        preference = translationPreferences.ocrAzureVisionEndpoint(),
-                        title = stringResource(ATMR.strings.ocr_azure_endpoint),
-                        subtitle = stringResource(ATMR.strings.ocr_azure_endpoint_summary),
-                    ),
-                )
-                add(
-                    Preference.PreferenceItem.EditTextPreference(
-                        preference = translationPreferences.ocrAzureVisionApiKey(),
-                        title = stringResource(ATMR.strings.ocr_azure_api_key),
-                        subtitle = stringResource(ATMR.strings.ocr_azure_api_key_summary),
+                        preference = translationPreferences.llmApiKey(TranslationLlmProvider.GEMINI),
+                        title = stringResource(ATMR.strings.ocr_gemini_api_key),
+                        subtitle = stringResource(ATMR.strings.ocr_gemini_api_key_summary),
                     ),
                 )
             }
@@ -503,7 +501,7 @@ object SettingsTranslationScreen : SearchableSettings {
             OcrEngineType.AUTO_SMART -> stringResource(ATMR.strings.ocr_auto_smart)
             OcrEngineType.PADDLE_MEDIUM -> stringResource(ATMR.strings.ocr_paddle_medium)
             OcrEngineType.BABERU -> stringResource(ATMR.strings.ocr_baberu)
-            OcrEngineType.AZURE_AI_VISION -> stringResource(ATMR.strings.ocr_azure_ai_vision)
+            OcrEngineType.GEMINI_VISION -> stringResource(ATMR.strings.ocr_gemini_vision)
         }
     }
 
