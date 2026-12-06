@@ -20,6 +20,7 @@ import eu.kanade.translation.model.TranslationStage
 import eu.kanade.translation.model.applyCustomizationGeometry
 import eu.kanade.translation.model.defaultCleanupRegion
 import eu.kanade.translation.model.defaultLayoutRegion
+import eu.kanade.translation.model.splitAtSourceFragment
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import eu.kanade.translation.translator.ComicTranslationContext
 import eu.kanade.translation.translator.TextTranslatorLanguage
@@ -375,6 +376,18 @@ class TranslationManager(
                 onResult = onResult,
             )
         },
+        splitAndRetranslate = { blockIndex, splitAfterSourceIndex, onResult ->
+            splitAndRetranslateBlock(
+                chapterName = chapterName,
+                scanlator = scanlator,
+                mangaTitle = mangaTitle,
+                source = source,
+                pageKey = pageKey,
+                blockIndex = blockIndex,
+                splitAfterSourceIndex = splitAfterSourceIndex,
+                onResult = onResult,
+            )
+        },
     )
 
     private fun addManualTranslation(
@@ -595,6 +608,79 @@ class TranslationManager(
                     }
                 }
                 translatedText
+            }
+            withContext(Dispatchers.Main.immediate) { onResult(result) }
+        }
+    }
+
+    private fun splitAndRetranslateBlock(
+        chapterName: String,
+        scanlator: String?,
+        mangaTitle: String,
+        source: Source,
+        pageKey: String,
+        blockIndex: Int,
+        splitAfterSourceIndex: Int,
+        onResult: (Result<List<TranslationBlock>>) -> Unit,
+    ) {
+        editorScope.launch {
+            val result = runCatching {
+                val originalBlock = translationFileMutex.withLock {
+                    readStoredBlock(
+                        chapterName = chapterName,
+                        scanlator = scanlator,
+                        mangaTitle = mangaTitle,
+                        source = source,
+                        pageKey = pageKey,
+                        blockIndex = blockIndex,
+                    )
+                }
+                val separatedBlocks = originalBlock.splitAtSourceFragment(splitAfterSourceIndex)
+                    ?: error("Não foi possível dividir este balão com os dados de OCR disponíveis.")
+
+                val fromLang = TextRecognizerLanguage.fromPref(
+                    translationPreferences.translateFromLanguage(),
+                    sourceLangCode = source.lang,
+                )
+                val toLang = TextTranslatorLanguage.fromPref(translationPreferences.translateToLanguage())
+                val comicContext = ComicTranslationContext(mangaTitle, chapterName)
+                TranslationMemory.forgetCorrection(comicContext, originalBlock.text)
+                TranslationCache.remove(comicContext, fromLang, toLang, originalBlock.text)
+                separatedBlocks.forEach { block ->
+                    TranslationMemory.forgetCorrection(comicContext, block.text)
+                    TranslationCache.remove(comicContext, fromLang, toLang, block.text)
+                }
+
+                val separatedPage = PageTranslation(blocks = separatedBlocks.toMutableList())
+                val pages = mutableMapOf(pageKey to separatedPage)
+                val textTranslator = TextTranslators.fromPref(translationPreferences.translationEngine())
+                    .build(translationPreferences, fromLang, toLang)
+                try {
+                    textTranslator.translate(pages, comicContext)
+                } finally {
+                    textTranslator.close()
+                }
+
+                val translatedBlocks = separatedPage.blocks
+                check(translatedBlocks.size == 2 && translatedBlocks.all { it.translation.isNotBlank() }) {
+                    "O tradutor não retornou as duas falas separadamente."
+                }
+
+                translationFileMutex.withLock {
+                    val file = provider.findTranslationFile(chapterName, scanlator, mangaTitle, source)
+                        ?: error("O arquivo de tradução deste capítulo não foi encontrado.")
+                    val pagesToStore = readStoredPages(file).toMutableMap()
+                    val page = pagesToStore[pageKey] ?: error("A página traduzida não foi encontrada.")
+                    val currentBlock = page.blocks.getOrNull(blockIndex)
+                        ?: error("O balão traduzido não foi encontrado.")
+                    check(currentBlock.text == originalBlock.text && currentBlock.sourceRegions == originalBlock.sourceRegions) {
+                        "Este balão mudou durante a separação. Feche a tela e tente novamente."
+                    }
+                    page.blocks.removeAt(blockIndex)
+                    page.blocks.addAll(blockIndex, translatedBlocks)
+                    writeStoredPages(file, pagesToStore)
+                }
+                translatedBlocks
             }
             withContext(Dispatchers.Main.immediate) { onResult(result) }
         }

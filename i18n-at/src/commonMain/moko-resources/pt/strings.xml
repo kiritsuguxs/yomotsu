@@ -42,6 +42,12 @@
     <string name="translation_editor_retranslate">Retraduzir</string>
     <string name="translation_editor_translate">Traduzir com IA</string>
     <string name="translation_editor_retranslating">Retraduzindo…</string>
+    <string name="translation_editor_split">Separar falas</string>
+    <string name="translation_editor_split_description">Escolha onde começa o segundo balão.</string>
+    <string name="translation_editor_split_item">Fala %1$d: %2$s</string>
+    <string name="translation_editor_split_separator">Separar depois desta fala</string>
+    <string name="translation_editor_split_translate">Separar e retraduzir</string>
+    <string name="translation_editor_split_processing">Separando…</string>
     <string name="translation_editor_error">Não foi possível atualizar este balão.</string>
     <string name="translation_editor_delete">Eliminar balão</string>
     <string name="translation_editor_background">Fundo</string>

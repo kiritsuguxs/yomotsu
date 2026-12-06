@@ -42,6 +42,12 @@
     <string name="translation_editor_retranslate">Volver a traducir</string>
     <string name="translation_editor_translate">Traducir con IA</string>
     <string name="translation_editor_retranslating">Traduciendo de nuevo…</string>
+    <string name="translation_editor_split">Separar diálogos</string>
+    <string name="translation_editor_split_description">Elige dónde empieza el segundo globo.</string>
+    <string name="translation_editor_split_item">Diálogo %1$d: %2$s</string>
+    <string name="translation_editor_split_separator">Separar después de este diálogo</string>
+    <string name="translation_editor_split_translate">Separar y volver a traducir</string>
+    <string name="translation_editor_split_processing">Separando…</string>
     <string name="translation_editor_error">No se pudo actualizar este bocadillo.</string>
     <string name="translation_editor_delete">Eliminar globo</string>
     <string name="translation_editor_background">Fondo</string>

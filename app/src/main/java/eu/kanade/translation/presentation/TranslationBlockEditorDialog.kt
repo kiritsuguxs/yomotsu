@@ -68,11 +68,15 @@ fun TranslationBlockEditorDialog(
     editor: TranslationPageEditor,
     onTranslationChanged: (String) -> Unit,
     onTranslationDeleted: () -> Unit = {},
+    onBlocksSplit: (List<TranslationBlock>) -> Unit = {},
     onDismissRequest: () -> Unit,
 ) {
     var translation by remember(blockIndex) { mutableStateOf(block.translation) }
     var isWorking by remember(blockIndex) { mutableStateOf(false) }
     var errorMessage by remember(blockIndex) { mutableStateOf<String?>(null) }
+    var showingSplitOptions by remember(blockIndex) { mutableStateOf(false) }
+    var splitAfterSourceIndex by remember(blockIndex) { mutableIntStateOf(0) }
+    val canSplitBlock = block.sourceTexts.size > 1 && block.sourceTexts.size == block.sourceRegions.size
 
     val hasAotPatch = !block.aotPatchBase64.isNullOrBlank()
     val initialBg = remember(blockIndex) {
@@ -188,6 +192,17 @@ fun TranslationBlockEditorDialog(
         }
     }
 
+    fun handleSplit() {
+        isWorking = true
+        errorMessage = null
+        editor.splitAndRetranslate(blockIndex, splitAfterSourceIndex) { result ->
+            isWorking = false
+            result.onSuccess(onBlocksSplit).onFailure { error ->
+                errorMessage = error.localizedMessage?.takeIf(String::isNotBlank) ?: ""
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!isWorking) onDismissRequest() },
         title = {
@@ -249,6 +264,55 @@ fun TranslationBlockEditorDialog(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                if (canSplitBlock) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        enabled = !isWorking,
+                        onClick = {
+                            showingSplitOptions = !showingSplitOptions
+                            errorMessage = null
+                        },
+                    ) {
+                        Text(stringResource(ATMR.strings.translation_editor_split))
+                    }
+                    if (showingSplitOptions) {
+                        Text(
+                            text = stringResource(ATMR.strings.translation_editor_split_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        block.sourceTexts.forEachIndexed { index, sourceText ->
+                            Text(
+                                text = stringResource(ATMR.strings.translation_editor_split_item, index + 1, sourceText),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            if (index < block.sourceTexts.lastIndex) {
+                                FilterChip(
+                                    selected = splitAfterSourceIndex == index,
+                                    onClick = { splitAfterSourceIndex = index },
+                                    enabled = !isWorking,
+                                    label = {
+                                        Text(stringResource(ATMR.strings.translation_editor_split_separator))
+                                    },
+                                )
+                            }
+                        }
+                        TextButton(
+                            enabled = !isWorking,
+                            onClick = ::handleSplit,
+                        ) {
+                            Text(
+                                if (isWorking) {
+                                    stringResource(ATMR.strings.translation_editor_split_processing)
+                                } else {
+                                    stringResource(ATMR.strings.translation_editor_split_translate)
+                                },
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(

@@ -27,6 +27,11 @@ class TranslationPageEditor(
         offsetY: Float,
         onResult: (Result<String>) -> Unit,
     ) -> Unit = { _, translation, _, _, _, _, _, _, onResult -> onResult(Result.success(translation)) },
+    val splitAndRetranslate: (
+        blockIndex: Int,
+        splitAfterSourceIndex: Int,
+        onResult: (Result<List<TranslationBlock>>) -> Unit,
+    ) -> Unit = { _, _, onResult -> onResult(Result.failure(IllegalStateException("Separação indisponível."))) },
 )
 
 /**

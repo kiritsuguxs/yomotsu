@@ -122,6 +122,14 @@ class WebtoonTranslationsView : AbstractComposeView {
                         block.translation = translatedText
                         contentRevision++
                     },
+                    onBlocksSplit = { separatedBlocks ->
+                        if (blockIndex in translation.blocks.indices) {
+                            translation.blocks.removeAt(blockIndex)
+                            translation.blocks.addAll(blockIndex, separatedBlocks)
+                        }
+                        contentRevision++
+                        editingBlockIndexState = null
+                    },
                     onTranslationDeleted = {
                         if (blockIndex in translation.blocks.indices) {
                             val selectedBlock = translation.blocks[blockIndex]

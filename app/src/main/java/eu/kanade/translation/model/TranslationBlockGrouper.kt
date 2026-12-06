@@ -221,6 +221,11 @@ object TranslationBlockGrouper {
 
     private fun merge(a: TranslationBlock, b: TranslationBlock, order: Comparator<TranslationBlock>): TranslationBlock {
         val ordered = listOf(a, b).sortedWith(order)
+        val orderedSourceRegions = ordered.flatMap { block -> block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) } }
+        val orderedSourceTexts = ordered.flatMap { block -> block.sourceTexts.ifEmpty { listOf(block.text) } }
+        val orderedCleanupRegions = ordered.flatMap { block ->
+            block.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE).map { it.region }
+        }
         val source = enclosing(a.sourceRegion(), b.sourceRegion())
         val anyDetectedBalloon = a.balloonDetected || b.balloonDetected
         val mergedLayout = when {
@@ -257,10 +262,9 @@ object TranslationBlockGrouper {
             cleanupRegion = enclosing(a.cleanupRegion ?: a.defaultCleanupRegion(), b.cleanupRegion ?: b.defaultCleanupRegion()), layoutRegion = mergedLayout,
             backgroundColor = mergedBackground, foregroundColor = mergedForeground, balloonDetected = anyDetectedBalloon, geometryVersion = maxOf(a.geometryVersion, b.geometryVersion),
             regionType = a.regionType ?: b.regionType,
-            sourceRegions = a.sourceRegions.ifEmpty { listOf(a.sourceRegion()) } + b.sourceRegions.ifEmpty { listOf(b.sourceRegion()) },
-            sourceTexts = ordered.flatMap { block -> block.sourceTexts.ifEmpty { listOf(block.text) } },
-            sourceCleanupRegions = (a.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE) +
-                b.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE)).map { it.region },
+            sourceRegions = orderedSourceRegions,
+            sourceTexts = orderedSourceTexts,
+            sourceCleanupRegions = orderedCleanupRegions,
             balloonInstanceRegions = (a.balloonInstanceRegions + b.balloonInstanceRegions).distinct(),
             balloonInstanceKeys = (a.balloonInstanceKeys + b.balloonInstanceKeys).distinct(),
         )
