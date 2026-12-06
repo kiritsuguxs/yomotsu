@@ -37,6 +37,9 @@ data class TranslationBlock(
     // Preserve the OCR footprints when several fragments become one paragraph.
     // Empty in older files and in blocks which have never been grouped.
     val sourceRegions: List<TranslationRegion> = emptyList(),
+    // Keep the OCR text aligned with sourceRegions so grouping does not erase
+    // the individual speech fragments needed by the editor.
+    val sourceTexts: List<String> = emptyList(),
     // Safe erasers measured for those footprints before grouping/reanalysis.
     val sourceCleanupRegions: List<TranslationRegion> = emptyList(),
     var dbnetCleanupMask: DbnetCleanupMask? = null,
@@ -47,6 +50,9 @@ data class TranslationBlock(
     var bubblePopCleanupMask: DbnetCleanupMask? = null,
     // Instance bounds let OCR and translation grouping keep adjacent speech balloons apart.
     var balloonInstanceRegions: List<TranslationRegion> = emptyList(),
+    // Stable within one page analysis scope. Unlike instance bounds, these keys
+    // distinguish two connected lobes even when their bounding rectangles overlap.
+    var balloonInstanceKeys: List<String> = emptyList(),
 )
 
 /**

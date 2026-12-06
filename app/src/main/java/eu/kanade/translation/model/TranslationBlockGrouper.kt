@@ -258,13 +258,31 @@ object TranslationBlockGrouper {
             backgroundColor = mergedBackground, foregroundColor = mergedForeground, balloonDetected = anyDetectedBalloon, geometryVersion = maxOf(a.geometryVersion, b.geometryVersion),
             regionType = a.regionType ?: b.regionType,
             sourceRegions = a.sourceRegions.ifEmpty { listOf(a.sourceRegion()) } + b.sourceRegions.ifEmpty { listOf(b.sourceRegion()) },
+            sourceTexts = ordered.flatMap { block -> block.sourceTexts.ifEmpty { listOf(block.text) } },
             sourceCleanupRegions = (a.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE) +
                 b.resolvedCleanupPatches(Float.MAX_VALUE, Float.MAX_VALUE)).map { it.region },
             balloonInstanceRegions = (a.balloonInstanceRegions + b.balloonInstanceRegions).distinct(),
+            balloonInstanceKeys = (a.balloonInstanceKeys + b.balloonInstanceKeys).distinct(),
         )
     }
 
     private fun belongToDifferentBalloonInstances(a: TranslationBlock, b: TranslationBlock): Boolean {
+        val firstKeys = a.balloonInstanceKeys.distinct()
+        val secondKeys = b.balloonInstanceKeys.distinct()
+        if (firstKeys.isNotEmpty() && secondKeys.isNotEmpty()) {
+            val firstScopes = firstKeys.map { it.substringBefore('|') }.toSet()
+            val secondScopes = secondKeys.map { it.substringBefore('|') }.toSet()
+            val firstLabelMaps = firstKeys.mapNotNull { it.substringAfter('|').toLongOrNull()?.let { id -> id > 0L } }.toSet()
+            val secondLabelMaps = secondKeys.mapNotNull { it.substringAfter('|').toLongOrNull()?.let { id -> id > 0L } }.toSet()
+            if (firstScopes.size == 1 && secondScopes.size == 1 && firstScopes == secondScopes &&
+                firstLabelMaps.size == 1 && secondLabelMaps == firstLabelMaps
+            ) {
+                // A grouped block which already spans multiple model instances
+                // must not absorb another OCR fragment during later regrouping.
+                if (firstKeys.size != 1 || secondKeys.size != 1 || firstKeys.single() != secondKeys.single()) return true
+            }
+        }
+
         val firstInstances = a.balloonInstanceRegions
         val secondInstances = b.balloonInstanceRegions
         if (firstInstances.isEmpty() && secondInstances.isEmpty()) return false

@@ -29,6 +29,7 @@ data class SpeechBubbleAnalysis(
     val contourRightFractions: List<Float> = emptyList(),
     val cleanupMask: DbnetCleanupMask? = null,
     val balloonInstanceRegions: List<TranslationRegion> = emptyList(),
+    val balloonInstanceKeys: List<String> = emptyList(),
 )
 
 class SpeechBubbleAnalyzer(
@@ -38,6 +39,7 @@ class SpeechBubbleAnalyzer(
     textRegions: List<TranslationRegion> = emptyList(),
     private val bubblePopMask: BubblePopMask? = null,
     private val useBubblePopCleanupMask: Boolean = true,
+    private val bubblePopInstanceScope: String = "page",
 ) {
     private val scaleX = bitmap.width / pageWidth.coerceAtLeast(1).toFloat()
     private val scaleY = bitmap.height / pageHeight.coerceAtLeast(1).toFloat()
@@ -67,6 +69,11 @@ class SpeechBubbleAnalyzer(
         val balloonInstanceRegions = detectedBalloon?.separatedLobeRegion?.let(::listOf)
             ?: originalSources.mapNotNull { source -> bubblePopMask?.instanceRegion(source, pageWidth, pageHeight) }
                 .distinct()
+        val balloonInstanceKeys = originalSources.mapNotNull { source ->
+            bubblePopMask?.instanceId(source, pageWidth, pageHeight)?.let { instanceId ->
+                "$bubblePopInstanceScope|$instanceId"
+            }
+        }.distinct()
         val visionConfirmed = originalSources.any { source -> bubblePopMask?.contains(source, pageWidth, pageHeight) == true }
         val resolvedFallbackLayout = if (detectedLayout == null && overlayColor != null) {
             constrainToVisibleBoundary(fallbackLayout, block.sourceRegion(), overlayColor, originalSources)
@@ -80,14 +87,15 @@ class SpeechBubbleAnalyzer(
             layoutRegion = (detectedLayout ?: resolvedFallbackLayout).clamped(pageWidth.toFloat(), pageHeight.toFloat()),
             backgroundColor = overlayColor,
             foregroundColor = overlayColor?.let(TranslationColors::contrastingForeground) ?: Color.BLACK,
-            balloonDetected = detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty(),
-            regionType = if (detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty()) "balloon" else "text",
+            balloonDetected = detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty() || balloonInstanceKeys.isNotEmpty(),
+            regionType = if (detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty() || balloonInstanceKeys.isNotEmpty()) "balloon" else "text",
             cleanupMask = if (useBubblePopCleanupMask && visionConfirmed && overlayColor != null) {
                 buildBubbleCleanupMask(originalSources, overlayColor)
             } else {
                 null
             },
             balloonInstanceRegions = balloonInstanceRegions,
+            balloonInstanceKeys = balloonInstanceKeys,
         )
     }
 

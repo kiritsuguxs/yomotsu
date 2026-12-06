@@ -705,7 +705,7 @@ class ChapterTranslator(
         val pipelineStart = System.nanoTime()
         val selectedOcrType = OcrEngineType.fromPref(translationPreferences.ocrEngine())
         val bubbleDetectorCheckpointKey = if (OcrModelManager.isBubblePopInstalled(context)) "BUBBLE_POP" else "GEOMETRY"
-        val ocrCheckpointEngineName = "${selectedOcrType.name}_BALLOON_INSTANCE_GROUPING_V2_$bubbleDetectorCheckpointKey"
+        val ocrCheckpointEngineName = "${selectedOcrType.name}_BALLOON_INSTANCE_GROUPING_V3_$bubbleDetectorCheckpointKey"
         var processedPages = 0
         var accumulatedOcrTimeMs = 0L
         translation.status = Translation.State.TRANSLATING
@@ -1826,6 +1826,7 @@ class ChapterTranslator(
         pageWidth: Int,
         pageHeight: Int,
         sourceRegions: List<TranslationRegion>,
+        instanceScope: String = "page",
     ): SpeechBubbleAnalyzer {
         val bubbleMask = if (sourceRegions.isNotEmpty() && OcrModelManager.isBubblePopInstalled(context)) {
             bubblePopDetector.detect(bitmap)
@@ -1840,6 +1841,7 @@ class ChapterTranslator(
             bubblePopMask = bubbleMask,
             useBubblePopCleanupMask = translationPreferences.textCleanupEngine().get() ==
                 TranslationPreferences.TEXT_CLEANUP_BUBBLE_POP_AOT,
+            bubblePopInstanceScope = instanceScope,
         )
     }
 
@@ -1923,7 +1925,13 @@ class ChapterTranslator(
                         }.getOrNull() ?: continue
                         try {
                             val localRawRegions = WebtoonBubbleAnalysisPlanner.toSliceLocalRegions(rawRegions, slice)
-                            val analyzer = createSpeechBubbleAnalyzer(sliceBitmap, width, slice.height, localRawRegions)
+                            val analyzer = createSpeechBubbleAnalyzer(
+                                sliceBitmap,
+                                width,
+                                slice.height,
+                                localRawRegions,
+                                instanceScope = "slice-${slice.top}-${slice.bottom}",
+                            )
                             for (blockIdx in indices) {
                                 val block = targetBlocks[blockIdx]
                                 val localBlock = WebtoonBubbleAnalysisPlanner.toSliceLocalBlock(block, slice)
@@ -1962,6 +1970,7 @@ class ChapterTranslator(
                     text = block.text, width = block.width, height = block.height,
                     symWidth = block.symbolWidth, symHeight = block.symbolHeight, angle = block.angle,
                     x = block.x, y = block.y,
+                    sourceTexts = listOf(block.text),
                     dbnetCleanupMask = block.dbnetCleanupMask,
                 ).withReliableSourceMetrics(),
             )
@@ -2027,6 +2036,7 @@ class ChapterTranslator(
         block.contourLeftFractions = analysis.contourLeftFractions
         block.contourRightFractions = analysis.contourRightFractions
         block.balloonInstanceRegions = analysis.balloonInstanceRegions
+        block.balloonInstanceKeys = (block.balloonInstanceKeys + analysis.balloonInstanceKeys).distinct()
         if (block.dbnetCleanupMask == null) block.bubblePopCleanupMask = analysis.cleanupMask
         block.geometryVersion = CURRENT_TRANSLATION_GEOMETRY_VERSION
     }

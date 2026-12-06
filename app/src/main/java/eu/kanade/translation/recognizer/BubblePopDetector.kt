@@ -170,17 +170,22 @@ class BubblePopMask(
     }
 
     /**
+     * Returns the connected-component label selected for an OCR region.
+     * The caller scopes this key to the page or analysis slice because labels
+     * are local to this model invocation.
+     */
+    fun instanceId(region: TranslationRegion, pageWidth: Int, pageHeight: Int): Long? {
+        val sample = acceptedSample(region, pageWidth, pageHeight) ?: return null
+        return sample.componentMatch()?.id
+    }
+
+    /**
      * Returns the connected balloon instance covering an OCR region. Strong model
      * boundary pixels are removed before labeling so joined lobes can remain
      * separate when BubblePop predicts an internal contour between them.
      */
     fun instanceRegion(region: TranslationRegion, pageWidth: Int, pageHeight: Int): TranslationRegion? {
-        val sample = sample(region, pageWidth, pageHeight) ?: return null
-        if (sample.positiveRatio < MIN_POSITIVE_RATIO || sample.meanScore < MIN_COMPONENT_CONFIDENCE) return null
-        val boundaryLabel = sample.dominantLabel(boundaryComponents.labels)
-        val component = boundaryComponents.regions[boundaryLabel]
-            ?: sample.dominantLabel(completeComponents.labels).let(completeComponents.regions::get)
-            ?: return null
+        val component = acceptedSample(region, pageWidth, pageHeight)?.componentMatch()?.bounds ?: return null
         val componentLeft = ((max(contentX, component.left) - contentX) / contentWidth.toFloat() * pageWidth)
             .coerceIn(0f, pageWidth.toFloat())
         val componentTop = ((max(contentY, component.top) - contentY) / contentHeight.toFloat() * pageHeight)
@@ -196,6 +201,11 @@ class BubblePopMask(
             height = (componentBottom - componentTop).coerceAtLeast(1f),
         )
     }
+
+    private fun acceptedSample(region: TranslationRegion, pageWidth: Int, pageHeight: Int): Sample? =
+        sample(region, pageWidth, pageHeight)?.takeIf {
+            it.positiveRatio >= MIN_POSITIVE_RATIO && it.meanScore >= MIN_COMPONENT_CONFIDENCE
+        }
 
     private fun sample(region: TranslationRegion, pageWidth: Int, pageHeight: Int): Sample? {
         if (pageWidth <= 0 || pageHeight <= 0 || region.width <= 0f || region.height <= 0f) return null
@@ -314,6 +324,20 @@ class BubblePopMask(
         val labels: IntArray,
         val regions: Map<Int, ComponentBounds>,
     )
+
+    private data class ComponentMatch(val id: Long, val bounds: ComponentBounds)
+
+    private fun Sample.componentMatch(): ComponentMatch? {
+        val boundaryLabel = dominantLabel(boundaryComponents.labels)
+        boundaryComponents.regions[boundaryLabel]?.let { bounds ->
+            return ComponentMatch(boundaryLabel.toLong(), bounds)
+        }
+        val completeLabel = dominantLabel(completeComponents.labels)
+        completeComponents.regions[completeLabel]?.let { bounds ->
+            return ComponentMatch(-completeLabel.toLong(), bounds)
+        }
+        return null
+    }
 
     private data class ComponentBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
