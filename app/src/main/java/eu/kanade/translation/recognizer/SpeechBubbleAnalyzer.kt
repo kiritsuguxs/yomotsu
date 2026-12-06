@@ -29,6 +29,7 @@ data class SpeechBubbleAnalysis(
     val contourRightFractions: List<Float> = emptyList(),
     val cleanupMask: DbnetCleanupMask? = null,
     val balloonInstanceRegions: List<TranslationRegion> = emptyList(),
+    val balloonInstanceKeys: List<String> = emptyList(),
 )
 
 class SpeechBubbleAnalyzer(
@@ -38,7 +39,14 @@ class SpeechBubbleAnalyzer(
     textRegions: List<TranslationRegion> = emptyList(),
     private val bubblePopMask: BubblePopMask? = null,
     private val useBubblePopCleanupMask: Boolean = true,
+    private val bubblePopInstanceScope: String = "page",
 ) {
+    private var yoloBubbleMap: YoloBubbleMap? = null
+
+    internal fun setYoloBubbleMap(map: YoloBubbleMap?) {
+        yoloBubbleMap = map
+    }
+
     private val scaleX = bitmap.width / pageWidth.coerceAtLeast(1).toFloat()
     private val scaleY = bitmap.height / pageHeight.coerceAtLeast(1).toFloat()
     private val pixels = IntArray(bitmap.width * bitmap.height).apply { bitmap.getPixels(this, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
@@ -61,13 +69,30 @@ class SpeechBubbleAnalyzer(
         val backgroundSample = sampleBackgroundColor(block)
         val detectedBalloon = backgroundSample?.takeIf { it.confidence >= MIN_DETECTION_CONFIDENCE }
             ?.let { detectBalloonInterior(block, it.color) }
-        val detectedLayout = detectedBalloon?.layoutRegion
         val overlayColor = backgroundSample?.takeIf { it.confidence >= MIN_OVERLAY_CONFIDENCE }?.color
         val originalSources = block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) }
-        val balloonInstanceRegions = detectedBalloon?.separatedLobeRegion?.let(::listOf)
-            ?: originalSources.mapNotNull { source -> bubblePopMask?.instanceRegion(source, pageWidth, pageHeight) }
-                .distinct()
-        val visionConfirmed = originalSources.any { source -> bubblePopMask?.contains(source, pageWidth, pageHeight) == true }
+        val yoloMatches = originalSources.mapNotNull { source -> yoloBubbleMap?.match(source) }
+        val detectedLayout = detectedBalloon?.layoutRegion ?: yoloMatches.firstOrNull()?.region
+        val balloonInstanceRegions = buildList<TranslationRegion> {
+            detectedBalloon?.separatedLobeRegion?.let(::add)
+            originalSources.forEach { source ->
+                bubblePopMask?.instanceRegion(source, pageWidth, pageHeight)?.let(::add)
+            }
+            yoloMatches.forEach { match -> add(match.region) }
+        }.distinct()
+        val bubblePopInstanceKeys = originalSources.mapNotNull { source ->
+            bubblePopMask?.instanceId(source, pageWidth, pageHeight)?.let { instanceId ->
+                "$bubblePopInstanceScope|$instanceId"
+            }
+        }.distinct()
+        val yoloInstanceKeys = yoloMatches.map { match ->
+            "$bubblePopInstanceScope|yolo|${match.instanceId}"
+        }.distinct()
+        val balloonInstanceKeys = (bubblePopInstanceKeys + yoloInstanceKeys).distinct()
+        val bubblePopConfirmed = originalSources.any { source ->
+            bubblePopMask?.contains(source, pageWidth, pageHeight) == true
+        }
+        val yoloConfirmed = yoloMatches.isNotEmpty()
         val resolvedFallbackLayout = if (detectedLayout == null && overlayColor != null) {
             constrainToVisibleBoundary(fallbackLayout, block.sourceRegion(), overlayColor, originalSources)
         } else {
@@ -80,14 +105,15 @@ class SpeechBubbleAnalyzer(
             layoutRegion = (detectedLayout ?: resolvedFallbackLayout).clamped(pageWidth.toFloat(), pageHeight.toFloat()),
             backgroundColor = overlayColor,
             foregroundColor = overlayColor?.let(TranslationColors::contrastingForeground) ?: Color.BLACK,
-            balloonDetected = detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty(),
-            regionType = if (detectedLayout != null || visionConfirmed || balloonInstanceRegions.isNotEmpty()) "balloon" else "text",
-            cleanupMask = if (useBubblePopCleanupMask && visionConfirmed && overlayColor != null) {
+            balloonDetected = detectedLayout != null || bubblePopConfirmed || yoloConfirmed || balloonInstanceRegions.isNotEmpty() || balloonInstanceKeys.isNotEmpty(),
+            regionType = if (detectedLayout != null || bubblePopConfirmed || yoloConfirmed || balloonInstanceRegions.isNotEmpty() || balloonInstanceKeys.isNotEmpty()) "balloon" else "text",
+            cleanupMask = if (useBubblePopCleanupMask && bubblePopConfirmed && overlayColor != null) {
                 buildBubbleCleanupMask(originalSources, overlayColor)
             } else {
                 null
             },
             balloonInstanceRegions = balloonInstanceRegions,
+            balloonInstanceKeys = balloonInstanceKeys,
         )
     }
 
