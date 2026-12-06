@@ -250,7 +250,376 @@ class SpeechBubbleAnalyzer(
         // it fractionally smaller. Falling back would expand outside this balloon.
         val constrainedLayout = constrainToVisibleBoundary(safeLayout, source, backgroundColor, originalSources)
         if (!isUniformBalloonInterior(constrainedLayout, originalSources, backgroundColor)) return null
-        return constrainedLayout
+        return splitConnectedBalloonAtPinch(block, constrainedLayout, backgroundColor) ?: constrainedLayout
+    }
+
+    /**
+     * Separates adjacent balloon interiors connected through a narrow waist.
+     * The existing detector still decides whether a region is a balloon; this
+     * only narrows its text layout after a strong geometric split.
+     */
+    private fun splitConnectedBalloonAtPinch(
+        block: TranslationBlock,
+        region: TranslationRegion,
+        backgroundColor: Int,
+    ): TranslationRegion? {
+        val left = toBitmapX(region.x)
+        val right = toBitmapX(region.x + region.width)
+        val top = toBitmapY(region.y)
+        val bottom = toBitmapY(region.y + region.height)
+        val width = (right - left + 1).coerceAtLeast(1)
+        val height = (bottom - top + 1).coerceAtLeast(1)
+        val areaLong = width.toLong() * height
+        if (width < 10 || height < 10 || areaLong > MAX_BALLOON_PINCH_PIXELS) return null
+        val area = areaLong.toInt()
+
+        val sources = block.sourceRegions.ifEmpty { listOf(block.sourceRegion()) }
+        val sourceBounds = sources.map {
+            intArrayOf(toBitmapX(it.x), toBitmapY(it.y), toBitmapX(it.x + it.width), toBitmapY(it.y + it.height))
+        }
+        val rawSourceLeft = sourceBounds.minOf { it[0] }
+        val rawSourceRight = sourceBounds.maxOf { it[2] }
+        val rawSourceTop = sourceBounds.minOf { it[1] }
+        val rawSourceBottom = sourceBounds.maxOf { it[3] }
+        if (rawSourceRight < left || rawSourceLeft > right || rawSourceBottom < top || rawSourceTop > bottom) return null
+
+        val srcX0 = (rawSourceLeft - left).coerceIn(0, width - 1)
+        val srcX1 = (rawSourceRight - left).coerceIn(srcX0, width - 1)
+        val srcY0 = (rawSourceTop - top).coerceIn(0, height - 1)
+        val srcY1 = (rawSourceBottom - top).coerceIn(srcY0, height - 1)
+        val ownCenterX = (srcX0 + srcX1) * 0.5f
+        val ownCenterY = (srcY0 + srcY1) * 0.5f
+
+        val clear = BooleanArray(area)
+        for (y in 0 until height) {
+            val bitmapRow = (top + y) * bitmap.width + left
+            val rowOffset = y * width
+            for (x in 0 until width) {
+                clear[rowOffset + x] = colorsMatch(pixels[bitmapRow + x], backgroundColor)
+            }
+        }
+
+        fun markBounds(bounds: IntArray) {
+            if (bounds[2] < left || bounds[0] > right || bounds[3] < top || bounds[1] > bottom) return
+            val x0 = (bounds[0] - left).coerceIn(0, width - 1)
+            val x1 = (bounds[2] - left).coerceIn(x0, width - 1)
+            val y0 = (bounds[1] - top).coerceIn(0, height - 1)
+            val y1 = (bounds[3] - top).coerceIn(y0, height - 1)
+            for (y in y0..y1) {
+                val rowOffset = y * width
+                for (x in x0..x1) clear[rowOffset + x] = true
+            }
+        }
+        sourceBounds.forEach(::markBounds)
+        safeTextBoundsForColor(backgroundColor).forEach(::markBounds)
+
+        val connected = BooleanArray(area)
+        val queue = IntArray(area)
+        var queueHead = 0
+        var queueTail = 0
+        fun enqueueConnected(x: Int, y: Int) {
+            if (x !in 0 until width || y !in 0 until height) return
+            val index = y * width + x
+            if (clear[index] && !connected[index]) {
+                connected[index] = true
+                queue[queueTail++] = index
+            }
+        }
+        for (bounds in sourceBounds) {
+            val x0 = (bounds[0] - left).coerceIn(0, width - 1)
+            val x1 = (bounds[2] - left).coerceIn(x0, width - 1)
+            val y0 = (bounds[1] - top).coerceIn(0, height - 1)
+            val y1 = (bounds[3] - top).coerceIn(y0, height - 1)
+            enqueueConnected((x0 + x1) / 2, (y0 + y1) / 2)
+            val stepX = max(1, (x1 - x0) / 4)
+            val stepY = max(1, (y1 - y0) / 4)
+            for (y in y0..y1 step stepY) {
+                for (x in x0..x1 step stepX) enqueueConnected(x, y)
+            }
+        }
+        if (queueTail == 0) return null
+        while (queueHead < queueTail) {
+            val index = queue[queueHead++]
+            val x = index % width
+            val y = index / width
+            enqueueConnected(x - 1, y)
+            enqueueConnected(x + 1, y)
+            enqueueConnected(x, y - 1)
+            enqueueConnected(x, y + 1)
+        }
+
+        val rowSpans = IntArray(height)
+        val columnSpans = IntArray(width)
+        for (y in 0 until height) {
+            val rowOffset = y * width
+            for (x in 0 until width) {
+                if (connected[rowOffset + x]) {
+                    rowSpans[y]++
+                    columnSpans[x]++
+                }
+            }
+        }
+
+        data class PinchCut(
+            val x: Float,
+            val y: Float,
+            val directionX: Float,
+            val directionY: Float,
+        )
+        val cuts = mutableListOf<PinchCut>()
+        val cutPeers = mutableListOf<Pair<Float, Float>>()
+        val peerMinDistance = max(8f, (srcY1 - srcY0) * 0.25f)
+
+        for (peer in textBounds) {
+            val peerLeft = peer[0] - left
+            val peerTop = peer[1] - top
+            val peerRight = peer[2] - left
+            val peerBottom = peer[3] - top
+            if (peerRight < 0 || peerBottom < 0 || peerLeft >= width || peerTop >= height) continue
+            val overlapsOwnText = sourceBounds.any { own ->
+                val ownLeft = own[0] - left - 4
+                val ownTop = own[1] - top - 4
+                val ownRight = own[2] - left + 4
+                val ownBottom = own[3] - top + 4
+                peerLeft <= ownRight && peerRight >= ownLeft && peerTop <= ownBottom && peerBottom >= ownTop
+            }
+            if (overlapsOwnText) continue
+
+            val peerCenterX = (peerLeft + peerRight) * 0.5f
+            val peerCenterY = (peerTop + peerBottom) * 0.5f
+            if (peerCenterX < 0f || peerCenterX > width - 1f || peerCenterY < 0f || peerCenterY > height - 1f) continue
+            val peerPixelX = peerCenterX.roundToInt()
+            val peerPixelY = peerCenterY.roundToInt()
+            if (!connected[peerPixelY * width + peerPixelX]) continue
+
+            val dx = peerCenterX - ownCenterX
+            val dy = peerCenterY - ownCenterY
+            val distance = sqrt(dx * dx + dy * dy)
+            if (distance < peerMinDistance || distance <= 0f) continue
+            val directionX = dx / distance
+            val directionY = dy / distance
+            val normalX = -directionY
+            val normalY = directionX
+            val steps = 24
+            val chords = IntArray(steps + 1)
+            val maxReach = max(width, height)
+            for (step in 0..steps) {
+                val fraction = step / steps.toFloat()
+                val midX = ownCenterX + dx * fraction
+                val midY = ownCenterY + dy * fraction
+                var positiveSpan = 0
+                for (offset in 1..maxReach) {
+                    val x = (midX + normalX * offset).roundToInt()
+                    val y = (midY + normalY * offset).roundToInt()
+                    if (x !in 0 until width || y !in 0 until height || !connected[y * width + x]) break
+                    positiveSpan++
+                }
+                var negativeSpan = 0
+                for (offset in 1..maxReach) {
+                    val x = (midX - normalX * offset).roundToInt()
+                    val y = (midY - normalY * offset).roundToInt()
+                    if (x !in 0 until width || y !in 0 until height || !connected[y * width + x]) break
+                    negativeSpan++
+                }
+                val centerX = midX.roundToInt().coerceIn(0, width - 1)
+                val centerY = midY.roundToInt().coerceIn(0, height - 1)
+                chords[step] = if (connected[centerY * width + centerX]) positiveSpan + negativeSpan + 1 else 0
+            }
+
+            val ownLobeWidth = (0..5).maxOf { chords[it] }
+            val peerLobeWidth = (19..24).maxOf { chords[it] }
+            var narrowestIndex = -1
+            var narrowestWidth = Int.MAX_VALUE
+            for (step in 4..20) {
+                if (chords[step] < narrowestWidth) {
+                    narrowestWidth = chords[step]
+                    narrowestIndex = step
+                }
+            }
+            val smallerLobeWidth = minOf(ownLobeWidth, peerLobeWidth)
+            if (narrowestIndex in 4..20 &&
+                narrowestWidth > 0 &&
+                smallerLobeWidth > 0 &&
+                narrowestWidth <= smallerLobeWidth * 0.72f &&
+                ownLobeWidth >= narrowestWidth * 1.28f &&
+                peerLobeWidth >= narrowestWidth * 1.28f
+            ) {
+                val fraction = narrowestIndex / steps.toFloat()
+                cuts += PinchCut(
+                    x = ownCenterX + dx * fraction,
+                    y = ownCenterY + dy * fraction,
+                    directionX = directionX,
+                    directionY = directionY,
+                )
+                cutPeers += peerCenterX to peerCenterY
+            }
+        }
+
+        val sourceRowWidth = (srcY0..srcY1).maxOfOrNull { rowSpans[it] } ?: 0
+        if (sourceRowWidth > 12) {
+            var narrowestWidth = sourceRowWidth
+            var narrowestY = srcY0
+            var widerRegionBeyondPinch = 0
+            for (y in srcY0 downTo 2) {
+                val span = rowSpans[y]
+                if (span < narrowestWidth) {
+                    narrowestWidth = span
+                    narrowestY = y
+                } else if (y < narrowestY - 3 && span > widerRegionBeyondPinch) {
+                    widerRegionBeyondPinch = span
+                }
+            }
+            if (narrowestY in 3 until srcY0 &&
+                widerRegionBeyondPinch >= max(14, (narrowestWidth * 1.38f).roundToInt()) &&
+                narrowestWidth <= minOf(sourceRowWidth, widerRegionBeyondPinch) * 0.64f
+            ) {
+                cuts += PinchCut(ownCenterX, narrowestY.toFloat(), 0f, -1f)
+            }
+
+            narrowestWidth = sourceRowWidth
+            narrowestY = srcY1
+            widerRegionBeyondPinch = 0
+            for (y in srcY1 until height - 2) {
+                val span = rowSpans[y]
+                if (span < narrowestWidth) {
+                    narrowestWidth = span
+                    narrowestY = y
+                } else if (y > narrowestY + 3 && span > widerRegionBeyondPinch) {
+                    widerRegionBeyondPinch = span
+                }
+            }
+            if (narrowestY in (srcY1 + 1) until (height - 2) &&
+                widerRegionBeyondPinch >= max(14, (narrowestWidth * 1.38f).roundToInt()) &&
+                narrowestWidth <= minOf(sourceRowWidth, widerRegionBeyondPinch) * 0.64f
+            ) {
+                cuts += PinchCut(ownCenterX, narrowestY.toFloat(), 0f, 1f)
+            }
+        }
+
+        val sourceColumnHeight = (srcX0..srcX1).maxOfOrNull { columnSpans[it] } ?: 0
+        if (sourceColumnHeight > 12) {
+            var narrowestHeight = sourceColumnHeight
+            var narrowestX = srcX0
+            var widerRegionBeyondPinch = 0
+            for (x in srcX0 downTo 2) {
+                val span = columnSpans[x]
+                if (span < narrowestHeight) {
+                    narrowestHeight = span
+                    narrowestX = x
+                } else if (x < narrowestX - 3 && span > widerRegionBeyondPinch) {
+                    widerRegionBeyondPinch = span
+                }
+            }
+            if (narrowestX in 3 until srcX0 &&
+                widerRegionBeyondPinch >= max(14, (narrowestHeight * 1.38f).roundToInt()) &&
+                narrowestHeight <= minOf(sourceColumnHeight, widerRegionBeyondPinch) * 0.64f
+            ) {
+                cuts += PinchCut(narrowestX.toFloat(), ownCenterY, -1f, 0f)
+            }
+
+            narrowestHeight = sourceColumnHeight
+            narrowestX = srcX1
+            widerRegionBeyondPinch = 0
+            for (x in srcX1 until width - 2) {
+                val span = columnSpans[x]
+                if (span < narrowestHeight) {
+                    narrowestHeight = span
+                    narrowestX = x
+                } else if (x > narrowestX + 3 && span > widerRegionBeyondPinch) {
+                    widerRegionBeyondPinch = span
+                }
+            }
+            if (narrowestX in (srcX1 + 1) until (width - 2) &&
+                widerRegionBeyondPinch >= max(14, (narrowestHeight * 1.38f).roundToInt()) &&
+                narrowestHeight <= minOf(sourceColumnHeight, widerRegionBeyondPinch) * 0.64f
+            ) {
+                cuts += PinchCut(narrowestX.toFloat(), ownCenterY, 1f, 0f)
+            }
+        }
+
+        if (cuts.isEmpty()) return null
+        val isolated = BooleanArray(area)
+        queueHead = 0
+        queueTail = 0
+        fun enqueueIsolated(x: Int, y: Int) {
+            if (x !in 0 until width || y !in 0 until height) return
+            val index = y * width + x
+            if (!clear[index] || isolated[index]) return
+            if (cuts.any { cut ->
+                    (x - cut.x) * cut.directionX + (y - cut.y) * cut.directionY > 0f
+                }
+            ) return
+            isolated[index] = true
+            queue[queueTail++] = index
+        }
+        for (bounds in sourceBounds) {
+            val x0 = (bounds[0] - left).coerceIn(0, width - 1)
+            val x1 = (bounds[2] - left).coerceIn(x0, width - 1)
+            val y0 = (bounds[1] - top).coerceIn(0, height - 1)
+            val y1 = (bounds[3] - top).coerceIn(y0, height - 1)
+            enqueueIsolated((x0 + x1) / 2, (y0 + y1) / 2)
+            val stepX = max(1, (x1 - x0) / 4)
+            val stepY = max(1, (y1 - y0) / 4)
+            for (y in y0..y1 step stepY) {
+                for (x in x0..x1 step stepX) enqueueIsolated(x, y)
+            }
+        }
+        if (queueTail == 0) enqueueIsolated(ownCenterX.roundToInt(), ownCenterY.roundToInt())
+        while (queueHead < queueTail) {
+            val index = queue[queueHead++]
+            val x = index % width
+            val y = index / width
+            enqueueIsolated(x - 1, y)
+            enqueueIsolated(x + 1, y)
+            enqueueIsolated(x, y - 1)
+            enqueueIsolated(x, y + 1)
+        }
+        if (queueTail < 16) return null
+
+        var minX = width
+        var maxX = -1
+        var minY = height
+        var maxY = -1
+        for (index in isolated.indices) {
+            if (!isolated[index]) continue
+            val x = index % width
+            val y = index / width
+            minX = minOf(minX, x)
+            maxX = maxOf(maxX, x)
+            minY = minOf(minY, y)
+            maxY = maxOf(maxY, y)
+        }
+        if (maxX < minX || maxY < minY) return null
+
+        val source = block.sourceRegion()
+        val croppedLeft = fromBitmapX(left + minX)
+        val croppedRight = fromBitmapX(left + maxX + 1)
+        val croppedTop = fromBitmapY(top + minY)
+        val croppedBottom = fromBitmapY(top + maxY + 1)
+        val segmented = TranslationRegion(
+            x = croppedLeft,
+            y = croppedTop,
+            width = (croppedRight - croppedLeft).coerceAtLeast(4f),
+            height = (croppedBottom - croppedTop).coerceAtLeast(4f),
+        ).clamped(pageWidth.toFloat(), pageHeight.toFloat())
+        if (segmented.x > source.x + 1f ||
+            segmented.y > source.y + 1f ||
+            segmented.x + segmented.width < source.x + source.width - 1f ||
+            segmented.y + segmented.height < source.y + source.height - 1f
+        ) return null
+        if (segmented.width < max(6f, source.width * 0.85f) ||
+            segmented.height < max(6f, source.height * 0.85f)
+        ) return null
+        val originalArea = (region.width * region.height).coerceAtLeast(1f)
+        if (segmented.width * segmented.height >= originalArea * 0.98f) return null
+        if (cutPeers.any { (peerX, peerY) ->
+                val x = fromBitmapX(left + peerX.roundToInt())
+                val y = fromBitmapY(top + peerY.roundToInt())
+                x in segmented.x..(segmented.x + segmented.width) &&
+                    y in segmented.y..(segmented.y + segmented.height)
+            }
+        ) return null
+        return segmented
     }
 
     private fun hasCurvedOuterCorners(
@@ -504,8 +873,8 @@ class SpeechBubbleAnalyzer(
     private fun verticalMatchRatio(x: Int, top: Int, bottom: Int, color: Int) = lineMatchRatio(top, bottom) { y -> isTextPixel(x, y, color) || colorsMatch(getPixel(x, y), color) }
     private fun horizontalMatchRatio(y: Int, left: Int, right: Int, color: Int) = lineMatchRatio(left, right) { x -> isTextPixel(x, y, color) || colorsMatch(getPixel(x, y), color) }
     private inline fun lineMatchRatio(start: Int, end: Int, matches: (Int) -> Boolean): Float { var matching = 0; repeat(LINE_SAMPLE_COUNT) { if (matches(lerp(start, end, it / (LINE_SAMPLE_COUNT - 1f)))) matching++ }; return matching / LINE_SAMPLE_COUNT.toFloat() }
-    private fun isTextPixel(x: Int, y: Int, color: Int? = null): Boolean {
-        val bounds = if (color == null) textBounds else safeTextBoundsByColor.getOrPut(color) {
+    private fun safeTextBoundsForColor(color: Int): List<IntArray> =
+        safeTextBoundsByColor.getOrPut(color) {
             var candidates = textBounds
             while (true) {
                 val safe = candidates.filter { hasBackgroundCollar(it, color, candidates) }
@@ -514,6 +883,9 @@ class SpeechBubbleAnalyzer(
             }
             candidates
         }
+
+    private fun isTextPixel(x: Int, y: Int, color: Int? = null): Boolean {
+        val bounds = if (color == null) textBounds else safeTextBoundsForColor(color)
         return bounds.any { x in it[0]..it[2] && y in it[1]..it[3] }
     }
 
@@ -559,6 +931,7 @@ class SpeechBubbleAnalyzer(
         const val ROUNDED_SAFE_LAYOUT_INSET_RATIO=0.1465f; const val ROUNDED_SAFE_LAYOUT_MIN_ASPECT=0.75f; const val ROUNDED_SAFE_LAYOUT_MAX_ASPECT=1.8f
         const val BALLOON_VERTICAL_REACH_IN_GLYPHS=18f; const val MIN_SOURCE_DIMENSION_RATIO=0.55f; const val MAX_COLOR_DISTANCE_SQUARED=6400; const val MAX_CLUSTER_DISTANCE_SQUARED=4900; const val MAX_LUMINANCE_DELTA=58; const val COLOR_BUCKET_SIZE=32
         const val INTERIOR_GRID_SAMPLES=10; const val MIN_INTERIOR_UNIFORM_SAMPLES=12; const val MAX_INTERIOR_LUMINANCE_STD=9.5; const val MAX_INTERIOR_GRADIENT_DELTA=15.0
+        const val MAX_BALLOON_PINCH_PIXELS = 1_500_000L
         const val DARK_OUTER_LUMINANCE_THRESHOLD=100; const val BRIGHT_INTERIOR_MIN_LUMINANCE=150; const val MIN_INTERIOR_BRIGHT_RATIO=0.56f; const val STRONG_INTERIOR_BRIGHT_RATIO=0.65f; const val DARK_NEARBY_CONFIRM_RATIO=0.78f
     }
 }
