@@ -791,6 +791,7 @@ class NovelJsModuleRegistry(
     fun modules(): List<NovelJsModule> {
         return listOf(
             NovelJsModule("novelStatus.js", novelStatusModule),
+            NovelJsModule("pluginError.js", pluginErrorModule),
             NovelJsModule("storage.js", storageModule),
             NovelJsModule("filterInputs.js", filterInputsModule),
             NovelJsModule("defaultCover.js", defaultCoverModule),
@@ -824,6 +825,116 @@ class NovelJsModuleRegistry(
               Cancelled: "Cancelled",
               OnHiatus: "On Hiatus"
             }
+          };
+        });
+    """.trimIndent()
+
+    private val pluginErrorModule = """
+        __defineModule("@libs/pluginError", function(module, exports) {
+          var PluginError = {
+            Captcha: "Captcha error, please open in webview",
+            Cloudflare: "Cloudflare is blocking requests. Try again later.",
+            RateLimited: "Too many requests (429). Please try again later.",
+            NotFound: "Content not found (404), it may have been removed from this source.",
+            NovelNotFound: "Novel not found (404), it may have been removed from this source.",
+            ChapterNotFound: "Chapter not found (404), it may have been removed from this source.",
+            AuthRequired: "Authentication required. Please log in via WebView.",
+            EmptyContent: "No readable content was found.",
+            InvalidResponse: "Invalid response from source.",
+            NetworkError: "Could not reach site, please try to open in webview."
+          };
+          var pluginErrorCodes = Object.keys(PluginError).map(function(key) {
+            return PluginError[key];
+          });
+          var statusToCode = {
+            401: PluginError.AuthRequired,
+            403: PluginError.Cloudflare,
+            404: PluginError.NotFound,
+            429: PluginError.RateLimited,
+            503: PluginError.Cloudflare
+          };
+          var challengeTitles = [
+            "bot verification",
+            "you are being redirected...",
+            "un instant...",
+            "one moment...",
+            "just a moment...",
+            "redirecting...",
+            "attention required! | cloudflare"
+          ];
+          function createPluginError(code, options) {
+            options = options || {};
+            var error = new Error(options.message || code);
+            error.name = "PluginError";
+            error.code = code;
+            if (options.status !== undefined) error.status = options.status;
+            if (options.url) error.url = options.url;
+            return error;
+          }
+          function httpError(status, message, url) {
+            var code = statusToCode[status] || PluginError.NetworkError;
+            var fallback = code === PluginError.NetworkError && status
+              ? "Could not reach site (" + status + "), please try to open in webview."
+              : code;
+            return createPluginError(code, {
+              status: status,
+              message: message || fallback,
+              url: url
+            });
+          }
+          function checkResponse(response, options) {
+            options = options || {};
+            if (response.ok || (options.search && response.status === 404)) return response;
+            if (response.status === 404 && options.notFoundCode) {
+              throw createPluginError(options.notFoundCode, {
+                status: response.status,
+                message: options.message,
+                url: response.url || undefined
+              });
+            }
+            throw httpError(response.status, options.message, response.url || undefined);
+          }
+          function getHostnameBase(url) {
+            var match = String(url || "").match(/^https?:\/\/([^/?#]+)/i);
+            var host = (match ? match[1] : "").toLowerCase().replace(/^www\./, "");
+            if (!host) return "";
+            var parts = host.split(".");
+            if (parts.length > 1) parts.pop();
+            return parts.join(".");
+          }
+          function isChallengeHtml(html, requestUrl, responseUrl) {
+            if (requestUrl && responseUrl) {
+              var reqHost = getHostnameBase(requestUrl);
+              var resHost = getHostnameBase(responseUrl);
+              if (reqHost && resHost && reqHost !== resHost) return true;
+            }
+            var titleMatch = String(html || "").match(/<title[^>]*>([^<]*)<\/title>/i);
+            var title = titleMatch ? titleMatch[1].trim().toLowerCase() : "";
+            if (!title) return false;
+            return challengeTitles.indexOf(title) !== -1 || /\bcloudflare\b/i.test(title);
+          }
+          function assertNoChallenge(html, requestUrl, responseUrl, message) {
+            if (isChallengeHtml(html, requestUrl, responseUrl)) {
+              throw createPluginError(PluginError.Captcha, {
+                status: 403,
+                message: message,
+                url: responseUrl || requestUrl
+              });
+            }
+          }
+          function isPluginError(error) {
+            if (!(error instanceof Error)) return false;
+            var code = error.code;
+            return typeof code === "string" && pluginErrorCodes.indexOf(code) !== -1;
+          }
+          module.exports = {
+            PluginError: PluginError,
+            createPluginError: createPluginError,
+            httpError: httpError,
+            checkResponse: checkResponse,
+            isChallengeHtml: isChallengeHtml,
+            assertNoChallenge: assertNoChallenge,
+            isPluginError: isPluginError
           };
         });
     """.trimIndent()

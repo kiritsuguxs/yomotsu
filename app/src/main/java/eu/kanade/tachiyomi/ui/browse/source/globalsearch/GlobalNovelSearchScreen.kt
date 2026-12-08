@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -12,6 +13,7 @@ import eu.kanade.presentation.browse.GlobalSearchScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import kotlinx.coroutines.delay
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class GlobalNovelSearchScreen(
@@ -34,6 +36,12 @@ class GlobalNovelSearchScreen(
             },
         )
         val state by viewModel.state.collectAsState()
+
+        LaunchedEffect(state.searchQuery) {
+            if (state.searchQuery.isNullOrBlank()) return@LaunchedEffect
+            delay(300L)
+            viewModel.search()
+        }
 
         GlobalSearchScreen(
             state = state,
