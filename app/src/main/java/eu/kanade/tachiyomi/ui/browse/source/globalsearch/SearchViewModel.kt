@@ -409,6 +409,11 @@ sealed interface SearchItemResult {
     }
 
     fun isVisible(onlyShowHasResults: Boolean): Boolean {
-        return !onlyShowHasResults || (this is Success && !this.isEmpty)
+        if (!onlyShowHasResults) return true
+        return when (this) {
+            SearchItemResult.Loading -> true
+            is SearchItemResult.Error -> true
+            is SearchItemResult.Success -> !isEmpty
+        }
     }
 }
