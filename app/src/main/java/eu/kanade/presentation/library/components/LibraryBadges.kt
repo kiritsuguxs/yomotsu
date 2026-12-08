@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import coil3.compose.AsyncImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +22,8 @@ import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.presentation.core.components.Badge
 import androidx.compose.ui.graphics.asImageBitmap
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.novel.NovelExtensionManager
+import eu.kanade.tachiyomi.util.system.LocaleHelper
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -46,11 +49,17 @@ internal fun UnreadBadge(count: Long) {
 
 
 private fun getFlagEmoji(language: String): String {
-    return when (language.lowercase()) {
+    val rawLanguage = language.trim().lowercase()
+    if (rawLanguage == "pt-pt" || rawLanguage == "pt_pt" || rawLanguage.contains("portugal")) {
+        return "🇵🇹"
+    }
+    if (rawLanguage == "es-la") return "🇲🇽"
+
+    val languageCode = LocaleHelper.mapNovelLangToCode(language).lowercase()
+    return when (languageCode) {
         "pt-br", "pt" -> "🇧🇷"
         "en" -> "🇺🇸"
         "es", "es-es" -> "🇪🇸"
-        "es-la" -> "🇲🇽"
         "ja" -> "🇯🇵"
         "ko" -> "🇰🇷"
         "zh", "zh-hans", "zh-hant" -> "🇨🇳"
@@ -82,25 +91,45 @@ internal fun LanguageBadge(
             iconColor = MaterialTheme.colorScheme.onTertiary,
         )
     } else if (sourceLanguage.isNotEmpty()) {
-        val icon = try {
+        val extensionIcon = try {
             val extensionManager = Injekt.get<ExtensionManager>()
             sourceId?.let { extensionManager.getAppIconBitmapForSource(it)?.asImageBitmap() }
         } catch (e: Throwable) {
             null
         }
-        
-        if (icon != null) {
-            val flag = getFlagEmoji(sourceLanguage)
+        val novelIconUrl = if (extensionIcon == null) {
+            try {
+                val novelExtensionManager = Injekt.get<NovelExtensionManager>()
+                sourceId?.let { novelExtensionManager.getSourceIconUrl(it) }
+            } catch (e: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+        val flag = getFlagEmoji(sourceLanguage)
+
+        if (extensionIcon != null || !novelIconUrl.isNullOrBlank()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(4.dp)),
-                )
+                if (extensionIcon != null) {
+                    Image(
+                        bitmap = extensionIcon,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
+                } else {
+                    AsyncImage(
+                        model = novelIconUrl,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                    )
+                }
                 if (flag.isNotEmpty()) {
                     Text(
                         text = flag,
@@ -108,14 +137,11 @@ internal fun LanguageBadge(
                     )
                 }
             }
-        } else {
-            val flag = getFlagEmoji(sourceLanguage)
-            if (flag.isNotEmpty()) {
-                Text(
-                    text = flag,
-                    fontSize = 13.sp,
-                )
-            }
+        } else if (flag.isNotEmpty()) {
+            Text(
+                text = flag,
+                fontSize = 13.sp,
+            )
         }
     }
 }
