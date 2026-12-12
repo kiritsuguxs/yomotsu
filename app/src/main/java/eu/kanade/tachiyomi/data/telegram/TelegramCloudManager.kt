@@ -536,6 +536,7 @@ class TelegramCloudManager(
                     is TdApi.AuthorizationStateWaitTdlibParameters -> {
                         val parameters = TdApi.SetTdlibParameters().apply {
                             databaseDirectory = File(context.filesDir, "tdlib_v2").absolutePath
+                            databaseEncryptionKey = byteArrayOf()
                             useMessageDatabase = true
                             useChatInfoDatabase = true
                             useFileDatabase = true
@@ -549,15 +550,6 @@ class TelegramCloudManager(
                         tdClient?.send(parameters) { result ->
                             if (result is TdApi.Error) {
                                 logcat(LogPriority.ERROR) { "Erro SetTdlibParameters: ${redactSecrets(result.message)}" }
-                            }
-                        }
-                    }
-                    is TdApi.AuthorizationStateWaitEncryptionKey -> {
-                        tdClient?.send(TdApi.CheckDatabaseEncryptionKey(byteArrayOf())) { result ->
-                            if (result is TdApi.Error) {
-                                logcat(LogPriority.ERROR) {
-                                    "Erro ao liberar o banco TDLib: ${redactSecrets(result.message)}"
-                                }
                             }
                         }
                     }
