@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.source
 import android.content.Context
 import android.net.Uri
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.data.telegram.CloudManga
+import eu.kanade.tachiyomi.data.telegram.TelegramCloudDestination
 import eu.kanade.tachiyomi.data.telegram.TelegramCloudManager
 import eu.kanade.tachiyomi.data.telegram.TelegramDocumentClassifier
 import eu.kanade.tachiyomi.data.telegram.TelegramDownloadStage
@@ -45,6 +47,15 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 
 private const val EPUB_CHAPTER_ANCHOR = "#epub_ch="
+private const val CLOUD_TOPIC_PREFIX = "telegram-cloud-topic://"
+
+private data class CloudCatalogEntry(
+    val url: String,
+    val title: String,
+    val description: String,
+    val coverUrl: String,
+    val works: List<CloudManga>,
+)
 
 class TelegramSource(
     private val context: Context,
@@ -190,7 +201,7 @@ class TelegramSource(
         val tExtMs = (System.nanoTime() - t0) / 1_000_000L
 
         val extEntries = telegramExtensionManager.works.value
-        val cloudEntries = telegramCloudManager.getCloudIndex().filterNot { it.isNovel }
+        val cloudEntries = getCloudCatalogEntries()
         val totalSize = extEntries.size + cloudEntries.size
 
         val pageSize = 30
@@ -208,7 +219,7 @@ class TelegramSource(
                 slice.add(
                     SManga.create().apply {
                         title = cloudManga.title
-                        url = cloudManga.title
+                        url = cloudManga.url
                         description = cloudManga.description
                         thumbnail_url = cloudManga.coverUrl
                         status = SManga.UNKNOWN
@@ -238,9 +249,11 @@ class TelegramSource(
                     TelegramDocumentClassifier.normalizeSearchKey(it.author).contains(qNorm) ||
                     it.tags.any { t -> TelegramDocumentClassifier.normalizeSearchKey(t).contains(qNorm) }
             }
-        val cloudMatches = telegramCloudManager.getCloudIndex()
-            .filterNot { it.isNovel }
-            .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+        val cloudMatches = getCloudCatalogEntries()
+            .filter { entry ->
+                query.isBlank() || entry.title.contains(query, ignoreCase = true) ||
+                    entry.works.any { it.title.contains(query, ignoreCase = true) }
+            }
 
         val totalSize = extMatches.size + cloudMatches.size
         val pageSize = 30
@@ -258,7 +271,7 @@ class TelegramSource(
                 slice.add(
                     SManga.create().apply {
                         title = cloudManga.title
-                        url = cloudManga.title
+                        url = cloudManga.url
                         description = cloudManga.description
                         thumbnail_url = cloudManga.coverUrl
                         status = SManga.UNKNOWN
@@ -306,13 +319,11 @@ class TelegramSource(
             val work = telegramExtensionManager.works.value.firstOrNull { it.id == workId }
             return@withContext work?.toSManga() ?: manga
         }
-        val index = telegramCloudManager.getCloudIndex()
-        val cloudManga = index.find { it.title == manga.url }
-        if (cloudManga != null) {
+        val cloudMangas = resolveCloudMangas(manga.url)
+        if (cloudMangas.isNotEmpty()) {
             manga.apply {
-                title = cloudManga.title
-                description = cloudManga.description
-                thumbnail_url = cloudManga.coverUrl
+                description = cloudMangas.firstNotNullOfOrNull { work -> work.description.takeIf { it.isNotBlank() } }.orEmpty()
+                thumbnail_url = cloudMangas.firstNotNullOfOrNull { work -> work.coverUrl.takeIf { it.isNotBlank() } }
             }
         }
         manga
@@ -393,13 +404,24 @@ class TelegramSource(
             return@withContext chapters.reversed()
         }
 
-        val index = telegramCloudManager.getCloudIndex()
-        val cloudManga = index.find { it.title == manga.url } ?: return@withContext emptyList()
+        val chapterSources = resolveCloudMangas(manga.url)
+            .flatMap { cloudManga -> cloudManga.chapters.map { cloudManga to it } }
+            .distinctBy { (work, chapter) ->
+                if (chapter.messageId != 0L) "message:${chapter.messageId}"
+                else "${work.title.lowercase()}|${chapter.name.lowercase()}"
+            }
+        if (chapterSources.isEmpty()) return@withContext emptyList()
+        val repeatedNames = chapterSources.groupingBy { it.second.name.lowercase() }.eachCount()
 
-        cloudManga.chapters.map { cloudChapter ->
+        chapterSources.map { (cloudManga, cloudChapter) ->
+            val displayName = if ((repeatedNames[cloudChapter.name.lowercase()] ?: 0) > 1) {
+                "${cloudChapter.name} · ${cloudManga.title}"
+            } else {
+                cloudChapter.name
+            }
             SChapter.create().apply {
-                url = "${manga.url}||${cloudChapter.name}"
-                name = cloudChapter.name
+                url = "${manga.url}||${Uri.encode(cloudManga.title)}||${Uri.encode(cloudChapter.name)}"
+                name = displayName
                 date_upload = cloudChapter.date
                 chapter_number = cloudChapter.name.replace(Regex("""[^0-9.]"""), "").toFloatOrNull() ?: -1f
             }
@@ -453,17 +475,20 @@ class TelegramSource(
             return@withContext resultPages
         }
 
-        val parts = chapter.url.split("||")
-        if (parts.size != 2) return@withContext emptyList()
+        val parts = chapter.url.split("||", limit = 3)
+        if (parts.size !in 2..3) return@withContext emptyList()
 
-        val mangaTitle = parts[0]
-        val chapterName = parts[1]
+        val mangaUrl = parts[0]
+        val mangaTitle = if (parts.size == 3) Uri.decode(parts[1]) else mangaUrl
+        val chapterName = if (parts.size == 3) Uri.decode(parts[2]) else parts[1]
 
-        val index = telegramCloudManager.getCloudIndex()
-        val cloudManga = index.find { it.title == mangaTitle } ?: return@withContext emptyList()
-        val cloudChapter = cloudManga.chapters.find { it.name == chapterName } ?: return@withContext emptyList()
+        val cloudManga = resolveCloudMangas(mangaUrl).firstOrNull { it.title.equals(mangaTitle, ignoreCase = true) }
+            ?: telegramCloudManager.getCloudIndex().firstOrNull { it.title.equals(mangaTitle, ignoreCase = true) }
+            ?: return@withContext emptyList()
+        val cloudChapter = cloudManga.chapters.find { it.name.equals(chapterName, ignoreCase = true) }
+            ?: return@withContext emptyList()
 
-        val chatId = preferences.chatId.get().toLongOrNull() ?: return@withContext emptyList()
+        val chatId = resolveCloudChatId(mangaUrl, mangaTitle) ?: return@withContext emptyList()
 
         telegramCloudManager.showNotification("Telegram", "Baixando capítulo da nuvem...", ongoing = true)
         val downloadedPath = telegramCloudManager.downloadChapterFile(mangaTitle, cloudChapter, chatId, isNovel = cloudManga.isNovel)
@@ -480,6 +505,67 @@ class TelegramSource(
             telegramCloudManager.showNotification("Telegram", "Capítulo carregado!", autoDismiss = true)
         }
         pages
+    }
+
+    /**
+     * Groups cloud catalog entries that the user explicitly mapped to the same Telegram forum topic.
+     * The underlying index remains title-based so each source title and upload record is preserved.
+     */
+    private fun getCloudCatalogEntries(): List<CloudCatalogEntry> {
+        val cloudWorks = telegramCloudManager.getCloudIndex().filterNot { it.isNovel }
+        val entries = mutableListOf<CloudCatalogEntry>()
+        val emittedTopics = mutableSetOf<Pair<Long, Long>>()
+
+        for (work in cloudWorks) {
+            val destination = TelegramCloudDestination.resolveDestination(preferences, mangaTitle = work.title)
+            val topicId = destination?.topicId?.takeIf { it > 0L }
+            if (destination == null || topicId == null) {
+                entries += CloudCatalogEntry(work.title, work.title, work.description, work.coverUrl, listOf(work))
+                continue
+            }
+
+            val key = destination.chatId to topicId
+            if (!emittedTopics.add(key)) continue
+            val groupedWorks = cloudWorks.filter { candidate ->
+                val candidateDestination = TelegramCloudDestination.resolveDestination(preferences, mangaTitle = candidate.title)
+                candidateDestination?.chatId == key.first && candidateDestination.topicId == key.second
+            }
+            val title = destination.topicTitle?.takeIf { it.isNotBlank() } ?: work.title
+            entries += CloudCatalogEntry(
+                url = "$CLOUD_TOPIC_PREFIX${key.first}/${key.second}",
+                title = title,
+                description = groupedWorks.firstNotNullOfOrNull { candidate -> candidate.description.takeIf { it.isNotBlank() } }.orEmpty(),
+                coverUrl = groupedWorks.firstNotNullOfOrNull { candidate -> candidate.coverUrl.takeIf { it.isNotBlank() } }.orEmpty(),
+                works = groupedWorks,
+            )
+        }
+        return entries
+    }
+
+    private fun resolveCloudMangas(mangaUrl: String): List<CloudManga> {
+        val topicKey = parseCloudTopicKey(mangaUrl)
+        val cloudWorks = telegramCloudManager.getCloudIndex().filterNot { it.isNovel }
+        if (topicKey == null) return cloudWorks.filter { it.title.equals(mangaUrl, ignoreCase = true) }
+
+        return cloudWorks.filter { work ->
+            val destination = TelegramCloudDestination.resolveDestination(preferences, mangaTitle = work.title)
+            destination?.topicId == topicKey.second && destination.chatId == topicKey.first
+        }
+    }
+
+    private fun resolveCloudChatId(mangaUrl: String, mangaTitle: String): Long? {
+        parseCloudTopicKey(mangaUrl)?.first?.let { return it }
+        return TelegramCloudDestination.resolveDestination(preferences, mangaTitle = mangaTitle)?.chatId
+            ?: preferences.chatId.get().toLongOrNull()
+    }
+
+    private fun parseCloudTopicKey(mangaUrl: String): Pair<Long, Long>? {
+        if (!mangaUrl.startsWith(CLOUD_TOPIC_PREFIX)) return null
+        val parts = mangaUrl.removePrefix(CLOUD_TOPIC_PREFIX).split('/', limit = 2)
+        if (parts.size != 2) return null
+        val chatId = parts[0].toLongOrNull() ?: return null
+        val topicId = parts[1].toLongOrNull()?.takeIf { it > 0L } ?: return null
+        return chatId to topicId
     }
 
     private fun extractZipPages(
