@@ -114,7 +114,7 @@ object SettingsTelegramCloudScreen : SearchableSettings {
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_telegram_cloud_manager),
-                subtitle = "Prévia atual do arquivo no Telegram: $previewFilename",
+                subtitle = "${stringResource(MR.strings.pref_telegram_cloud_manager_summary)}\nPrévia do arquivo: $previewFilename",
                 onClick = {
                     navigator.push(TelegramCloudManagerScreen())
                 },

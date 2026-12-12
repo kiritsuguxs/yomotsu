@@ -172,6 +172,7 @@ class TelegramCloudManager(
 ) : Client.ResultHandler {
 
     private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
     private var tdClient: Client? = null
     private var activeBotToken: String = ""
     private var remoteIndexUploadJob: Job? = null
@@ -436,6 +437,24 @@ class TelegramCloudManager(
             .getOrNull()
     }
 
+    private suspend fun awaitTdlibReady(timeoutMillis: Long): Boolean {
+        if (isAuthReady.value) return true
+        if (!ensureTdlibLoaded()) return false
+        if (tdClient == null) initializeTdlib()
+        if (tdClient == null) return false
+
+        return withTimeoutOrNull(timeoutMillis) {
+            isAuthReady.first { it }
+            true
+        } ?: false
+    }
+
+    private fun tdlibNotReadyReason(): String = when {
+        !ensureTdlibLoaded() -> "A biblioteca nativa de envio do Telegram não está disponível neste APK."
+        tdClient == null -> "Não foi possível criar o cliente de envio do Telegram."
+        else -> "O TDLib não concluiu o login do bot. Confira o token e a conexão e teste novamente."
+    }
+
     fun releaseDownloadedFile(path: String, fileId: Int = 0) {
         if (path.isBlank()) return
         val file = File(path)
@@ -530,6 +549,15 @@ class TelegramCloudManager(
                         tdClient?.send(parameters) { result ->
                             if (result is TdApi.Error) {
                                 logcat(LogPriority.ERROR) { "Erro SetTdlibParameters: ${redactSecrets(result.message)}" }
+                            }
+                        }
+                    }
+                    is TdApi.AuthorizationStateWaitEncryptionKey -> {
+                        tdClient?.send(TdApi.CheckDatabaseEncryptionKey(byteArrayOf())) { result ->
+                            if (result is TdApi.Error) {
+                                logcat(LogPriority.ERROR) {
+                                    "Erro ao liberar o banco TDLib: ${redactSecrets(result.message)}"
+                                }
                             }
                         }
                     }
@@ -1159,16 +1187,10 @@ class TelegramCloudManager(
     suspend fun uploadChapter(manga: Manga, chapter: Chapter, cbzFile: UniFile) {
         withContext(Dispatchers.IO) {
             if (!preferences.enableTelegramCloud.get()) return@withContext
-            if (tdClient == null) initializeTdlib()
-
-            val ready = withTimeoutOrNull(10000) {
-                isAuthReady.first { it }
-                true
-            } ?: false
-
-            if (!ready) {
-                logcat(LogPriority.ERROR) { "TDLib nao inicializou a tempo para o upload." }
-                showNotification("Nuvem Telegram", "Erro: Cliente nao inicializado", ongoing = false)
+            if (!awaitTdlibReady(timeoutMillis = 30_000L)) {
+                val reason = tdlibNotReadyReason()
+                logcat(LogPriority.ERROR) { "Cliente de upload de mangá/manhwa indisponível: $reason" }
+                showNotification("Nuvem Telegram", "Erro no cliente de envio: $reason", ongoing = false, autoDismiss = true)
                 return@withContext
             }
 
@@ -2315,13 +2337,21 @@ class TelegramCloudManager(
             }
         }
 
-        val overallOk = botRes.ok && chatOk && sendOk && getFileOk && shaOk
-        preferences.cloudSetupVerified.set(overallOk)
+        val tdlibReady = awaitTdlibReady(timeoutMillis = 30_000L)
+        steps += "Cliente de upload (TDLib)" to if (tdlibReady) {
+            "OK, pronto para enviar capítulos de mangá/manhwa"
+        } else {
+            "Falha: ${tdlibNotReadyReason()}"
+        }
+
+        val botApiOk = botRes.ok && chatOk && sendOk && getFileOk && shaOk
+        val overallOk = botApiOk && tdlibReady
+        preferences.cloudSetupVerified.set(botApiOk)
         recordTransferHistory(
             CloudTransferRecord(
                 id = "diag_${System.currentTimeMillis()}",
                 title = "Diagnóstico Nuvem",
-                chapterName = if (overallOk) "Envio + SHA-256 OK" else "Falha na verificação",
+                chapterName = if (overallOk) "Bot API + TDLib OK" else "Falha na verificação",
                 status = if (overallOk) "VERIFIED" else "FAILED",
                 sizeBytes = payloadBytes.size.toLong(),
                 localPreserved = true,

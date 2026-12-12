@@ -92,7 +92,10 @@ internal fun TelegramCloudAssistantCard(
 
     val isVerified by preferences.cloudSetupVerified.changes().collectAsState(initial = preferences.cloudSetupVerified.get())
     val verifiedBot by preferences.cloudVerifiedBotUsername.changes().collectAsState(initial = preferences.cloudVerifiedBotUsername.get())
+    val cloudEnabled by preferences.enableTelegramCloud.changes().collectAsState(initial = preferences.enableTelegramCloud.get())
+    val uploadClientReady by cloudManager.isAuthReady.collectAsState()
     val history by cloudManager.transferHistory.collectAsState()
+    val fullyReady = isVerified && cloudEnabled && uploadClientReady
 
     var showWizard by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -107,7 +110,7 @@ internal fun TelegramCloudAssistantCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             1.dp,
-            if (isVerified) {
+            if (fullyReady) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
             } else {
                 MaterialTheme.colorScheme.outlineVariant
@@ -123,9 +126,9 @@ internal fun TelegramCloudAssistantCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = if (isVerified) Icons.Outlined.VerifiedUser else Icons.Outlined.AutoFixHigh,
+                    imageVector = if (fullyReady) Icons.Outlined.VerifiedUser else Icons.Outlined.AutoFixHigh,
                     contentDescription = null,
-                    tint = if (isVerified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                    tint = if (fullyReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(26.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -142,6 +145,19 @@ internal fun TelegramCloudAssistantCard(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isVerified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = when {
+                            !cloudEnabled -> stringResource(MR.strings.tg_cloud_status_client_disabled)
+                            uploadClientReady -> stringResource(MR.strings.tg_cloud_status_client_ready)
+                            else -> stringResource(MR.strings.tg_cloud_status_client_pending)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            uploadClientReady -> MaterialTheme.colorScheme.primary
+                            cloudEnabled -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
             }
