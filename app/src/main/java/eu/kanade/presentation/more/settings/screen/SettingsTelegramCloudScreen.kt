@@ -97,11 +97,6 @@ object SettingsTelegramCloudScreen : SearchableSettings {
                 title = stringResource(MR.strings.pref_telegram_auto_sync_local_source),
                 subtitle = stringResource(MR.strings.pref_telegram_auto_sync_local_source_summary),
             ),
-            Preference.PreferenceItem.SwitchPreference(
-                preference = preferences.restoreToLocalSource,
-                title = stringResource(MR.strings.pref_telegram_restore_to_local_source),
-                subtitle = stringResource(MR.strings.pref_telegram_restore_to_local_source_summary),
-            ),
             Preference.PreferenceItem.ListPreference(
                 preference = preferences.cloudUploadNamingMode,
                 title = "Nomenclatura dos arquivos enviados",

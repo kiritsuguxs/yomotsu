@@ -328,7 +328,7 @@ class NovelSourceWrapper(
         return emptyList()
     }
 
-    suspend fun getChapterText(mangaUrl: String, chapterUrl: String): String = runInJs { runtime ->
+    override suspend fun getChapterText(mangaUrl: String, chapterUrl: String): String = runInJs { runtime ->
         val escapedChapter = escapeJsString(chapterUrl)
         val escapedManga = escapeJsString(mangaUrl)
         val script = """

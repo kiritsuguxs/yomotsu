@@ -100,7 +100,6 @@ class Downloader(
     private val notifier by lazy { DownloadNotifier(context) }
     private val translationManager by lazy { Injekt.get<TranslationManager>() }
     private val telegramCloudManager: eu.kanade.tachiyomi.data.telegram.TelegramCloudManager by lazy { Injekt.get() }
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var downloaderJob: Job? = null
 
@@ -343,22 +342,6 @@ class Downloader(
             download.chapter.scanlator,
             download.chapter.url,
         )
-
-        // Tenta puxar da Nuvem Telegram ANTES de começar a baixar do site
-        val restoredFromCloud = telegramCloudManager.restoreChapterFromTelegram(
-            mangaTitle = download.manga.title,
-            chapterName = download.chapter.name,
-            chapterDirname = chapterDirname,
-            localSourceMangaDir = mangaDir
-        )
-
-        if (restoredFromCloud) {
-            // Se puxou com sucesso da nuvem, finge que acabou de baixar e encerra o fluxo!
-            cache.addChapter(chapterDirname, mangaDir, download.manga)
-            download.status = Download.State.DOWNLOADED
-            scope.launch { eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(context) }
-            return
-        }
 
         // Protect the parent before the temporary chapter directory or any
         // page image is created, so gallery scanners never see partial files.

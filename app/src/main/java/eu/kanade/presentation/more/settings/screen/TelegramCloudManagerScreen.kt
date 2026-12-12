@@ -1,6 +1,5 @@
 package eu.kanade.presentation.more.settings.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,16 +14,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.FolderSpecial
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
@@ -70,11 +64,6 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.telegram.CloudManga
 import eu.kanade.tachiyomi.data.telegram.LocalScanSeries
 import eu.kanade.tachiyomi.data.telegram.TelegramCloudManager
-import eu.kanade.tachiyomi.data.telegram.TelegramExtensionManager
-import eu.kanade.tachiyomi.source.TelegramSource
-import eu.kanade.tachiyomi.ui.manga.MangaScreen
-import tachiyomi.domain.manga.interactor.NetworkToLocalManga
-import tachiyomi.domain.manga.model.Manga
 import androidx.compose.ui.platform.LocalContext
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -91,21 +80,15 @@ class TelegramCloudManagerScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val cloudManager = remember { Injekt.get<TelegramCloudManager>() }
-        val extensionManager = remember { Injekt.get<TelegramExtensionManager>() }
-        val networkToLocalManga = remember { Injekt.get<NetworkToLocalManga>() }
         val telegramPrefs = remember { Injekt.get<tachiyomi.domain.telegram.TelegramPreferences>() }
         val networkHelper = remember { Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>() }
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
 
         var mangas by remember { mutableStateOf(cloudManager.getCloudIndex()) }
-        val channelCatalog by extensionManager.catalogSnapshot.collectAsState()
         var searchQuery by remember { mutableStateOf<String?>(null) }
         var isSyncing by remember { mutableStateOf(false) }
-        var downloadingManga by remember { mutableStateOf<String?>(null) }
-        var downloadProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
         val expandedMap = remember { mutableStateMapOf<String, Boolean>() }
-        var downloadingChapterKey by remember { mutableStateOf<String?>(null) }
         var mangaToDelete by remember { mutableStateOf<CloudManga?>(null) }
         var topicTargetWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
         var workDestinationsVersion by remember { mutableStateOf(0) }
@@ -123,19 +106,21 @@ class TelegramCloudManagerScreen : Screen() {
                 mangas.filter { it.title.contains(query, ignoreCase = true) }
             }
         }
-        val channelWorks = remember(channelCatalog.works, searchQuery) {
-            val query = searchQuery?.trim().orEmpty()
-            channelCatalog.works.filter { work ->
-                !work.ignored && (query.isEmpty() || work.title.contains(query, ignoreCase = true))
-            }
-        }
-
-        LaunchedEffect(Unit) {
-            extensionManager.ensureCatalogLoaded()
-        }
         LaunchedEffect(Unit) {
             cloudManager.initializeTdlib()
             mangas = cloudManager.getCloudIndex()
+        }
+
+        val openLocalPicker = {
+            showLocalPicker = true
+            localScanLoading = true
+            scope.launch {
+                try {
+                    localSeries = cloudManager.scanLocalSourceSeries()
+                } finally {
+                    localScanLoading = false
+                }
+            }
         }
 
         Scaffold(
@@ -149,12 +134,7 @@ class TelegramCloudManagerScreen : Screen() {
                     actions = {
                         IconButton(
                             onClick = {
-                                showLocalPicker = true
-                                localScanLoading = true
-                                scope.launch {
-                                    localSeries = cloudManager.scanLocalSourceSeries()
-                                    localScanLoading = false
-                                }
+                                openLocalPicker()
                             },
                         ) {
                             Icon(Icons.Outlined.CloudUpload, contentDescription = stringResource(MR.strings.telegram_cloud_send_from_local))
@@ -254,7 +234,7 @@ class TelegramCloudManagerScreen : Screen() {
                         }
                     }
                 }
-                if (mangas.isEmpty() && channelWorks.isEmpty() && !isSyncing) {
+                if (mangas.isEmpty() && !isSyncing) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -263,7 +243,7 @@ class TelegramCloudManagerScreen : Screen() {
                         verticalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CloudDownload,
+                            imageVector = Icons.Outlined.CloudUpload,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
                             tint = MaterialTheme.colorScheme.primary
@@ -282,23 +262,14 @@ class TelegramCloudManagerScreen : Screen() {
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
-                            onClick = {
-                                scope.launch {
-                                    isSyncing = true
-                                    try {
-                                        mangas = cloudManager.syncFromTelegram()
-                                    } finally {
-                                        isSyncing = false
-                                    }
-                                }
-                            }
+                            onClick = { openLocalPicker() }
                         ) {
-                            Icon(Icons.Outlined.CloudSync, contentDescription = null)
+                            Icon(Icons.Outlined.CloudUpload, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(MR.strings.telegram_cloud_sync_action))
+                            Text(stringResource(MR.strings.telegram_cloud_send_from_local))
                         }
                     }
-                } else if (filteredMangas.isEmpty() && channelWorks.isEmpty() && !searchQuery.isNullOrBlank()) {
+                } else if (filteredMangas.isEmpty() && !searchQuery.isNullOrBlank()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -332,67 +303,8 @@ class TelegramCloudManagerScreen : Screen() {
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (channelWorks.isNotEmpty()) {
-                            item(key = "channel_works_heading") {
-                                Text(
-                                    text = stringResource(MR.strings.tg_ext_tab_works),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            items(channelWorks, key = { "channel_${it.id}" }) { work ->
-                                Card(
-                                    onClick = {
-                                        scope.launch {
-                                            val candidate = Manga.create().copy(
-                                                url = "${TelegramSource.EXT_WORK_PREFIX}${work.id}",
-                                                title = work.title,
-                                                source = TelegramSource.ID,
-                                                description = work.description.ifBlank { null },
-                                                author = work.author.ifBlank { null },
-                                                artist = work.artist.ifBlank { null },
-                                                genre = (work.genres + work.tags + work.categories).distinct().ifEmpty { null },
-                                                status = work.status.toLong(),
-                                                thumbnailUrl = work.customCoverPath.takeIf { it.isNotBlank() && File(it).exists() }
-                                                    ?.let { "http://telegram-ext-cover/${work.id}" },
-                                            )
-                                            val local = networkToLocalManga(candidate)
-                                            navigator.push(MangaScreen(local.id, fromSource = true))
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Outlined.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(work.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                            Text(
-                                                stringResource(MR.strings.tg_ext_chapters_count, channelCatalog.chapterCountByWorkId[work.id] ?: 0),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (filteredMangas.isNotEmpty() && channelWorks.isNotEmpty()) {
-                            item(key = "cloud_backups_heading") {
-                                Text(
-                                    text = stringResource(MR.strings.telegram_cloud_toolbar_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
                         itemsIndexed(filteredMangas, key = { index, manga -> "${index}_${manga.title}" }) { _, manga ->
                             val isExpanded = expandedMap[manga.title] == true
-                            val isDownloadingThis = downloadingManga == manga.title
 
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -444,7 +356,6 @@ class TelegramCloudManagerScreen : Screen() {
                                         }
                                         IconButton(
                                             onClick = { topicTargetWork = 0L to manga.title },
-                                            enabled = downloadingManga == null && downloadingChapterKey == null,
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Forum,
@@ -454,7 +365,6 @@ class TelegramCloudManagerScreen : Screen() {
                                         }
                                         IconButton(
                                             onClick = { mangaToDelete = manga },
-                                            enabled = downloadingManga == null && downloadingChapterKey == null
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Delete,
@@ -470,50 +380,6 @@ class TelegramCloudManagerScreen : Screen() {
                                         }
                                     }
 
-                                    if (isDownloadingThis && downloadProgress != null) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        val (curr, total) = downloadProgress!!
-                                        val frac = if (total > 0) curr.toFloat() / total.toFloat() else 0f
-                                        LinearProgressIndicator(
-                                            progress = { frac },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = stringResource(MR.strings.telegram_cloud_downloading_progress, curr, total),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(12.dp))
-
-                                    Button(
-                                        onClick = {
-                                            scope.launch {
-                                                downloadingManga = manga.title
-                                                try {
-                                                    val success = cloudManager.downloadMangaToLocalSource(manga.title) { curr, tot ->
-                                                        downloadProgress = curr to tot
-                                                    }
-                                                    if (success) {
-                                                        snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_download_saved, manga.title))
-                                                    }
-                                                } finally {
-                                                    downloadingManga = null
-                                                    downloadProgress = null
-                                                    mangas = cloudManager.getCloudIndex()
-                                                }
-                                            }
-                                        },
-                                        enabled = downloadingManga == null && downloadingChapterKey == null,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(Icons.Outlined.FolderSpecial, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(stringResource(MR.strings.telegram_cloud_download_all, manga.chapters.size))
-                                    }
-
                                     if (isExpanded) {
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Column(
@@ -521,9 +387,6 @@ class TelegramCloudManagerScreen : Screen() {
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             manga.chapters.forEach { chapter ->
-                                                val chapterKey = "${manga.title}_${chapter.name}"
-                                                val isThisChapterDownloading = downloadingChapterKey == chapterKey
-
                                                 Row(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
@@ -534,26 +397,7 @@ class TelegramCloudManagerScreen : Screen() {
                                                     Text(
                                                         text = chapter.name,
                                                         style = MaterialTheme.typography.bodyMedium,
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .clickable(enabled = downloadingManga == null && downloadingChapterKey == null) {
-                                                                scope.launch {
-                                                                    downloadingChapterKey = chapterKey
-                                                                    try {
-                                                                        snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_downloading_single_chapter, chapter.name))
-                                                                        val ok = cloudManager.downloadSingleChapterToLocalSource(manga.title, chapter)
-                                                                        if (ok) {
-                                                                            snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_saved, chapter.name))
-                                                                        } else {
-                                                                            val err = cloudManager.lastDownloadError ?: ""
-                                                                            snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_download_error, chapter.name, err))
-                                                                        }
-                                                                    } finally {
-                                                                        downloadingChapterKey = null
-                                                                        mangas = cloudManager.getCloudIndex()
-                                                                    }
-                                                                }
-                                                            }
+                                                        modifier = Modifier.weight(1f)
                                                     )
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically
@@ -567,7 +411,6 @@ class TelegramCloudManagerScreen : Screen() {
                                                                     snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_deleted, chapter.name))
                                                                 }
                                                             },
-                                                            enabled = downloadingManga == null && downloadingChapterKey == null,
                                                             modifier = Modifier.size(32.dp)
                                                         ) {
                                                             Icon(
@@ -578,47 +421,6 @@ class TelegramCloudManagerScreen : Screen() {
                                                             )
                                                         }
                                                         Spacer(modifier = Modifier.width(4.dp))
-                                                        if (isThisChapterDownloading) {
-                                                            CircularProgressIndicator(
-                                                                modifier = Modifier.size(20.dp),
-                                                                strokeWidth = 2.dp
-                                                            )
-                                                        } else {
-                                                            IconButton(
-                                                                onClick = {
-                                                                    scope.launch {
-                                                                        downloadingChapterKey = chapterKey
-                                                                        try {
-                                                                            snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_downloading_single_chapter, chapter.name))
-                                                                            val ok = cloudManager.downloadSingleChapterToLocalSource(manga.title, chapter)
-                                                                            if (ok) {
-                                                                                snackbarHostState.showSnackbar(context.stringResource(MR.strings.telegram_cloud_chapter_saved, chapter.name))
-                                                                            } else {
-                                                                                val err = cloudManager.lastDownloadError
-                                                                                val msg = if (!err.isNullOrBlank()) {
-                                                                                    context.stringResource(MR.strings.telegram_cloud_chapter_download_error, chapter.name, err)
-                                                                                } else {
-                                                                                    context.stringResource(MR.strings.telegram_cloud_chapter_download_error, chapter.name, "")
-                                                                                }
-                                                                                snackbarHostState.showSnackbar(msg)
-                                                                            }
-                                                                        } finally {
-                                                                            downloadingChapterKey = null
-                                                                            mangas = cloudManager.getCloudIndex()
-                                                                        }
-                                                                    }
-                                                                },
-                                                                enabled = downloadingManga == null && downloadingChapterKey == null,
-                                                                modifier = Modifier.size(32.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Outlined.Download,
-                                                                    contentDescription = stringResource(MR.strings.manga_download),
-                                                                    modifier = Modifier.size(20.dp),
-                                                                    tint = MaterialTheme.colorScheme.primary
-                                                                )
-                                                            }
-                                                        }
                                                     }
                                                 }
                                             }
@@ -808,7 +610,7 @@ class TelegramCloudManagerScreen : Screen() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Defina um chat/grupo e opcionalmente um tópico de fórum (ou cole o link t.me/.../123). Se o tópico falhar no envio, o upload falha explicitamente sem fallback silencioso.",
+                            text = "Em um grupo com tópicos, o Yomotsu cria e guarda um tópico com o nome da obra no primeiro envio. Em chats sem tópicos, envia normalmente. Use esta tela só para escolher outro destino ou vincular um tópico existente; o bot precisa poder gerenciar tópicos no grupo.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

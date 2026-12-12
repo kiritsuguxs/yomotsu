@@ -19,6 +19,7 @@ import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.LocalAnimeSource
+import tachiyomi.source.local.LocalNovelSource
 import tachiyomi.source.local.LocalSource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -64,6 +65,10 @@ class AndroidSourceManager(
                         LocalAnimeSource.ID to LocalAnimeSource(
                             context,
                             Injekt.get(),
+                            Injekt.get(),
+                        ),
+                        LocalNovelSource.ID to LocalNovelSource(
+                            context,
                             Injekt.get(),
                         ),
                     ),
@@ -128,7 +133,8 @@ class AndroidSourceManager(
     override fun getAll() = sourcesMapFlow.value.values.toList()
 
     override fun getOnlineSources() = sourcesMapFlow.value.values.filter {
-        it.id != LocalSource.ID && it.id != LocalAnimeSource.ID && it.id != eu.kanade.tachiyomi.source.TelegramSource.ID
+        it.id != LocalSource.ID && it.id != LocalAnimeSource.ID && it.id != LocalNovelSource.ID &&
+            it.id != eu.kanade.tachiyomi.source.TelegramSource.ID
     }
 
     override fun getStubSources(): List<StubSource> {

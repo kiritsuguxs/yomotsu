@@ -3,9 +3,10 @@ package eu.kanade.tachiyomi.extension.novel.download
 import android.app.Application
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadProvider
-import eu.kanade.tachiyomi.extension.novel.NovelSourceWrapper
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
+import eu.kanade.tachiyomi.source.INovelSource
 import eu.kanade.tachiyomi.source.Source
+import tachiyomi.source.local.LocalNovelSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -194,14 +195,15 @@ object NovelDownloadManager {
     }
 
     private fun saveToYomotsuFolder(
-        source: NovelSourceWrapper,
+        source: Source,
         manga: Manga,
         chapter: Chapter,
         cleanText: String,
         translatedText: String? = null,
-    ) {
-        runCatching {
-            val mangaDir = getNovelDir(source, manga.title) ?: return
+    ): Boolean {
+        return runCatching {
+            val mangaDir = getNovelDir(source, manga.title)
+                ?: error("Pasta de novels do Yomotsu indisponível")
             val chapterDirName = downloadProvider.getChapterDirName(
                 chapter.name,
                 chapter.scanlator,
@@ -209,7 +211,7 @@ object NovelDownloadManager {
             )
             val chapterDir = mangaDir.findFile(chapterDirName)
                 ?: mangaDir.createDirectory(chapterDirName)
-                ?: return
+                ?: error("Não foi possível criar a pasta do capítulo")
 
             // Remove legacy duplicate files if present to keep folder compact
             chapterDir.findFile("chapter.html")?.delete()
@@ -217,38 +219,34 @@ object NovelDownloadManager {
 
             val finalContent = "\uFEFF" + (translatedText?.takeIf { it.isNotBlank() } ?: cleanText)
             val txtFile = chapterDir.findFile("chapter.txt") ?: chapterDir.createFile("chapter.txt")
-            txtFile?.openOutputStream()?.use { out ->
+                ?: error("Não foi possível criar o arquivo do capítulo")
+            val output = txtFile.openOutputStream()
+                ?: error("Não foi possível gravar na pasta de novels do Yomotsu")
+            output.use { out ->
                 out.write(finalContent.toByteArray(Charsets.UTF_8))
+                out.flush()
             }
+            check(txtFile.exists() && txtFile.length() > 0L) { "O arquivo salvo ficou vazio" }
+            true
         }.onFailure { e ->
             logcat(LogPriority.WARN, e) { "Failed to mirror novel chapter into Yomotsu novels folder" }
-        }
+        }.getOrDefault(false)
     }
 
     suspend fun downloadChapter(manga: Manga, chapter: Chapter): Boolean = withContext(Dispatchers.IO) {
         currentCoroutineContext()[Job]?.let { activeJobs[chapter.id] = it }
         _downloadingChapters.update { it + chapter.id }
         try {
-            val source = sourceManager.get(manga.source) as? NovelSourceWrapper
-                ?: throw Exception("Fonte não é um plugin de novel")
+            val source = sourceManager.get(manga.source) as? INovelSource
+                ?: throw Exception("Fonte não fornece conteúdo de novel")
 
             val file = getChapterFile(manga.id, chapter.id)
 
-            // Nuvem Telegram: Tenta puxar de volta primeiro
             val telegramCloudManager = Injekt.get<eu.kanade.tachiyomi.data.telegram.TelegramCloudManager>()
-            val restored = telegramCloudManager.restoreNovelChapter(manga.title, chapter.name, file)
-
+            val rawContent = source.getChapterText(manga.url, chapter.url)
             currentCoroutineContext().ensureActive()
-
-            val rawContent = if (!restored) {
-                val raw = source.getChapterText(manga.url, chapter.url)
-                currentCoroutineContext().ensureActive()
-                if (raw.isBlank()) return@withContext false
-                writeAtomic(file, raw)
-                raw
-            } else {
-                file.readText()
-            }
+            if (rawContent.isBlank()) return@withContext false
+            writeAtomic(file, rawContent)
 
             val cleanText = cleanHtmlToPlainText(rawContent)
 
@@ -268,24 +266,30 @@ object NovelDownloadManager {
             }
 
             // Salva também na pasta oficial do Yomotsu (downloads/<Fonte>/<Novel>/<Capítulo>/)
-            saveToYomotsuFolder(
+            val mirroredToYomotsu = saveToYomotsuFolder(
                 source = source,
                 manga = manga,
                 chapter = chapter,
                 cleanText = cleanText,
                 translatedText = translatedText,
             )
+            if (!mirroredToYomotsu) {
+                logcat(LogPriority.WARN) { "Novel chapter downloaded to app storage but not mirrored to the Yomotsu novels folder" }
+            }
+
+            // Mark the chapter as downloaded as soon as its local copy is ready. Telegram upload
+            // is a separate operation and must not keep the reader's download indicator spinning.
+            synchronized(fileStateLock) {
+                check(file.exists() && file.length() > 0L) { "O capítulo não foi salvo no armazenamento local" }
+                _downloadedChapters.update { it + chapter.id }
+            }
 
             // Upload to Telegram Cloud only after local clean/translation processing is done
             // so deleteLocalAfterUpload cannot delete `file` mid-read.
-            if (!restored) {
+            runCatching {
                 telegramCloudManager.uploadNovelChapter(manga, chapter, file)
-            }
-
-            synchronized(fileStateLock) {
-                _downloadedChapters.update {
-                    if (file.exists() && file.length() > 0) it + chapter.id else it - chapter.id
-                }
+            }.onFailure { error ->
+                logcat(LogPriority.WARN, error) { "Novel chapter is saved locally, but Telegram upload failed" }
             }
 
             true
@@ -338,7 +342,7 @@ object NovelDownloadManager {
     suspend fun removeLocalChapter(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {
         val manga = Injekt.get<GetManga>().await(mangaId)
         val chapter = Injekt.get<GetChapter>().await(chapterId)
-        if (manga != null && chapter != null) {
+        if (manga != null && chapter != null && manga.source != LocalNovelSource.ID) {
             findNovelDir(manga)?.findFile(
                 downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url),
             )?.let { check(it.delete()) { "Unable to delete mirrored novel chapter" } }
@@ -351,6 +355,7 @@ object NovelDownloadManager {
     }
 
     private fun findNovelDir(manga: Manga): UniFile? {
+        if (manga.source == LocalNovelSource.ID) return null
         val source = sourceManager.getOrStub(manga.source)
         return storageManager.getNovelDownloadsDirectory()
             ?.findFile(downloadProvider.getSourceDirName(source))

@@ -1,0 +1,229 @@
+package tachiyomi.source.local
+
+import android.content.Context
+import android.net.Uri
+import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.source.INovelSource
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.MangasPage
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.model.SChapter
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import eu.kanade.tachiyomi.util.lang.compareToCaseInsensitiveNaturalOrder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import mihon.core.archive.EpubBookParser
+import mihon.core.archive.epubReader
+import tachiyomi.core.common.storage.extension
+import tachiyomi.core.common.storage.nameWithoutExtension
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.chapter.service.ChapterRecognition
+import tachiyomi.domain.storage.service.StorageManager
+import java.io.IOException
+import java.util.Locale
+
+/** A read-only novel source backed by chapters saved in the app's novels directory. */
+class LocalNovelSource(
+    private val context: Context,
+    private val storageManager: StorageManager,
+) : INovelSource {
+
+    override val id: Long = ID
+    override val name: String = "Novels Local"
+    override val lang: String = "other"
+    override val supportsLatest: Boolean = true
+
+    override suspend fun getPopularManga(page: Int): MangasPage = getSearchManga(page, "", FilterList())
+
+    override suspend fun getLatestUpdates(page: Int): MangasPage = withIOContext {
+        val mangas = findWorkDirectories()
+            .sortedByDescending { it.directory.lastModified() }
+            .map(::toSManga)
+        MangasPage(mangas, false)
+    }
+
+    override suspend fun getSearchManga(page: Int, query: String, filters: FilterList): MangasPage = withIOContext {
+        val mangas = findWorkDirectories()
+            .map(::toSManga)
+            .filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+            .sortedWith { first, second -> first.title.compareToCaseInsensitiveNaturalOrder(second.title) }
+        MangasPage(mangas, false)
+    }
+
+    override suspend fun getMangaUpdate(
+        manga: SManga,
+        chapters: List<SChapter>,
+        fetchDetails: Boolean,
+        fetchChapters: Boolean,
+    ): SMangaUpdate = withIOContext {
+        val work = if (fetchDetails) findWorkDirectory(manga.url) else null
+        val updatedManga = work?.let(::toSManga) ?: manga
+        val updatedChapters = if (fetchChapters) getChapterList(updatedManga) else chapters
+        SMangaUpdate(updatedManga, updatedChapters)
+    }
+
+    override suspend fun getPageList(chapter: SChapter): List<Page> = emptyList()
+
+    override suspend fun getChapterText(mangaUrl: String, chapterUrl: String): String = withContext(Dispatchers.IO) {
+        val epubIndex = chapterUrl.substringAfter(EPUB_CHAPTER_ANCHOR, "").toIntOrNull()
+        val relativePath = chapterUrl.substringBefore(EPUB_CHAPTER_ANCHOR)
+        val file = resolvePath(relativePath)?.takeIf { it.isFile }
+            ?: throw IOException("Capítulo local não encontrado: ${chapterUrl.substringBefore(EPUB_CHAPTER_ANCHOR)}")
+
+        if (file.extension.equals("epub", ignoreCase = true)) {
+            val book = file.epubReader(context).use { EpubBookParser.parse(it, file.nameWithoutExtension) }
+            if (epubIndex != null) {
+                book.chapters.firstOrNull { it.spineIndex == epubIndex }?.text
+                    ?: throw IOException("Capítulo EPUB não encontrado")
+            } else {
+                book.chapters.joinToString("\n\n") { it.text }
+            }
+        } else {
+            file.openInputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }
+    }
+
+    private suspend fun getChapterList(manga: SManga): List<SChapter> = withIOContext {
+        val work = findWorkDirectory(manga.url) ?: return@withIOContext emptyList()
+        findChapterFiles(work.directory, work.relativePath).sortedWith { first, second ->
+            second.name.compareToCaseInsensitiveNaturalOrder(first.name)
+        }.map { chapter ->
+            SChapter.create().apply {
+                name = chapter.name
+                url = encodePath(chapter.relativePath) + (chapter.epubIndex?.let { "$EPUB_CHAPTER_ANCHOR$it" } ?: "")
+                date_upload = chapter.lastModified
+                chapter_number = ChapterRecognition
+                    .parseChapterNumber(manga.title, name, 0.0)
+                    .toFloat()
+            }
+        }
+    }
+
+    private fun toSManga(work: WorkDirectory): SManga = SManga.create().apply {
+        title = work.directory.name.orEmpty()
+        url = encodePath(work.relativePath)
+        initialized = true
+    }
+
+    private fun findWorkDirectories(): List<WorkDirectory> {
+        val root = storageManager.getNovelDownloadsDirectory() ?: return emptyList()
+        val rootDirectories = root.listFiles().orEmpty().filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
+        val works = rootDirectories.flatMap { sourceDirectory ->
+            val sourcePath = sourceDirectory.name.orEmpty()
+            val nestedWorks = sourceDirectory.listFiles().orEmpty()
+                .filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
+                .mapNotNull { workDirectory ->
+                    val relativePath = "$sourcePath/${workDirectory.name.orEmpty()}"
+                    if (findChapterFiles(workDirectory, relativePath).isNotEmpty()) {
+                        WorkDirectory(relativePath, workDirectory)
+                    } else {
+                        null
+                    }
+                }
+            when {
+                nestedWorks.isNotEmpty() -> nestedWorks
+                findChapterFiles(sourceDirectory, sourcePath).isNotEmpty() -> listOf(WorkDirectory(sourcePath, sourceDirectory))
+                else -> emptyList()
+            }
+        }
+        return works.distinctBy { it.relativePath }
+    }
+
+    private fun findWorkDirectory(encodedPath: String): WorkDirectory? {
+        val directory = resolvePath(encodedPath)?.takeIf { it.isDirectory } ?: return null
+        val relativePath = decodePath(encodedPath) ?: return null
+        return WorkDirectory(relativePath, directory)
+    }
+
+    private fun findChapterFiles(work: UniFile, workRelativePath: String): List<ChapterFile> {
+        val files = work.listFiles().orEmpty().filter { !it.name.orEmpty().startsWith('.') }
+        val textChapters = mutableListOf<ChapterFile>()
+
+        files.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in TEXT_EXTENSIONS }.forEach { file ->
+            if (file.nameWithoutExtension.equals("details", ignoreCase = true)) return@forEach
+            textChapters += ChapterFile(
+                name = file.nameWithoutExtension.ifBlank { file.name.orEmpty() },
+                relativePath = "$workRelativePath/${file.name.orEmpty()}",
+                lastModified = file.lastModified(),
+            )
+        }
+
+        files.filter { it.isDirectory }.forEach { chapterDirectory ->
+            val chapterFile = chapterDirectory.findFile("chapter.txt")
+                ?: chapterDirectory.findFile("chapter.html")
+                ?: chapterDirectory.listFiles().orEmpty().firstOrNull {
+                    it.isFile && it.extension.lowercase(Locale.ROOT) in TEXT_EXTENSIONS &&
+                        !it.name.orEmpty().contains("traduzido", ignoreCase = true)
+                }
+                ?: return@forEach
+            textChapters += ChapterFile(
+                name = chapterDirectory.name.orEmpty(),
+                relativePath = "$workRelativePath/${chapterDirectory.name.orEmpty()}/${chapterFile.name.orEmpty()}",
+                lastModified = chapterFile.lastModified(),
+            )
+        }
+
+        // Prefer individual downloaded chapter files over an exported copy of the whole book.
+        if (textChapters.isNotEmpty()) return textChapters
+
+        return files.filter { it.isFile && it.extension.equals("epub", ignoreCase = true) }
+            .flatMap { epub ->
+                val epubChapters = runCatching {
+                    epub.epubReader(context).use { EpubBookParser.parse(it, epub.nameWithoutExtension).chapters }
+                }.onFailure { error ->
+                    logcat(LogPriority.WARN, error) { "Could not read local novel EPUB ${epub.name}" }
+                }.getOrDefault(emptyList())
+                val relativePath = "$workRelativePath/${epub.name.orEmpty()}"
+                epubChapters.mapIndexed { index, chapter ->
+                    ChapterFile(
+                        name = chapter.title.ifBlank { "${epub.nameWithoutExtension} (${index + 1})" },
+                        relativePath = relativePath,
+                        lastModified = epub.lastModified(),
+                        epubIndex = chapter.spineIndex,
+                    )
+                }
+            }
+    }
+
+    private fun resolvePath(encodedPath: String): UniFile? {
+        val root = storageManager.getNovelDownloadsDirectory() ?: return null
+        var current = root
+        val segments = encodedPath.split('/').filter { it.isNotBlank() }.map { Uri.decode(it) }
+        if (segments.isEmpty() || segments.any { it == "." || it == ".." }) return null
+        for (segment in segments) {
+            current = current.findFile(segment) ?: return null
+        }
+        return current
+    }
+
+    private fun decodePath(encodedPath: String): String? {
+        val segments = encodedPath.split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) return null
+        val decoded = segments.map { Uri.decode(it) }
+        if (decoded.any { it == "." || it == ".." }) return null
+        return decoded.joinToString("/")
+    }
+
+    private fun encodePath(path: String): String = path
+        .split('/')
+        .filter { it.isNotBlank() }
+        .joinToString("/") { Uri.encode(it) }
+
+    private data class WorkDirectory(val relativePath: String, val directory: UniFile)
+
+    private data class ChapterFile(
+        val name: String,
+        val relativePath: String,
+        val lastModified: Long,
+        val epubIndex: Int? = null,
+    )
+
+    companion object {
+        const val ID = 9876543212L
+        private const val EPUB_CHAPTER_ANCHOR = "#epub_ch="
+        private val TEXT_EXTENSIONS = setOf("txt", "html", "htm")
+    }
+}

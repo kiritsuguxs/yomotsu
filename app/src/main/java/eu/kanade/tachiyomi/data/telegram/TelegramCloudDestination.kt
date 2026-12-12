@@ -149,6 +149,35 @@ object TelegramCloudDestination {
         )
     }
 
+    /** Returns whether a Bot API chat is configured as a forum with topics enabled. */
+    suspend fun isForumChatViaBotApi(
+        client: OkHttpClient,
+        botToken: String,
+        chatId: Long,
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        val cleanToken = normalizeBotToken(botToken)
+        if (cleanToken.isBlank() || chatId == 0L) {
+            return@withContext Result.failure(IllegalArgumentException("Token e ID do chat são obrigatórios."))
+        }
+        runCatching {
+            val body = FormBody.Builder()
+                .add("chat_id", chatId.toString())
+                .build()
+            val request = Request.Builder()
+                .url("https://api.telegram.org/bot$cleanToken/getChat")
+                .post(body)
+                .build()
+            client.newCall(request).execute().use { response ->
+                val payload = JSONObject(response.body.string())
+                if (!response.isSuccessful || !payload.optBoolean("ok", false)) {
+                    val description = payload.optString("description").ifBlank { "HTTP ${response.code}" }
+                    error("Não foi possível verificar o grupo do Telegram: $description")
+                }
+                payload.optJSONObject("result")?.optBoolean("is_forum", false) ?: false
+            }
+        }
+    }
+
     /**
      * Parses `t.me` forum topic links:
      * - Private supergroup: `https://t.me/c/1234567890/42` -> `chatId = -1001234567890`, `topicId = 42`
@@ -216,7 +245,7 @@ object TelegramCloudDestination {
         name: String,
         preferences: TelegramPreferences? = null,
     ): Result<TelegramKnownTopic> = withContext(Dispatchers.IO) {
-        val cleanToken = botToken.trim()
+        val cleanToken = normalizeBotToken(botToken)
         val cleanName = name.trim().take(128)
         if (cleanToken.isBlank() || chatId == 0L || cleanName.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Token, chatId e nome do tópico são obrigatórios."))
@@ -251,5 +280,9 @@ object TelegramCloudDestination {
                 topic
             }
         }
+    }
+
+    private fun normalizeBotToken(botToken: String): String = botToken.trim().let {
+        if (it.startsWith("bot", ignoreCase = true)) it.substring(3).trim() else it
     }
 }

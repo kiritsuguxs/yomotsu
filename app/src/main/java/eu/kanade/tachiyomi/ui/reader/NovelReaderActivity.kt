@@ -100,6 +100,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import eu.kanade.tachiyomi.extension.novel.NovelSourceWrapper
 import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
+import eu.kanade.tachiyomi.source.INovelSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -525,18 +526,18 @@ class NovelReaderActivity : ComponentActivity() {
                             ?: getManga.await(state.chapter.mangaId)
                             ?: manga
                             ?: getManga.await(mangaId)
-                        val novelSource = m?.let { sourceManager.get(it.source) as? NovelSourceWrapper }
+                        val novelSource = m?.let { sourceManager.get(it.source) as? INovelSource }
                         val localText = NovelDownloadManager.getDownloadedChapterText(state.chapter.mangaId, state.chapter.id)
                         val rawText = if (localText != null) {
                             localText
                         } else {
                             if (m == null || novelSource == null) {
-                                throw Exception("Fonte não é um plugin de novel")
+                                throw Exception("Não foi possível abrir o capítulo desta fonte de novel")
                             }
                             novelSource.getChapterText(m.url, state.chapter.url)
                         }
 
-                        val cleanText = formatNovelText(rawText, novelSource?.baseUrl)
+                        val cleanText = formatNovelText(rawText, (novelSource as? NovelSourceWrapper)?.baseUrl)
                         val origBlocks = splitNovelBlocks(cleanText)
                         val seriesTitle = m?.title.orEmpty()
 
@@ -1472,7 +1473,8 @@ class NovelReaderActivity : ComponentActivity() {
                                             if (item.translatedBlocks.isEmpty() && item.originalText != null && !item.isTranslating) {
                                                 val itemManga = mangaById[item.chapter.mangaId] ?: manga
                                                 val seriesTitle = itemManga?.title.orEmpty()
-                                                val novelSource = itemManga?.let { sourceManager.get(it.source) as? NovelSourceWrapper }
+                                                val novelSource = itemManga?.let { sourceManager.get(it.source) as? INovelSource }
+                                                val baseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
                                                 val orig = item.originalText!!
                                                 scope.launch(Dispatchers.IO) {
                                                     val cached = NovelTranslator.getCached(
@@ -1481,7 +1483,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                         originalText = orig,
                                                     )
                                                     if (cached != null) {
-                                                        val cleanTranslated = formatNovelText(cached, novelSource?.baseUrl)
+                                                        val cleanTranslated = formatNovelText(cached, baseUrl)
                                                         val transBlocks = splitNovelBlocks(cleanTranslated)
                                                         withContext(Dispatchers.Main) {
                                                             item.translatedText = cleanTranslated

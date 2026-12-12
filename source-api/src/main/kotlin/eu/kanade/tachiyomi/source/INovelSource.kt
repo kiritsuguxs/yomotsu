@@ -6,6 +6,7 @@ package eu.kanade.tachiyomi.source
  * (e.g., hidden from Manga source lists, opens NovelReader instead of MangaReader).
  */
 interface INovelSource : Source {
-    // Additional novel-specific methods can be added here if needed,
-    // like getChapterText(chapter) without using Page list.
+    /** Returns the text content of a chapter without routing it through image pages. */
+    suspend fun getChapterText(mangaUrl: String, chapterUrl: String): String =
+        throw UnsupportedOperationException("This novel source does not provide chapter text")
 }
