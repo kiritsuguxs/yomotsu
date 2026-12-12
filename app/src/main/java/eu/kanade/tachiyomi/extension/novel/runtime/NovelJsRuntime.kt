@@ -1563,11 +1563,16 @@ class NovelJsModuleRegistry(
               function Parser(handler) {
                 this._handler = handler || {};
                 this._buffer = "";
+                this._paused = false;
               }
               Parser.prototype.isVoidElement = isVoidElement;
               Parser.isVoidElement = isVoidElement;
+              Parser.prototype.pause = function() {
+                this._paused = true;
+              };
               Parser.prototype.reset = function() {
                 this._buffer = "";
+                this._paused = false;
                 if (this._handler && this._handler.onreset) this._handler.onreset();
               };
               Parser.prototype.write = function(chunk) {
@@ -1594,6 +1599,10 @@ class NovelJsModuleRegistry(
                   if (index > lastIndex) {
                     var text = html.slice(lastIndex, index);
                     if (handler.ontext) handler.ontext(text);
+                    if (this._paused) {
+                      lastIndex = index;
+                      break;
+                    }
                   }
                   var token = match[0];
                   if (token.startsWith("<!--")) {
@@ -1607,6 +1616,7 @@ class NovelJsModuleRegistry(
                   if (isClose) {
                     if (handler.onclosetag) handler.onclosetag(tagName);
                     lastIndex = regex.lastIndex;
+                    if (this._paused) break;
                     continue;
                   }
                   var attrs = {};
@@ -1619,15 +1629,23 @@ class NovelJsModuleRegistry(
                     attrs[attrName] = attrValue;
                   }
                   if (handler.onopentag) handler.onopentag(tagName, attrs);
+                  if (this._paused) {
+                    lastIndex = regex.lastIndex;
+                    break;
+                  }
                   if (token.endsWith("/>") || isVoidElement(tagName)) {
                     if (handler.onclosetag) handler.onclosetag(tagName);
+                    if (this._paused) {
+                      lastIndex = regex.lastIndex;
+                      break;
+                    }
                   }
                   lastIndex = regex.lastIndex;
                 }
-                if (lastIndex < html.length && handler.ontext) {
+                if (!this._paused && lastIndex < html.length && handler.ontext) {
                   handler.ontext(html.slice(lastIndex));
                 }
-                if (handler.onend) {
+                if (!this._paused && handler.onend) {
                   handler.onend();
                 }
               };
