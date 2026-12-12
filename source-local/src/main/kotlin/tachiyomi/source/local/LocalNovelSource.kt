@@ -142,10 +142,10 @@ class LocalNovelSource(
         val files = work.listFiles().orEmpty().filter { !it.name.orEmpty().startsWith('.') }
         val textChapters = mutableListOf<ChapterFile>()
 
-        files.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in TEXT_EXTENSIONS }.forEach { file ->
-            if (file.nameWithoutExtension.equals("details", ignoreCase = true)) return@forEach
+        files.filter { it.isFile && it.extension.orEmpty().lowercase(Locale.ROOT) in TEXT_EXTENSIONS }.forEach { file ->
+            if (file.nameWithoutExtension.orEmpty().equals("details", ignoreCase = true)) return@forEach
             textChapters += ChapterFile(
-                name = file.nameWithoutExtension.ifBlank { file.name.orEmpty() },
+                name = file.nameWithoutExtension.orEmpty().ifBlank { file.name.orEmpty() },
                 relativePath = "$workRelativePath/${file.name.orEmpty()}",
                 lastModified = file.lastModified(),
             )
@@ -155,7 +155,7 @@ class LocalNovelSource(
             val chapterFile = chapterDirectory.findFile("chapter.txt")
                 ?: chapterDirectory.findFile("chapter.html")
                 ?: chapterDirectory.listFiles().orEmpty().firstOrNull {
-                    it.isFile && it.extension.lowercase(Locale.ROOT) in TEXT_EXTENSIONS &&
+                    it.isFile && it.extension.orEmpty().lowercase(Locale.ROOT) in TEXT_EXTENSIONS &&
                         !it.name.orEmpty().contains("traduzido", ignoreCase = true)
                 }
                 ?: return@forEach
@@ -171,15 +171,16 @@ class LocalNovelSource(
 
         return files.filter { it.isFile && it.extension.equals("epub", ignoreCase = true) }
             .flatMap { epub ->
+                val epubName = epub.nameWithoutExtension.orEmpty().ifBlank { epub.name.orEmpty() }
                 val epubChapters = runCatching {
-                    epub.epubReader(context).use { EpubBookParser.parse(it, epub.nameWithoutExtension).chapters }
+                    epub.epubReader(context).use { EpubBookParser.parse(it, epubName).chapters }
                 }.onFailure { error ->
                     logcat(LogPriority.WARN, error) { "Could not read local novel EPUB ${epub.name}" }
                 }.getOrDefault(emptyList())
                 val relativePath = "$workRelativePath/${epub.name.orEmpty()}"
                 epubChapters.mapIndexed { index, chapter ->
                     ChapterFile(
-                        name = chapter.title.ifBlank { "${epub.nameWithoutExtension} (${index + 1})" },
+                        name = chapter.title.ifBlank { "$epubName (${index + 1})" },
                         relativePath = relativePath,
                         lastModified = epub.lastModified(),
                         epubIndex = chapter.spineIndex,
