@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.source.INovelSource
 import eu.kanade.tachiyomi.source.Source
 import tachiyomi.source.local.LocalNovelSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -54,8 +55,10 @@ object NovelDownloadManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloadSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+    private val translationSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
     private val baseDir by lazy { File(app.filesDir, "novel_downloads").apply { mkdirs() } }
     private val activeJobs = ConcurrentHashMap<Long, Job>()
+    private val backgroundTranslationJobs = ConcurrentHashMap<Long, Job>()
     private val fileStateLock = Any()
 
     private val _downloadedChapters = MutableStateFlow<Set<Long>>(emptySet())
@@ -233,6 +236,59 @@ object NovelDownloadManager {
         }.getOrDefault(false)
     }
 
+    private fun translateNovelInBackground(
+        manga: Manga,
+        chapter: Chapter,
+        source: Source,
+        cleanText: String,
+    ) {
+        lateinit var translationJob: Job
+        translationJob = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val translatedText = translationSemaphore.withPermit {
+                    NovelTranslator.translate(
+                        chapterId = chapter.id,
+                        text = cleanText,
+                        seriesTitle = manga.title,
+                    )
+                }
+                currentCoroutineContext().ensureActive()
+                if (translatedText.isNotBlank()) {
+                    synchronized(fileStateLock) {
+                        if (isChapterDownloaded(manga.id, chapter.id)) {
+                            saveToYomotsuFolder(
+                                source = source,
+                                manga = manga,
+                                chapter = chapter,
+                                cleanText = cleanText,
+                                translatedText = translatedText,
+                            )
+                        }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Novel chapter is downloaded, but background translation failed" }
+            } finally {
+                backgroundTranslationJobs.remove(chapter.id, translationJob)
+            }
+        }
+        backgroundTranslationJobs.put(chapter.id, translationJob)?.cancel()
+        translationJob.start()
+    }
+
+    private fun uploadNovelChapterInBackground(manga: Manga, chapter: Chapter, file: File) {
+        scope.launch {
+            runCatching {
+                Injekt.get<eu.kanade.tachiyomi.data.telegram.TelegramCloudManager>()
+                    .uploadNovelChapter(manga, chapter, file)
+            }.onFailure { error ->
+                logcat(LogPriority.WARN, error) { "Novel chapter is saved locally, but Telegram upload failed" }
+            }
+        }
+    }
+
     suspend fun downloadChapter(manga: Manga, chapter: Chapter): Boolean = withContext(Dispatchers.IO) {
         currentCoroutineContext()[Job]?.let { activeJobs[chapter.id] = it }
         _downloadingChapters.update { it + chapter.id }
@@ -242,30 +298,23 @@ object NovelDownloadManager {
 
             val file = getChapterFile(manga.id, chapter.id)
 
-            val telegramCloudManager = Injekt.get<eu.kanade.tachiyomi.data.telegram.TelegramCloudManager>()
             val rawContent = source.getChapterText(manga.url, chapter.url)
             currentCoroutineContext().ensureActive()
             if (rawContent.isBlank()) return@withContext false
+            val cleanText = cleanHtmlToPlainText(rawContent)
+            if (cleanText.isBlank()) return@withContext false
             writeAtomic(file, rawContent)
 
-            val cleanText = cleanHtmlToPlainText(rawContent)
+            val translatedText = runCatching {
+                NovelTranslator.getCached(
+                    chapterId = chapter.id,
+                    seriesTitle = manga.title,
+                    originalText = cleanText,
+                )
+            }.getOrNull()
 
-            var translatedText: String? = NovelTranslator.getCached(
-                chapterId = chapter.id,
-                seriesTitle = manga.title,
-                originalText = cleanText,
-            )
-            if (translationPreferences.autoTranslateNovels().get() && translatedText.isNullOrBlank() && cleanText.isNotBlank()) {
-                translatedText = runCatching {
-                    NovelTranslator.translate(
-                        chapterId = chapter.id,
-                        text = cleanText,
-                        seriesTitle = manga.title,
-                    )
-                }.getOrNull()
-            }
-
-            // Salva também na pasta oficial do Yomotsu (downloads/<Fonte>/<Novel>/<Capítulo>/)
+            // Save the chapter locally before translation so network latency cannot block the
+            // novel folder copy or keep its download indicator spinning.
             val mirroredToYomotsu = saveToYomotsuFolder(
                 source = source,
                 manga = manga,
@@ -284,13 +333,18 @@ object NovelDownloadManager {
                 _downloadedChapters.update { it + chapter.id }
             }
 
-            // Upload to Telegram Cloud only after local clean/translation processing is done
-            // so deleteLocalAfterUpload cannot delete `file` mid-read.
-            runCatching {
-                telegramCloudManager.uploadNovelChapter(manga, chapter, file)
-            }.onFailure { error ->
-                logcat(LogPriority.WARN, error) { "Novel chapter is saved locally, but Telegram upload failed" }
+            val autoTranslate = runCatching {
+                translationPreferences.autoTranslateNovels().get()
+            }.getOrDefault(false)
+            if (autoTranslate && translatedText.isNullOrBlank()) {
+                translateNovelInBackground(
+                    manga = manga,
+                    chapter = chapter,
+                    source = source,
+                    cleanText = cleanText,
+                )
             }
+            uploadNovelChapterInBackground(manga, chapter, file)
 
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -333,6 +387,10 @@ object NovelDownloadManager {
             it.cancel()
             it.join()
         }
+        backgroundTranslationJobs.remove(chapterId)?.let {
+            it.cancel()
+            it.join()
+        }
         removeLocalChapter(mangaId, chapterId)
         NovelTranslator.clearCached(chapterId)
         _downloadingChapters.update { it - chapterId }
@@ -342,12 +400,12 @@ object NovelDownloadManager {
     suspend fun removeLocalChapter(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {
         val manga = Injekt.get<GetManga>().await(mangaId)
         val chapter = Injekt.get<GetChapter>().await(chapterId)
-        if (manga != null && chapter != null && manga.source != LocalNovelSource.ID) {
-            findNovelDir(manga)?.findFile(
-                downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url),
-            )?.let { check(it.delete()) { "Unable to delete mirrored novel chapter" } }
-        }
         synchronized(fileStateLock) {
+            if (manga != null && chapter != null && manga.source != LocalNovelSource.ID) {
+                findNovelDir(manga)?.findFile(
+                    downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url),
+                )?.let { check(it.delete()) { "Unable to delete mirrored novel chapter" } }
+            }
             val file = File(baseDir, "$mangaId/$chapterId.txt")
             check(!file.exists() || file.delete()) { "Unable to delete novel chapter" }
             _downloadedChapters.update { it - chapterId }
@@ -373,6 +431,10 @@ object NovelDownloadManager {
         val chapterIds = databaseIds + fileIds
         chapterIds.forEach { id ->
             activeJobs.remove(id)?.let {
+                it.cancel()
+                it.join()
+            }
+            backgroundTranslationJobs.remove(id)?.let {
                 it.cancel()
                 it.join()
             }
