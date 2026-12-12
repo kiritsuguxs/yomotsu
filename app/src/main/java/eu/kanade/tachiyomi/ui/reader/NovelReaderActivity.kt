@@ -527,6 +527,7 @@ class NovelReaderActivity : ComponentActivity() {
                             ?: manga
                             ?: getManga.await(mangaId)
                         val novelSource = m?.let { sourceManager.get(it.source) as? INovelSource }
+                        val sourceBaseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
                         val localText = NovelDownloadManager.getDownloadedChapterText(state.chapter.mangaId, state.chapter.id)
                         val rawText = if (localText != null) {
                             localText
@@ -537,7 +538,7 @@ class NovelReaderActivity : ComponentActivity() {
                             novelSource.getChapterText(m.url, state.chapter.url)
                         }
 
-                        val cleanText = formatNovelText(rawText, (novelSource as? NovelSourceWrapper)?.baseUrl)
+                        val cleanText = formatNovelText(rawText, sourceBaseUrl)
                         val origBlocks = splitNovelBlocks(cleanText)
                         val seriesTitle = m?.title.orEmpty()
 
@@ -548,7 +549,7 @@ class NovelReaderActivity : ComponentActivity() {
                             originalText = cleanText,
                         )
                         if (cached != null) {
-                            val cleanTranslated = formatNovelText(cached, novelSource?.baseUrl)
+                            val cleanTranslated = formatNovelText(cached, sourceBaseUrl)
                             val transBlocks = splitNovelBlocks(cleanTranslated)
                             withContext(Dispatchers.Main) {
                                 state.originalText = cleanText
@@ -570,7 +571,7 @@ class NovelReaderActivity : ComponentActivity() {
                                     text = cleanText,
                                     seriesTitle = seriesTitle,
                                 )
-                                val cleanTranslated = formatNovelText(translated, novelSource?.baseUrl)
+                                val cleanTranslated = formatNovelText(translated, sourceBaseUrl)
                                 val transBlocks = splitNovelBlocks(cleanTranslated)
                                 withContext(Dispatchers.Main) {
                                     state.translatedText = cleanTranslated
@@ -1499,7 +1500,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                                 text = orig,
                                                                 seriesTitle = seriesTitle,
                                                             )
-                                                            val cleanTranslated = formatNovelText(translated, novelSource?.baseUrl)
+                                                            val cleanTranslated = formatNovelText(translated, baseUrl)
                                                             val transBlocks = splitNovelBlocks(cleanTranslated)
                                                             withContext(Dispatchers.Main) {
                                                                 item.translatedText = cleanTranslated
