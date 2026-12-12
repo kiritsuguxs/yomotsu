@@ -1844,7 +1844,12 @@ class TelegramCloudManager(
     // NOVELS
     // ==========================================
 
-    suspend fun uploadNovelChapter(manga: Manga, chapter: Chapter, txtFile: File) {
+    suspend fun uploadNovelChapter(
+        manga: Manga,
+        chapter: Chapter,
+        txtFile: File,
+        translatedText: String? = null,
+    ) {
         withContext(Dispatchers.IO) {
             if (!preferences.enableTelegramCloud.get() || txtFile.length() == 0L) return@withContext
             if (tdClient == null) initializeTdlib()
@@ -1872,12 +1877,16 @@ class TelegramCloudManager(
                         chapterName = chapter.name,
                         fallbackExtension = txtFile.extension.ifBlank { "txt" },
                     )
-                    val uploadFile = if (txtFile.name == cleanFilename) {
-                        txtFile
-                    } else {
-                        buildStagingFile(cleanFilename).also { dst ->
-                            txtFile.copyTo(dst, overwrite = true)
+                    val translatedContent = translatedText?.takeIf { it.isNotBlank() }
+                    val uploadFile = when {
+                        translatedContent != null -> buildStagingFile(cleanFilename).also { dst ->
                             stagedNovelFile = dst
+                            dst.writeText("\uFEFF${translatedContent.removePrefix("\uFEFF")}", Charsets.UTF_8)
+                        }
+                        txtFile.name == cleanFilename -> txtFile
+                        else -> buildStagingFile(cleanFilename).also { dst ->
+                            stagedNovelFile = dst
+                            txtFile.copyTo(dst, overwrite = true)
                         }
                     }
 

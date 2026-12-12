@@ -240,6 +240,7 @@ object NovelDownloadManager {
         manga: Manga,
         chapter: Chapter,
         source: Source,
+        file: File,
         cleanText: String,
     ) {
         lateinit var translationJob: Job
@@ -265,6 +266,7 @@ object NovelDownloadManager {
                             )
                         }
                     }
+                    uploadNovelChapterInBackground(manga, chapter, file, translatedText)
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -278,11 +280,16 @@ object NovelDownloadManager {
         translationJob.start()
     }
 
-    private fun uploadNovelChapterInBackground(manga: Manga, chapter: Chapter, file: File) {
+    private fun uploadNovelChapterInBackground(
+        manga: Manga,
+        chapter: Chapter,
+        file: File,
+        translatedText: String? = null,
+    ) {
         scope.launch {
             runCatching {
                 Injekt.get<eu.kanade.tachiyomi.data.telegram.TelegramCloudManager>()
-                    .uploadNovelChapter(manga, chapter, file)
+                    .uploadNovelChapter(manga, chapter, file, translatedText)
             }.onFailure { error ->
                 logcat(LogPriority.WARN, error) { "Novel chapter is saved locally, but Telegram upload failed" }
             }
@@ -341,10 +348,12 @@ object NovelDownloadManager {
                     manga = manga,
                     chapter = chapter,
                     source = source,
+                    file = file,
                     cleanText = cleanText,
                 )
+            } else {
+                uploadNovelChapterInBackground(manga, chapter, file, translatedText)
             }
-            uploadNovelChapterInBackground(manga, chapter, file)
 
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
