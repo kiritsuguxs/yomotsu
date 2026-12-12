@@ -72,7 +72,9 @@ import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-class TelegramCloudManagerScreen : Screen() {
+class TelegramCloudManagerScreen(
+    private val initialTopicTargetWork: Pair<Long, String>? = null,
+) : Screen() {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -90,7 +92,7 @@ class TelegramCloudManagerScreen : Screen() {
         var isSyncing by remember { mutableStateOf(false) }
         val expandedMap = remember { mutableStateMapOf<String, Boolean>() }
         var mangaToDelete by remember { mutableStateOf<CloudManga?>(null) }
-        var topicTargetWork by remember { mutableStateOf<Pair<Long, String>?>(null) }
+        var topicTargetWork by remember { mutableStateOf(initialTopicTargetWork) }
         var workDestinationsVersion by remember { mutableStateOf(0) }
         val localQueue by cloudManager.localUploadQueue.collectAsState()
         val isLocalQueueRunning by cloudManager.isLocalQueueRunning.collectAsState()

@@ -233,6 +233,7 @@
     <string name="pref_telegram_delete_local_summary">Frees up device space once chapter is saved in cloud</string>
     <string name="pref_telegram_cloud_manager">Cloud Manga and Topic Manager</string>
     <string name="pref_telegram_cloud_manager_summary">Review manga/manhwa uploads and choose each work's topic. In a topics-enabled group, a topic is created on the first upload.</string>
+    <string name="telegram_cloud_choose_destination">Choose Telegram destination</string>
     <string name="label_yomotsu_profile">Yomotsu Profile</string>
     <string name="telegram_cloud_syncing">Syncing with Telegram Cloud…</string>
     <string name="telegram_cloud_sync_completed">Sync completed! %1$d manga synced.</string>

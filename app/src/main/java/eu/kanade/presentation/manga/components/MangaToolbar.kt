@@ -50,6 +50,7 @@ fun MangaToolbar(
     isAnime: Boolean = false,
     mangaDescription: String = "",
     mangaGenresText: String = "",
+    onClickTelegramDestination: (() -> Unit)? = null,
 
     // For action mode
     actionModeCounter: Int,
@@ -168,6 +169,14 @@ fun MangaToolbar(
                             AppBar.OverflowAction(
                                 title = stringResource(MR.strings.action_share),
                                 onClick = onClickShare,
+                            ),
+                        )
+                    }
+                    if (!isAnime && onClickTelegramDestination != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.telegram_cloud_choose_destination),
+                                onClick = onClickTelegramDestination,
                             ),
                         )
                     }

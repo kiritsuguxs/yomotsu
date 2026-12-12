@@ -49,6 +49,7 @@ import eu.kanade.presentation.manga.components.DeleteChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
+import eu.kanade.presentation.more.settings.screen.TelegramCloudManagerScreen
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
@@ -233,6 +234,13 @@ class MangaScreen(
                 navigator.push(MigrationConfigScreen(successState.manga.id))
             }.takeIf { successState.manga.favorite },
             onEditNotesClicked = { navigator.push(MangaNotesScreen(manga = successState.manga)) },
+            onClickTelegramDestination = {
+                navigator.push(
+                    TelegramCloudManagerScreen(
+                        initialTopicTargetWork = (successState.manga.id to successState.manga.title),
+                    ),
+                )
+            }.takeIf { !isAnime },
             onClickManageMergeSources = viewModel::showManageSourcesDialog.takeIf { successState.isMerged },
             onSelectMergeSource = viewModel::selectMergeSource.takeIf { successState.isMerged },
             onSplitMergeSource = { sourceId: Long -> viewModel.splitMergeSources(listOf(sourceId)) }.takeIf { successState.isMerged },

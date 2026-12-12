@@ -927,6 +927,7 @@
     <string name="pref_telegram_delete_local_summary">Libera espacio en el dispositivo una vez guardado en la nube</string>
     <string name="pref_telegram_cloud_manager">Gestor de Manga y Temas en la Nube</string>
     <string name="pref_telegram_cloud_manager_summary">Revisa los envíos de manga/manhwa y elige el tema de cada obra. En grupos con temas, se crea uno con el primer envío.</string>
+    <string name="telegram_cloud_choose_destination">Elegir destino en Telegram</string>
     <string name="tg_cloud_status_pending">Configuración incompleta; ejecuta el asistente</string>
     <string name="tg_cloud_status_verified">Bot verificado (@%1$s)</string>
     <string name="tg_cloud_status_client_ready">Cliente de envío de Telegram listo</string>

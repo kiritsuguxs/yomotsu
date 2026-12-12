@@ -961,6 +961,7 @@
     <string name="pref_telegram_delete_local_summary">Libera espaço no dispositivo assim que o capítulo for salvo na nuvem</string>
     <string name="pref_telegram_cloud_manager">Gerenciador de Mangás e Tópicos da Nuvem</string>
     <string name="pref_telegram_cloud_manager_summary">Acompanhe os envios de mangás/manhwas e escolha o tópico de cada obra. Em grupos com tópicos, um tópico é criado no primeiro envio.</string>
+    <string name="telegram_cloud_choose_destination">Escolher destino no Telegram</string>
     <string name="label_yomotsu_profile">Perfil Yomotsu</string>
     <string name="theme_onyx">Ônix</string>
     <string name="theme_twilight">Crepúsculo</string>
