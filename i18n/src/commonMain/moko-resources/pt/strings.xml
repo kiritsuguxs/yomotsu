@@ -234,7 +234,7 @@
     <string name="action_open_in_web_view">Abrir em WebView</string>
     <string name="pref_skip_read_chapters">Ignorar capítulos marcados como lido</string>
     <string name="no_more_results">Sem mais resultados</string>
-    <string name="local_source">Fonte local</string>
+    <string name="local_source">Fonte Local</string>
     <string name="other_source">Outras</string>
     <string name="action_global_search_hint">Pesquisa global…</string>
     <string name="latest">Mais recente</string>

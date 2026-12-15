@@ -43,7 +43,7 @@ class LocalAnimeSource(
     @Suppress("PrivatePropertyName")
     private val LatestFilters = AnimeFilterList(AnimeOrderBy.Latest(context))
 
-    override val name: String = "Local anime"
+    override val name: String = "Local Anime"
 
     override val id: Long = ID
 
