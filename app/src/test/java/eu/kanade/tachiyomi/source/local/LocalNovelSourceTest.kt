@@ -1,17 +1,34 @@
 package eu.kanade.tachiyomi.source.local
 
 import android.content.Context
+import android.net.Uri
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.source.model.FilterList
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.source.local.LocalNovelSource
 
 class LocalNovelSourceTest {
+
+    @BeforeEach
+    fun mockUriPathEncoding() {
+        mockkStatic(Uri::class)
+        every { Uri.encode(any()) } answers { firstArg() }
+        every { Uri.decode(any()) } answers { firstArg() }
+    }
+
+    @AfterEach
+    fun unmockUriPathEncoding() {
+        unmockkStatic(Uri::class)
+    }
 
     @Test
     fun `work with chapter subfolders at novels root stays a single work`() = runBlocking {
