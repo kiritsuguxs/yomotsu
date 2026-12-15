@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Yomotsu — AI-Translated Manga, Light Novel, and Anime Hub</title>
+  <title data-pt-text="Yomotsu — Mangás, light novels e animes com tradução por IA">Yomotsu — AI-Translated Manga, Light Novel, and Anime Hub</title>
   <meta name="description" content="Yomotsu is an all-in-one manga, manhwa, light novel, and anime hub for Android with Smart TV (Chromecast) streaming, hardware-accelerated MPV player, and Telegram Cloud.">
   <meta name="keywords" content="Yomotsu, manga reader, anime player, anime, chromecast, smart tv, manga translator, ai translation, manhwa, webtoon, Android">
   <meta name="theme-color" content="#09080e">
@@ -65,7 +65,7 @@
       -webkit-font-smoothing: antialiased;
       line-height: 1.6;
       overflow-x: hidden;
-      background-image: 
+      background-image:
         radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.12) 0%, transparent 40%),
         radial-gradient(circle at 85% 60%, rgba(6, 182, 212, 0.08) 0%, transparent 45%);
     }
@@ -154,7 +154,7 @@
     }
     h1 {
       margin: 0;
-      font-size: clamp(2.8rem, 5.5vw, 4.8rem);
+      font-size: clamp(2rem, 4.5vw, 3.6rem);
       line-height: 1.04;
       letter-spacing: -0.04em;
       font-weight: 900;
@@ -379,15 +379,7 @@
       color: var(--text-muted);
       font-weight: 500;
     }
-    .hero-logo {
-      position: absolute;
-      z-index: 3;
-      right: 10px;
-      bottom: -15px;
-      border-radius: 24px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px var(--primary-glow);
-      border: 2px solid rgba(139, 92, 246, 0.4);
-    }
+
 
     /* Steps */
     .how {
@@ -615,8 +607,34 @@
     .footer a:hover { color: #ffffff; }
 
     /* Responsive */
+    .gallery { padding-block: 0 80px; }
+    .gallery-hint { color: var(--text-soft); margin: 12px 0 28px; }
+    .screens {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 280px));
+      gap: 24px;
+      justify-content: center;
+    }
+    .screens a { text-align: center; font-weight: 600; color: var(--text-soft); }
+    .screens img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--border-hover);
+      border-radius: 22px;
+      margin-bottom: 14px;
+    }
+    .screens a:hover img, .screens a:focus-visible img { border-color: var(--accent-light); }
+    .comparison-header { flex-wrap: wrap; gap: 6px; }
+    .hero > *, .steps > *, .grid > * { min-width: 0; }
+    .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .facts li { padding-right: 8px; }
+    .footer > div { flex-wrap: wrap; justify-content: center; }
+    .orb { max-width: 100%; }
     @media (max-width: 960px) {
-      .hero { grid-template-columns: 1fr; padding-block: 50px 70px; }
+      .topbar nav { gap: 12px; }
+      .topbar nav > a[href^="#"] { display: none; }
+      .hero { grid-template-columns: minmax(0, 1fr); padding-block: 50px 70px; }
       .wide { flex-direction: column; align-items: flex-start; gap: 16px; }
       .grid { grid-template-columns: repeat(2, 1fr); }
       .engine-list { grid-template-columns: repeat(3, 1fr); }
@@ -624,8 +642,27 @@
     }
     @media (max-width: 680px) {
       .shell { width: min(100% - 32px, 1180px); }
+      .topbar { height: 68px; }
       .topbar nav > a:not(.nav-download) { display: none; }
-      .facts { flex-wrap: wrap; gap: 16px; }
+      .brand { font-size: 1.06rem; gap: 6px; }
+      .brand img { width: 32px; height: 32px; }
+      .nav-download { padding: 9px 12px; font-size: .82rem; }
+      .hero { padding-block: 32px 54px; gap: 32px; }
+      .visual { min-height: 0; }
+      .actions .button { flex: 1 1 135px; padding-inline: 8px; text-align: center; }
+      .comparison-card { width: min(390px, 100%); padding: 12px; }
+      .comparison-header { font-size: .7rem; padding-inline: 0; }
+      .screens {
+        grid-template-columns: repeat(3, min(75vw, 264px));
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        justify-content: start;
+        gap: 16px;
+        padding-bottom: 16px;
+      }
+      .screens a { scroll-snap-align: start; }
+      .footer > div { gap: 14px; }
+      .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
       .facts li { min-width: 120px; border: 0; padding: 0; }
       .steps { grid-template-columns: 1fr; }
       .grid { grid-template-columns: 1fr; }
@@ -634,19 +671,31 @@
       .cta { padding: 36px 24px; }
       .light { width: 100%; text-align: center; }
     }
+    @media (max-width: 380px) {
+      .topbar .brand span { display: none; }
+      .topbar nav { gap: 6px; }
+      .eyebrow { letter-spacing: .06em; font-size: .69rem; }
+      .button { padding-inline: 14px; }
+    }
   </style>
+  <link rel="stylesheet" href="./language.css">
+  <script defer src="./language.js"></script>
 </head>
 <body>
   <header class="topbar shell">
-    <a class="brand" href="#top" aria-label="Yomotsu — Home">
+    <a class="brand" href="#top" aria-label="Yomotsu — Home" data-pt-aria-label="Yomotsu — Início">
       <img src="./icon.png" alt="" width="42" height="42">
       <span>Yomotsu</span>
     </a>
-    <nav aria-label="Main navigation">
-      <a href="#how-it-works">How it works</a>
-      <a href="#features">Features</a>
-      <a href="./help.html">Help</a>
-      <a class="nav-download" href="https://github.com/kiritsuguxs/yomotsu/releases/latest">Download APK</a>
+    <nav aria-label="Main navigation" data-pt-aria-label="Navegação principal">
+      <select id="language" aria-label="Language" data-pt-aria-label="Idioma" hidden>
+        <option value="en" lang="en">EN</option>
+        <option value="pt-BR" lang="pt-BR">PT-BR</option>
+      </select>
+      <a href="#how-it-works" data-pt-text="Como funciona">How it works</a>
+      <a href="#features" data-pt-text="Recursos">Features</a>
+      <a href="./help.html" data-pt-text="Ajuda">Help</a>
+      <a class="nav-download" href="https://github.com/kiritsuguxs/yomotsu/releases/latest" data-pt-text="Baixar APK">Download APK</a>
     </nav>
   </header>
 
@@ -654,38 +703,38 @@
     <!-- Hero Section -->
     <section class="hero shell" id="top">
       <div>
-        <p class="eyebrow"><i></i> Manga, Light Novel & Anime Hub</p>
-        <h1>Your entertainment doesn't stop at language barriers.</h1>
-        <p class="hero-text">Read manga, manhwa, and novels with real-time AI translation, and stream anime on your phone or TV via Google Cast (Chromecast).</p>
+        <p class="eyebrow"><i></i> <span data-pt-text="Mangás, light novels e animes">Manga, Light Novel & Anime Hub</span></p>
+        <h1 data-pt-text="Leia mangás no seu idioma.">Read manga in your language.</h1>
+        <p class="hero-text" data-pt-text="Traduza mangás, manhwas e novels enquanto lê. Assista a animes no celular ou transmita para a TV pelo Google Cast.">Read manga, manhwa, and novels with real-time AI translation, and stream anime on your phone or TV via Google Cast (Chromecast).</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/kiritsuguxs/yomotsu/releases/latest">Download Yomotsu ↗</a>
-          <a class="button secondary" href="https://github.com/kiritsuguxs/yomotsu">View on GitHub</a>
+          <a class="button primary" href="https://github.com/kiritsuguxs/yomotsu/releases/latest" data-pt-text="Baixar Yomotsu">Download Yomotsu</a>
+          <a class="button secondary" href="https://github.com/kiritsuguxs/yomotsu" data-pt-text="Ver no GitHub">View on GitHub</a>
         </div>
         <ul class="facts">
-          <li><strong>Android 8+</strong><span>Compatibility</span></li>
-          <li><strong>Google Cast</strong><span>Native Smart TV</span></li>
-          <li><strong>Universal</strong><span>AI Translation</span></li>
-          <li><strong>5 Options</strong><span>AI Engines</span></li>
+          <li><strong>Android 8+</strong><span data-pt-text="Compatibilidade">Compatibility</span></li>
+          <li><strong>Google Cast</strong><span data-pt-text="Transmissão para TV">Native Smart TV</span></li>
+          <li><strong>Offline</strong><span data-pt-text="Reconhecimento de texto">Text recognition</span></li>
+          <li><strong data-pt-text="5 opções">5 options</strong><span data-pt-text="Tradução">Translation</span></li>
         </ul>
       </div>
 
-      <div class="visual" aria-label="Manga translation comparison before and after">
+      <div class="visual" aria-label="Manga translation comparison before and after" data-pt-aria-label="Comparação do mangá antes e depois da tradução">
         <div class="orb"></div>
         <div class="comparison-card">
           <div class="comparison-header">
-            <span class="status">Real-Time Translation</span>
-            <span class="compare-badge">RAW ➔ English</span>
+            <span class="status" data-pt-text="Prévia da tradução">Translation preview</span>
+            <span class="compare-badge">EN → PT-BR</span>
           </div>
           <div class="comparison-container" id="mangaCompare" style="--compare-pos: 50%;">
             <!-- Translated Image (Base) -->
-            <img src="./assets/manga_pt.jpg" alt="Translated Page" class="compare-img compare-after" draggable="false">
-            
+            <img src="./assets/manga_pt.jpg" alt="Translated page in Brazilian Portuguese" data-pt-alt="Página traduzida para português do Brasil" class="compare-img compare-after" draggable="false">
+
             <!-- Original Image (Overlaid and clipped by slider) -->
-            <img src="./assets/manga_en.jpg" alt="Original RAW Page" class="compare-img compare-before" draggable="false">
+            <img src="./assets/manga_en.jpg" alt="Original page in English" data-pt-alt="Página original em inglês" class="compare-img compare-before" draggable="false">
 
             <!-- Floating badges -->
             <div class="badge-tag tag-left">Original</div>
-            <div class="badge-tag tag-right">AI Translated</div>
+            <div class="badge-tag tag-right" data-pt-text="Tradução por IA">AI Translated</div>
 
             <!-- Divider line and handle -->
             <div class="slider-divider">
@@ -700,43 +749,59 @@
             </div>
 
             <!-- Invisible range slider covering the area -->
-            <input type="range" min="0" max="100" value="50" class="compare-slider" id="compareSlider" aria-label="Drag to compare before and after">
+            <input type="range" min="0" max="100" value="50" class="compare-slider" id="compareSlider" aria-label="Drag to compare before and after" data-pt-aria-label="Arraste para comparar antes e depois">
           </div>
-          <div class="comparison-footer" style="display:flex; flex-direction:column; gap:6px; align-items:center; text-align:center;">
-            <span>↔️ Drag to compare Before & After</span>
-            <span style="font-size:0.8rem; opacity:0.8; font-weight:400;">🇧🇷 <i>Demo by Brazilian author (Translating to Portuguese) • App UI is fully available in English & 40+ languages</i></span>
-          </div>
+          <div class="comparison-footer" data-pt-text="Arraste para comparar o inglês com o português">Drag to compare the English and Portuguese pages</div>
         </div>
-        <img class="hero-logo" src="./icon.png" alt="Yomotsu Logo" width="96" height="96">
       </div>
     </section>
 
     <!-- How it works -->
     <section class="how shell" id="how-it-works">
-      <p class="eyebrow"><i></i> Simple from start to finish</p>
-      <h2>From raw chapters to translated reading.</h2>
+      <p class="eyebrow"><i></i> <span data-pt-text="Como funciona">Simple from start to finish</span></p>
+      <h2 data-pt-text="Do capítulo original à tradução">From raw chapters to translated reading.</h2>
       <div class="steps">
         <article class="step">
-          <span class="num">STEP 01</span>
+          <span class="num" data-pt-text="PASSO 01">STEP 01</span>
           <div>
-            <h3>Open the chapter</h3>
-            <p>Read normally using single-page, double-page, or continuous webtoon mode.</p>
+            <h3 data-pt-text="Abra o capítulo">Open the chapter</h3>
+            <p data-pt-text="Escolha entre página simples, página dupla e rolagem contínua no modo webtoon.">Read normally using single-page, double-page, or continuous webtoon mode.</p>
           </div>
         </article>
         <article class="step">
-          <span class="num">STEP 02</span>
+          <span class="num" data-pt-text="PASSO 02">STEP 02</span>
           <div>
-            <h3>Start translation</h3>
-            <p>Yomotsu detects dialogue inside speech bubbles using Computer Vision (OCR).</p>
+            <h3 data-pt-text="Inicie a tradução">Start translation</h3>
+            <p data-pt-text="O Yomotsu usa reconhecimento óptico de caracteres (OCR) para identificar as falas nos balões.">Yomotsu detects dialogue inside speech bubbles using Computer Vision (OCR).</p>
           </div>
         </article>
         <article class="step">
-          <span class="num">STEP 03</span>
+          <span class="num" data-pt-text="PASSO 03">STEP 03</span>
           <div>
-            <h3>Keep reading</h3>
-            <p>Original artwork is restored and translations are automatically typeset into place.</p>
+            <h3 data-pt-text="Continue a leitura">Keep reading</h3>
+            <p data-pt-text="O app recompõe o fundo e ajusta o texto traduzido ao espaço de cada balão.">Original artwork is restored and translations are automatically typeset into place.</p>
           </div>
         </article>
+      </div>
+    </section>
+
+    <section class="gallery shell" id="screenshots">
+      <p class="eyebrow"><i></i> <span data-pt-text="Por dentro do Yomotsu">Inside Yomotsu</span></p>
+      <h2 data-pt-text="Telas do aplicativo">A look at the app</h2>
+      <p class="gallery-hint" data-pt-text="Toque em uma imagem para ampliar.">Open a screenshot to see it in full size. The app is shown in Portuguese.</p>
+      <div class="screens">
+        <a href="./assets/traducoes_ocr.jpg">
+          <img src="./assets/traducoes_ocr.jpg" width="691" height="1386" loading="lazy" alt="">
+          <span data-pt-text="Configurações de tradução">Translation settings</span>
+        </a>
+        <a href="./assets/traducoes_llm.jpg">
+          <img src="./assets/traducoes_llm.jpg" width="691" height="1386" loading="lazy" alt="">
+          <span data-pt-text="Tradução de novels e OCR">Novel translation and OCR</span>
+        </a>
+        <a href="./assets/telegram_cloud.jpg">
+          <img src="./assets/telegram_cloud.jpg" width="691" height="1386" loading="lazy" alt="">
+          <span data-pt-text="Nuvem Telegram">Telegram Cloud</span>
+        </a>
       </div>
     </section>
 
@@ -745,72 +810,72 @@
       <div class="shell">
         <div class="wide">
           <div>
-            <p class="eyebrow"><i></i> Built for readers and anime fans</p>
-            <h2>More immersion. Fewer barriers.</h2>
+            <p class="eyebrow"><i></i> <span data-pt-text="Para quem lê e assiste">Built for readers and anime fans</span></p>
+            <h2 data-pt-text="Leitura, reprodução e muito mais">Reading, streaming and more</h2>
           </div>
-          <p>Yomotsu brings together manga, webnovels, and anime streaming with cutting-edge AI and cloud synchronization.</p>
+          <p data-pt-text="Leia offline, transmita episódios para a TV ou salve capítulos no Telegram.">Read offline, cast episodes to your TV or save chapters to Telegram.</p>
         </div>
 
         <div class="grid">
           <article class="card">
             <span>01</span>
-            <h3>Anime & Google Cast</h3>
-            <p>Hardware-accelerated MPV player and native Smart TV (Chromecast) casting with in-app phone remote control.</p>
+            <h3 data-pt-text="Animes e Google Cast">Anime & Google Cast</h3>
+            <p data-pt-text="O player MPV usa aceleração de hardware. Transmita para a TV pelo Chromecast e controle a reprodução pelo celular.">Hardware-accelerated MPV player and native Smart TV (Chromecast) casting with in-app phone remote control.</p>
           </article>
           <article class="card">
             <span>02</span>
-            <h3>4-Language OCR</h3>
-            <p>High-precision optical character recognition for Japanese, Korean, Chinese, and English directly from pages.</p>
+            <h3 data-pt-text="OCR offline">Offline OCR</h3>
+            <p data-pt-text="Reconheça textos no celular com ML Kit, PaddleOCR ou Manga OCR. Alguns modelos precisam ser baixados.">Recognize text on your phone with ML Kit, PaddleOCR or Manga OCR. Some models require a download.</p>
           </article>
           <article class="card">
             <span>03</span>
-            <h3>Five AI Translators</h3>
-            <p>Choose from state-of-the-art neural models: Gemini, Groq, DeepL, Google Translate, and offline ML Kit.</p>
+            <h3 data-pt-text="Opções de tradução">Translation options</h3>
+            <p data-pt-text="Escolha entre Gemini, Groq, DeepL, Google Tradutor e a tradução offline do ML Kit.">Choose Gemini, Groq, DeepL, Google Translate or offline translation with ML Kit.</p>
           </article>
           <article class="card">
             <span>04</span>
-            <h3>Context & Consistency</h3>
-            <p>Series-level smart glossary and context memory preserve character names, skills, and recurring terminology.</p>
+            <h3 data-pt-text="Contexto e consistência">Context & Consistency</h3>
+            <p data-pt-text="O glossário e a memória de tradução de cada obra ajudam a manter os nomes de personagens, habilidades e termos recorrentes.">Series-level smart glossary and context memory preserve character names, skills, and recurring terminology.</p>
           </article>
           <article class="card">
             <span>05</span>
-            <h3>Smart Typesetting</h3>
-            <p>Automatic bubble text grouping, font size scaling, hyphenation, and line wrapping for seamless readability.</p>
+            <h3 data-pt-text="Ajuste de texto">Smart Typesetting</h3>
+            <p data-pt-text="O app agrupa as linhas de cada balão e ajusta o tamanho da fonte, a hifenização e as quebras de linha.">Automatic bubble text grouping, font size scaling, hyphenation, and line wrapping for seamless readability.</p>
           </article>
           <article class="card">
             <span>06</span>
-            <h3>AI Inpainting Text Removal</h3>
-            <p>Advanced inpainting erases original dialogue and reconstructs background artwork without ugly flat boxes.</p>
+            <h3 data-pt-text="Remoção de texto">Text removal</h3>
+            <p data-pt-text="O Yomotsu apaga a fala original e recompõe o fundo antes de inserir a tradução.">Yomotsu removes the original dialogue and fills in the background before adding the translation.</p>
           </article>
           <article class="card">
             <span>07</span>
-            <h3>Light Novel Reader</h3>
-            <p>Immersive Kindle-style text reading with customizable typography and ultra-realistic neural TTS narration.</p>
+            <h3 data-pt-text="Leitor de light novels">Light Novel Reader</h3>
+            <p data-pt-text="Personalize a fonte e ouça os capítulos com a leitura em voz alta.">Immersive Kindle-style text reading with customizable typography and ultra-realistic neural TTS narration.</p>
           </article>
           <article class="card">
             <span>08</span>
-            <h3>Telegram Cloud</h3>
-            <p>Unlimited cloud storage in your personal Telegram channel to back up libraries and save local device space.</p>
+            <h3 data-pt-text="Nuvem Telegram">Telegram Cloud</h3>
+            <p data-pt-text="Salve capítulos no Telegram e organize as obras por tópicos em um grupo.">Save chapters to Telegram and organize your collection by topic in a group.</p>
           </article>
           <article class="card">
             <span>09</span>
-            <h3>Episode Downloads</h3>
-            <p>Download full anime episodes directly in-app with a dedicated download manager for offline viewing.</p>
+            <h3 data-pt-text="Download de episódios">Episode Downloads</h3>
+            <p data-pt-text="Baixe episódios pelo gerenciador do aplicativo para assistir offline.">Download full anime episodes directly in-app with a dedicated download manager for offline viewing.</p>
           </article>
           <article class="card">
             <span>10</span>
-            <h3>Profile & Progression</h3>
-            <p>20 anime avatars, 20 HD themed banners, dynamic rank borders, and detailed reading/watching statistics.</p>
+            <h3 data-pt-text="Perfil e progresso">Profile & Progression</h3>
+            <p data-pt-text="Escolha entre 20 avatares e 20 banners temáticos, personalize a borda do perfil e acompanhe suas estatísticas.">20 anime avatars, 20 HD themed banners, dynamic rank borders, and detailed reading/watching statistics.</p>
           </article>
           <article class="card">
             <span>11</span>
-            <h3>Private Extensions</h3>
-            <p>Expanded catalog of manga, novel, and anime extensions isolated securely and effortlessly.</p>
+            <h3 data-pt-text="Extensões">Extensions</h3>
+            <p data-pt-text="Adicione fontes de mangás, novels e animes por meio de repositórios de extensões de sua confiança.">Add sources for manga, novels and anime from extension repositories you trust.</p>
           </article>
           <article class="card">
             <span>12</span>
-            <h3>Individual Bubble Editing</h3>
-            <p>Tap any speech bubble in the reader to edit the translated text or trigger an instant re-translation.</p>
+            <h3 data-pt-text="Edição por balão">Individual Bubble Editing</h3>
+            <p data-pt-text="Toque em um balão para editar o texto ou traduzir apenas aquela fala de novo.">Tap any speech bubble in the reader to edit the translated text or trigger an instant re-translation.</p>
           </article>
         </div>
       </div>
@@ -818,14 +883,14 @@
 
     <!-- Engines -->
     <section class="engines shell">
-      <p class="eyebrow"><i></i> Flexible & Open</p>
-      <h2>Integrated translation engines</h2>
+      <p class="eyebrow"><i></i> <span data-pt-text="Você escolhe">Flexible & Open</span></p>
+      <h2 data-pt-text="Tradutores integrados">Integrated translation engines</h2>
       <div class="engine-list">
-        <span>Gemini<small>Google AI API</small></span>
-        <span>Groq<small>Ultra-Fast LLMs</small></span>
-        <span>DeepL<small>API Free & Pro</small></span>
-        <span>Google<small>Cloud Translate</small></span>
-        <span>ML Kit<small>100% On-Device</small></span>
+        <span>Gemini<small data-pt-text="API do Google AI">Google AI API</small></span>
+        <span>Groq<small data-pt-text="Modelos de linguagem">Ultra-Fast LLMs</small></span>
+        <span>DeepL<small data-pt-text="API Free e Pro">API Free & Pro</small></span>
+        <span>Google<small data-pt-text="Tradutor">Translate</small></span>
+        <span>ML Kit<small data-pt-text="100% no aparelho">100% On-Device</small></span>
       </div>
     </section>
 
@@ -833,11 +898,11 @@
     <section class="shell">
       <div class="cta">
         <div>
-          <p class="eyebrow"><i></i> Ready to start</p>
-          <h2>Experience Yomotsu today.</h2>
-          <p>Download the latest release and enjoy your favorite titles without language barriers.</p>
+          <p class="eyebrow"><i></i> <span data-pt-text="Tudo pronto?">Ready to start</span></p>
+          <h2 data-pt-text="Experimente o Yomotsu">Experience Yomotsu today.</h2>
+          <p data-pt-text="Baixe a versão mais recente e leia suas obras favoritas no seu idioma.">Download the latest release and enjoy your favorite titles without language barriers.</p>
         </div>
-        <a class="button light" href="https://github.com/kiritsuguxs/yomotsu/releases/latest">Download Official APK ↗</a>
+        <a class="button light" href="https://github.com/kiritsuguxs/yomotsu/releases/latest" data-pt-text="Baixar APK oficial">Download Official APK</a>
       </div>
     </section>
   </main>
@@ -847,12 +912,12 @@
       <img src="./icon.png" alt="" width="36" height="36">
       <span>Yomotsu</span>
     </a>
-    <p>Manga, light novel, and anime hub with real-time AI translation.</p>
+    <p data-pt-text="Mangás, light novels e animes com tradução por IA.">Manga, light novel, and anime hub with real-time AI translation.</p>
     <div>
-      <a href="./help.html">Help</a>
-      <a href="./privacy.html">Privacy</a>
+      <a href="./help.html" data-pt-text="Ajuda">Help</a>
+      <a href="./privacy.html" data-pt-text="Privacidade">Privacy</a>
       <a href="https://github.com/kiritsuguxs/yomotsu">GitHub</a>
-      <a href="https://github.com/kiritsuguxs/yomotsu/blob/main/LICENSE">License</a>
+      <a href="https://github.com/kiritsuguxs/yomotsu/blob/main/LICENSE" data-pt-text="Licença">License</a>
     </div>
   </footer>
 

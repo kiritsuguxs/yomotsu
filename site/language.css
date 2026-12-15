@@ -1,0 +1,23 @@
+html { scroll-padding-top: 100px; }
+#language {
+  color-scheme: dark;
+  color: #f8fafc;
+  background: #161125;
+  font: 600 .85rem system-ui, sans-serif;
+  border: 1px solid #654998;
+  border-radius: 12px;
+  min-height: 40px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+:focus-visible { outline: 2px solid #67e8f9; outline-offset: 3px; }
+@media (max-width: 680px) {
+  .docs .topbar { position: static; flex-wrap: wrap; padding-block: 14px; gap: 8px; }
+  .docs .topbar nav { flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  .docs .topbar nav a { padding-block: 6px; }
+  .engine-list > span { min-width: 0; padding: 18px 8px; overflow-wrap: anywhere; }
+  #language { padding-inline: 4px; font-size: .8rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
