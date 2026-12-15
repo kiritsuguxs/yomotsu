@@ -71,8 +71,34 @@ class LocalNovelSourceTest {
         assertEquals(listOf("Example Novel"), results.map { it.title })
     }
 
-    private fun localSource(root: UniFile): LocalNovelSource {
+    @Test
+    fun `popular and latest open New from localnovel even with an identical download path`() = runBlocking {
+        fun rootWithBook(text: String): UniFile {
+            val root = directory("root")
+            val work = directory("New")
+            val file = textFile("001.txt")
+            every { root.listFiles() } returns arrayOf(work)
+            every { root.findFile("New") } returns work
+            every { work.lastModified() } returns 1L
+            every { work.listFiles() } returns arrayOf(file)
+            every { work.findFile("001.txt") } returns file
+            every { file.openInputStream() } answers { text.byteInputStream() }
+            return root
+        }
+        val source = localSource(rootWithBook("download"), rootWithBook("manual"))
+        for (page in listOf(source.getPopularManga(1), source.getLatestUpdates(1))) {
+            assertEquals(listOf("New", "New"), page.mangas.map { it.title })
+            val texts = page.mangas.associate { book ->
+                val update = source.getMangaUpdate(book, emptyList(), true, true)
+                book.url to source.getChapterText(book.url, update.chapters.single().url)
+            }
+            assertEquals(mapOf("New" to "download", ".localnovel/New" to "manual"), texts)
+        }
+    }
+
+    private fun localSource(root: UniFile, local: UniFile? = null): LocalNovelSource {
         val storageManager = mockk<StorageManager>()
+        every { storageManager.getLocalNovelSourceDirectory() } returns local
         every { storageManager.getNovelDownloadsDirectory() } returns root
         return LocalNovelSource(mockk<Context>(), storageManager)
     }

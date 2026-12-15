@@ -25,7 +25,7 @@ import tachiyomi.domain.storage.service.StorageManager
 import java.io.IOException
 import java.util.Locale
 
-/** A read-only novel source backed by chapters saved in the app's novels directory. */
+/** A read-only novel source backed by manual imports and downloaded chapters. */
 class LocalNovelSource(
     private val context: Context,
     private val storageManager: StorageManager,
@@ -109,10 +109,15 @@ class LocalNovelSource(
     }
 
     private fun findWorkDirectories(): List<WorkDirectory> {
-        val root = storageManager.getNovelDownloadsDirectory() ?: return emptyList()
+        val local = storageManager.getLocalNovelSourceDirectory()?.let { scanRoot(it, LOCAL_PREFIX) }.orEmpty()
+        val downloads = storageManager.getNovelDownloadsDirectory()?.let { scanRoot(it, "") }.orEmpty()
+        return local + downloads
+    }
+
+    private fun scanRoot(root: UniFile, prefix: String): List<WorkDirectory> {
         val rootDirectories = root.listFiles().orEmpty().filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
         val works = rootDirectories.flatMap { sourceDirectory ->
-            val sourcePath = sourceDirectory.name.orEmpty()
+            val sourcePath = prefix + sourceDirectory.name.orEmpty()
             val children = sourceDirectory.listFiles().orEmpty()
                 .filter { !it.name.orEmpty().startsWith('.') }
             val childDirectories = children.filter { it.isDirectory }
@@ -217,9 +222,10 @@ class LocalNovelSource(
     }
 
     private fun resolvePath(encodedPath: String): UniFile? {
-        val root = storageManager.getNovelDownloadsDirectory() ?: return null
-        var current = root
-        val segments = encodedPath.split('/').filter { it.isNotBlank() }.map { Uri.decode(it) }
+        val local = encodedPath.startsWith(LOCAL_PREFIX)
+        val root = if (local) storageManager.getLocalNovelSourceDirectory() else storageManager.getNovelDownloadsDirectory()
+        var current = root ?: return null
+        val segments = encodedPath.removePrefix(LOCAL_PREFIX).split('/').filter { it.isNotBlank() }.map { Uri.decode(it) }
         if (segments.isEmpty() || segments.any { it == "." || it == ".." }) return null
         for (segment in segments) {
             current = current.findFile(segment) ?: return null
@@ -251,6 +257,8 @@ class LocalNovelSource(
 
     companion object {
         const val ID = 9876543212L
+        // Hidden directories are excluded from scanning, so this cannot shadow an existing download.
+        private const val LOCAL_PREFIX = ".localnovel/"
         private const val EPUB_CHAPTER_ANCHOR = "#epub_ch="
         private val TEXT_EXTENSIONS = setOf("txt", "html", "htm")
         private val CHAPTER_DIRECTORY_NAME = Regex(
