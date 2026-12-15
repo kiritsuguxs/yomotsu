@@ -96,6 +96,22 @@ class LocalNovelSourceTest {
         }
     }
 
+    @Test
+    fun `empty local work appears in both tabs and search while hidden folders stay hidden`() = runBlocking {
+        val local = directory("localnovel")
+        val work = directory("New")
+        val hidden = directory(".hidden")
+        every { work.lastModified() } returns 1L
+        every { local.listFiles() } returns arrayOf(work, hidden)
+        every { local.findFile("New") } returns work
+        val source = localSource(directory("novels"), local)
+        val popular = source.getPopularManga(1).mangas
+        assertEquals(listOf("New"), popular.map { it.title })
+        assertEquals(listOf("New"), source.getLatestUpdates(1).mangas.map { it.title })
+        assertEquals(listOf("New"), source.getSearchManga(1, "new", FilterList()).mangas.map { it.title })
+        assertEquals(0, source.getMangaUpdate(popular.single(), emptyList(), true, true).chapters.size)
+    }
+
     private fun localSource(root: UniFile, local: UniFile? = null): LocalNovelSource {
         val storageManager = mockk<StorageManager>()
         every { storageManager.getLocalNovelSourceDirectory() } returns local

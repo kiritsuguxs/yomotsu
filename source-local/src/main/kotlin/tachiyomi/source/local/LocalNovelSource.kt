@@ -109,15 +109,18 @@ class LocalNovelSource(
     }
 
     private fun findWorkDirectories(): List<WorkDirectory> {
-        val local = storageManager.getLocalNovelSourceDirectory()?.let { scanRoot(it, LOCAL_PREFIX) }.orEmpty()
-        val downloads = storageManager.getNovelDownloadsDirectory()?.let { scanRoot(it, "") }.orEmpty()
+        // Each visible folder in localnovel is a work, including folders awaiting chapters.
+        val local = storageManager.getLocalNovelSourceDirectory()?.listFiles().orEmpty()
+            .filter { it.isDirectory && !it.name.isNullOrBlank() && !it.name.orEmpty().startsWith('.') }
+            .map { WorkDirectory(LOCAL_PREFIX + it.name.orEmpty(), it) }
+        val downloads = storageManager.getNovelDownloadsDirectory()?.let(::scanDownloads).orEmpty()
         return local + downloads
     }
 
-    private fun scanRoot(root: UniFile, prefix: String): List<WorkDirectory> {
+    private fun scanDownloads(root: UniFile): List<WorkDirectory> {
         val rootDirectories = root.listFiles().orEmpty().filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
         val works = rootDirectories.flatMap { sourceDirectory ->
-            val sourcePath = prefix + sourceDirectory.name.orEmpty()
+            val sourcePath = sourceDirectory.name.orEmpty()
             val children = sourceDirectory.listFiles().orEmpty()
                 .filter { !it.name.orEmpty().startsWith('.') }
             val childDirectories = children.filter { it.isDirectory }
