@@ -112,6 +112,11 @@ class LocalNovelSourceTest {
         assertEquals(0, source.getMangaUpdate(popular.single(), emptyList(), true, true).chapters.size)
     }
 
+    @Test
+    fun `source label displays only the local novel name`() {
+        assertEquals("Novels Local", localSource(directory("novels")).toString())
+    }
+
     private fun localSource(root: UniFile, local: UniFile? = null): LocalNovelSource {
         val storageManager = mockk<StorageManager>()
         every { storageManager.getLocalNovelSourceDirectory() } returns local

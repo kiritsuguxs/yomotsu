@@ -36,6 +36,8 @@ class LocalNovelSource(
     override val lang: String = "other"
     override val supportsLatest: Boolean = true
 
+    override fun toString() = name
+
     override suspend fun getPopularManga(page: Int): MangasPage = getSearchManga(page, "", FilterList())
 
     override suspend fun getLatestUpdates(page: Int): MangasPage = withIOContext {
