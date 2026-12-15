@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.source.local
 
 import android.content.Context
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.source.model.FilterList
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.source.local.LocalNovelSource
-import tachiyomi.source.model.FilterList
 
 class LocalNovelSourceTest {
 
