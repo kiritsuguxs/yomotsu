@@ -488,7 +488,9 @@ class TelegramSource(
         val cloudChapter = cloudManga.chapters.find { it.name.equals(chapterName, ignoreCase = true) }
             ?: return@withContext emptyList()
 
-        val chatId = resolveCloudChatId(mangaUrl, mangaTitle) ?: return@withContext emptyList()
+        val chatId = cloudChapter.chatId.takeIf { it != 0L }
+            ?: resolveCloudChatId(mangaUrl, mangaTitle)
+            ?: return@withContext emptyList()
 
         telegramCloudManager.showNotification("Telegram", "Baixando capítulo da nuvem...", ongoing = true)
         val downloadedPath = telegramCloudManager.downloadChapterFile(mangaTitle, cloudChapter, chatId, isNovel = cloudManga.isNovel)

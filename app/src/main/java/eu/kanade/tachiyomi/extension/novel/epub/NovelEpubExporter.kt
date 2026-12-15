@@ -7,7 +7,6 @@ import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.toast
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.chapter.model.Chapter
@@ -69,17 +68,11 @@ object NovelEpubExporter {
                 if (cleanPlain.isBlank()) continue
 
                 val finalText = if (preferTranslated) {
-                    try {
-                        NovelTranslator.translate(
-                            chapterId = chapter.id,
-                            text = cleanPlain,
-                            seriesTitle = manga.title,
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        cleanPlain
-                    }
+                    NovelTranslator.translate(
+                        chapterId = chapter.id,
+                        text = cleanPlain,
+                        seriesTitle = manga.title,
+                    )
                 } else {
                     cleanPlain
                 }

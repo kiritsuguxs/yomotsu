@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.os.ConfigurationCompat
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionFilterState
@@ -43,6 +46,7 @@ fun ExtensionFilterScreen(
             contentPadding = contentPadding,
             state = state,
             onClickLang = onClickToggle,
+            novels = titleRes == MR.strings.label_novels,
         )
     }
 }
@@ -52,15 +56,22 @@ private fun ExtensionFilterContent(
     contentPadding: PaddingValues,
     state: ExtensionFilterState.Success,
     onClickLang: (String) -> Unit,
+    novels: Boolean,
 ) {
     val context = LocalContext.current
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0]
+    val labels = remember(state.languages, locale, novels, context) {
+        extensionFilterLabels(state.languages, locale, novels) {
+            LocaleHelper.getSourceDisplayName(it, context)
+        }
+    }
     LazyColumn(
         contentPadding = contentPadding,
     ) {
         items(state.languages) { language ->
             SwitchPreferenceWidget(
                 modifier = Modifier.animateItem(),
-                title = LocaleHelper.getSourceDisplayName(language, context),
+                title = labels.getValue(language),
                 checked = language in state.enabledLanguages,
                 onCheckedChanged = { onClickLang(language) },
             )

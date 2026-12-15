@@ -34,6 +34,10 @@ import java.io.File
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
+class IncompleteNovelTranslationException : IllegalStateException(
+    "A tradução do capítulo ficou incompleta. Tente novamente.",
+)
+
 object NovelTranslator {
 
     private const val GEMINI_NOVEL_CONCURRENT_CHUNKS = 3
@@ -232,17 +236,23 @@ object NovelTranslator {
             }
         }
         val result = translatedChunks.joinToString("\n\n")
+        val completeResult = ensureCompleteTranslation(result, complete = !hadFailure.get())
 
         // Only persist to memory/disk cache when every non-blank chunk actually succeeded
-        if (!hadFailure.get() && result.isNotBlank()) {
-            translationCache[cacheKey] = result
+        if (completeResult.isNotBlank()) {
+            translationCache[cacheKey] = completeResult
             try {
-                File(cacheDir, "$cacheKey.txt").writeText(result)
+                File(cacheDir, "$cacheKey.txt").writeText(completeResult)
             } catch (e: Exception) {
                 logcat(throwable = e) { "Failed to write translation cache" }
             }
         }
-        result
+        completeResult
+    }
+
+    internal fun ensureCompleteTranslation(result: String, complete: Boolean): String {
+        if (!complete) throw IncompleteNovelTranslationException()
+        return result
     }
 
     private suspend fun translateChunkWithGlossary(

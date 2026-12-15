@@ -580,9 +580,10 @@ class NovelReaderActivity : ComponentActivity() {
                                 }
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (_: Exception) {
+                            } catch (e: Exception) {
                                 withContext(Dispatchers.Main) {
                                     state.isTranslating = false
+                                    toast(e.message ?: "Erro ao traduzir capítulo")
                                 }
                             }
                         } else {
