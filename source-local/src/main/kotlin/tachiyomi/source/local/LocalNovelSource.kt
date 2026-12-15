@@ -113,8 +113,20 @@ class LocalNovelSource(
         val rootDirectories = root.listFiles().orEmpty().filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
         val works = rootDirectories.flatMap { sourceDirectory ->
             val sourcePath = sourceDirectory.name.orEmpty()
-            val nestedWorks = sourceDirectory.listFiles().orEmpty()
-                .filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
+            val children = sourceDirectory.listFiles().orEmpty()
+                .filter { !it.name.orEmpty().startsWith('.') }
+            val childDirectories = children.filter { it.isDirectory }
+            val directChapters = findChapterFiles(sourceDirectory, sourcePath)
+            val hasChapterDirectories = childDirectories.any(::isChapterDirectory)
+
+            // A manually added work can store each chapter in its own folder directly below
+            // the work directory. Recognize that shape before interpreting those chapter
+            // folders as separate works.
+            if (directChapters.isNotEmpty() && hasChapterDirectories) {
+                return@flatMap listOf(WorkDirectory(sourcePath, sourceDirectory))
+            }
+
+            val nestedWorks = childDirectories
                 .mapNotNull { workDirectory ->
                     val relativePath = "$sourcePath/${workDirectory.name.orEmpty()}"
                     if (findChapterFiles(workDirectory, relativePath).isNotEmpty()) {
@@ -130,6 +142,21 @@ class LocalNovelSource(
             }
         }
         return works.distinctBy { it.relativePath }
+    }
+
+    private fun isChapterDirectory(directory: UniFile): Boolean {
+        val canonicalChapterFile = sequenceOf("chapter.txt", "chapter.html", "chapter.htm")
+            .mapNotNull(directory::findFile)
+            .firstOrNull { it.isFile }
+        if (canonicalChapterFile != null) return true
+
+        val chapterName = directory.name.orEmpty()
+        if (!CHAPTER_DIRECTORY_NAME.matches(chapterName)) return false
+        return directory.listFiles().orEmpty().any { file ->
+            file.isFile && file.extension.orEmpty().lowercase(Locale.ROOT) in TEXT_EXTENSIONS &&
+                !file.name.orEmpty().contains("traduzido", ignoreCase = true) &&
+                !file.nameWithoutExtension.orEmpty().equals("details", ignoreCase = true)
+        }
     }
 
     private fun findWorkDirectory(encodedPath: String): WorkDirectory? {
@@ -226,5 +253,8 @@ class LocalNovelSource(
         const val ID = 9876543212L
         private const val EPUB_CHAPTER_ANCHOR = "#epub_ch="
         private val TEXT_EXTENSIONS = setOf("txt", "html", "htm")
+        private val CHAPTER_DIRECTORY_NAME = Regex(
+            "(?i)^(?:(?:chapter|cap[ií]tulo|cap|ch)\\s*[-_. #]*\\d+(?:\\.\\d+)?(?:.*)?|\\d+(?:\\.\\d+)?)$",
+        )
     }
 }
