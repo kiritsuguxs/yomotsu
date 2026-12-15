@@ -22,7 +22,10 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.service.ChapterRecognition
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.source.local.image.findLocalCover
+import tachiyomi.source.local.image.writeLocalCover
 import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 
 /** A read-only novel source backed by manual imports and downloaded chapters. */
@@ -107,7 +110,13 @@ class LocalNovelSource(
     private fun toSManga(work: WorkDirectory): SManga = SManga.create().apply {
         title = work.directory.name.orEmpty()
         url = encodePath(work.relativePath)
+        thumbnail_url = work.directory.findLocalCover()?.uri?.toString()
         initialized = true
+    }
+
+    fun updateCover(url: String, stream: InputStream): UniFile {
+        val work = findWorkDirectory(url) ?: throw IOException("Novel directory not found")
+        return work.directory.writeLocalCover(context, stream)
     }
 
     private fun findWorkDirectories(): List<WorkDirectory> {
@@ -231,7 +240,7 @@ class LocalNovelSource(
         val root = if (local) storageManager.getLocalNovelSourceDirectory() else storageManager.getNovelDownloadsDirectory()
         var current = root ?: return null
         val segments = encodedPath.removePrefix(LOCAL_PREFIX).split('/').filter { it.isNotBlank() }.map { Uri.decode(it) }
-        if (segments.isEmpty() || segments.any { it == "." || it == ".." }) return null
+        if (segments.isEmpty() || segments.any { it == "." || it == ".." || '/' in it }) return null
         for (segment in segments) {
             current = current.findFile(segment) ?: return null
         }

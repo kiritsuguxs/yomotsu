@@ -117,6 +117,28 @@ class LocalNovelSourceTest {
         assertEquals("Novels Local", localSource(directory("novels")).toString())
     }
 
+    @Test
+    fun `local novel discovers covers by name and keeps chapter files separate`() = runBlocking {
+        val local = directory("localnovel")
+        val work = directory("Example")
+        every { local.listFiles() } returns arrayOf(work)
+        every { local.findFile("Example") } returns work
+        val source = localSource(directory("novels"), local)
+        val chapter = textFile("Chapter 1.txt")
+        val other = textFile("illustration.png")
+        for (name in listOf("cover.png", "Cover.JPG", "COVER.webp")) {
+            val cover = textFile(name)
+            val uri = mockk<Uri>()
+            every { uri.toString() } returns "content://novels/Example/$name"
+            every { cover.uri } returns uri
+            every { work.listFiles() } returns arrayOf(other, chapter, cover)
+            val manga = source.getPopularManga(1).mangas.single()
+            assertEquals("content://novels/Example/$name", manga.thumbnail_url)
+            val update = source.getMangaUpdate(manga, emptyList(), true, true)
+            assertEquals(1, update.chapters.size)
+        }
+    }
+
     private fun localSource(root: UniFile, local: UniFile? = null): LocalNovelSource {
         val storageManager = mockk<StorageManager>()
         every { storageManager.getLocalNovelSourceDirectory() } returns local
