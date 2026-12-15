@@ -4,7 +4,9 @@ import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.source.local.LocalAnimeSource
+import tachiyomi.source.local.LocalNovelSource
 import tachiyomi.source.local.image.LocalAnimeCoverManager
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.isLocal
@@ -28,15 +30,21 @@ suspend fun Manga.editCover(
     updateManga: UpdateManga = Injekt.get(),
     coverCache: CoverCache = Injekt.get(),
 ) {
-    if (source == LocalAnimeSource.ID) {
-        val localAnimeCoverManager: LocalAnimeCoverManager = Injekt.get()
-        localAnimeCoverManager.update(url, stream)
-        updateManga.awaitUpdateCoverLastModified(id)
-    } else if (isLocal()) {
-        coverManager.update(toSManga(), stream)
-        updateManga.awaitUpdateCoverLastModified(id)
-    } else {
+    if (!isLocal()) {
         coverCache.setCustomCoverToCache(this, stream)
-        updateManga.awaitUpdateCoverLastModified(id)
+        check(updateManga.awaitUpdateCoverLastModified(id))
+        return
     }
+
+    val file = when (source) {
+        LocalAnimeSource.ID -> Injekt.get<LocalAnimeCoverManager>().update(url, stream)
+        LocalNovelSource.ID -> LocalNovelSource(Injekt.get(), Injekt.get()).updateCover(url, stream)
+        else -> coverManager.update(toSManga(), stream)
+    }
+    val update = MangaUpdate(
+        id = id,
+        thumbnailUrl = checkNotNull(file).uri.toString(),
+        coverLastModified = Clock.System.now().toEpochMilliseconds(),
+    )
+    check(updateManga.await(update))
 }
