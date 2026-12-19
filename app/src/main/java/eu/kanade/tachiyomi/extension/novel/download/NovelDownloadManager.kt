@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import org.jsoup.Jsoup
@@ -58,9 +59,9 @@ object NovelDownloadManager {
     private val translationSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
     private val baseDir by lazy { File(app.filesDir, "novel_downloads").apply { mkdirs() } }
     private val pending by lazy { app.getSharedPreferences("novel-pending", 0) }
-    private val failures = MutableStateFlow<Map<Long,String>>(emptyMap())
+    private val failures = MutableStateFlow<Map<Long, String>>(emptyMap())
     val failedDownloads = failures.asStateFlow()
-    private val paused = MutableStateFlow(false)
+    private val paused = MutableStateFlow(pending.getBoolean("paused", false))
     val downloadsPaused = paused.asStateFlow()
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val backgroundTranslationJobs = ConcurrentHashMap<Long, Job>()
@@ -78,35 +79,41 @@ object NovelDownloadManager {
                 cleanupStaleTempFiles()
                 refreshDownloadedCacheNow()
             }
-            paused.value = pending.getBoolean("paused", false)
             restorePending()
         }
     }
 
     private suspend fun restorePending() {
+        if (paused.value) return
         val getManga = Injekt.get<GetManga>()
         val getChapter = Injekt.get<GetChapter>()
-        pending.all.forEach { (key,value) ->
+        pending.all.forEach { (key, value) ->
+            if (paused.value) return
             val id = key.toLongOrNull() ?: return@forEach
             val mangaId = value as? Long ?: return@forEach
             try {
                 val manga = getManga.await(mangaId)
                 val chapter = getChapter.await(id)
-                if (!pending.contains(key)) return@forEach
-                if (manga == null || chapter == null || chapter.mangaId != mangaId || isChapterDownloaded(mangaId,id)) {
+                if (!pending.contains(key) || paused.value || activeJobs.containsKey(id)) return@forEach
+                if (manga == null || chapter == null || chapter.mangaId != mangaId || isChapterDownloaded(mangaId, id)) {
                     pending.edit().remove(key).apply()
                 } else if (!paused.value) {
-                    downloadChapters(manga, listOf(chapter))
+                    // Never reinsert a pending key removed by cancelDownload during recovery.
+                    scheduleDownloads(manga, listOf(chapter))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
+                if (!pending.contains(key)) return@forEach
                 failures.update { it + (id to "Não foi possível recuperar o capítulo") }
             }
         }
     }
 
     fun setPaused(value: Boolean) {
+        if (paused.value == value) return
         paused.value = value
-        pending.edit().putBoolean("paused",value).apply()
+        pending.edit().putBoolean("paused", value).apply()
         if (value) activeJobs.values.forEach { it.cancel() }
         else scope.launch {
             activeJobs.values.toList().forEach { it.join() }
@@ -259,10 +266,6 @@ object NovelDownloadManager {
                 ?: mangaDir.createDirectory(chapterDirName)
                 ?: error("Não foi possível criar a pasta do capítulo")
 
-            // Remove legacy duplicate files if present to keep folder compact
-            chapterDir.findFile("chapter.html")?.delete()
-            chapterDir.findFile("chapter_traduzido.txt")?.delete()
-
             val finalContent = "\uFEFF" + (translatedText?.takeIf { it.isNotBlank() } ?: cleanText)
             val txtFile = chapterDir.findFile("chapter.txt") ?: chapterDir.createFile("chapter.txt")
                 ?: error("Não foi possível criar o arquivo do capítulo")
@@ -273,6 +276,10 @@ object NovelDownloadManager {
                 out.flush()
             }
             check(txtFile.exists() && txtFile.length() > 0L) { "O arquivo salvo ficou vazio" }
+            // Keep legacy copies until the replacement has been written and verified.
+            runCatching { chapterDir.findFile("chapter.html")?.delete() }
+            runCatching { chapterDir.findFile("chapter_traduzido.txt")?.delete() }
+
             true
         }.onFailure { e ->
             logcat(LogPriority.WARN, e) { "Failed to mirror novel chapter into Yomotsu novels folder" }
@@ -349,7 +356,9 @@ object NovelDownloadManager {
 
             val file = getChapterFile(manga.id, chapter.id)
 
-            val rawContent = source.getChapterText(manga.url, chapter.url)
+            val rawContent = withTimeoutOrNull(90_000L) {
+                source.getChapterText(manga.url, chapter.url)
+            } ?: throw java.net.SocketTimeoutException()
             currentCoroutineContext().ensureActive()
             check(rawContent.isNotBlank()) { "A extensão retornou um capítulo vazio" }
             val cleanText = cleanHtmlToPlainText(rawContent)
@@ -399,6 +408,7 @@ object NovelDownloadManager {
                 uploadNovelChapterInBackground(manga, chapter, file, translatedText)
             }
 
+            failures.update { it - chapter.id }
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -423,6 +433,10 @@ object NovelDownloadManager {
         val edit = pending.edit()
         chapters.forEach { edit.putLong(it.id.toString(), manga.id) }
         edit.apply()
+        scheduleDownloads(manga, chapters)
+    }
+
+    private fun scheduleDownloads(manga: Manga, chapters: List<Chapter>) {
         if (paused.value) return
         chapters.forEach { chapter ->
             val id = chapter.id
@@ -430,18 +444,19 @@ object NovelDownloadManager {
                 downloadSemaphore.withPermit {
                     currentCoroutineContext().ensureActive()
                     if (paused.value || !pending.contains(id.toString())) return@withPermit
-                    val ok = downloadChapter(manga, chapter)
+                    downloadChapter(manga, chapter)
+                    currentCoroutineContext().ensureActive()
                     pending.edit().remove(id.toString()).apply()
-                    if (ok) failures.update { it - id }
                 }
             }
-            if (activeJobs.putIfAbsent(id,job) != null) {
+            if (activeJobs.putIfAbsent(id, job) != null) {
                 job.cancel()
                 return@forEach
             }
+            failures.update { it - id }
             _downloadingChapters.update { it + id }
             job.invokeOnCompletion {
-                if (activeJobs.remove(id,job)) _downloadingChapters.update { it - id }
+                if (activeJobs.remove(id, job)) _downloadingChapters.update { it - id }
             }
             job.start()
         }
