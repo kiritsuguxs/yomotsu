@@ -55,8 +55,12 @@ object NovelDownloadManager {
     private val downloadProvider: DownloadProvider by lazy { Injekt.get() }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val downloadSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
-    private val translationSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
+    private val lowMemoryDevice by lazy {
+        val manager = app.getSystemService(android.app.ActivityManager::class.java)
+        manager?.isLowRamDevice == true || Runtime.getRuntime().maxMemory() <= 192L * 1024 * 1024
+    }
+    private val downloadSemaphore by lazy { Semaphore(if (lowMemoryDevice) 2 else MAX_CONCURRENT_DOWNLOADS) }
+    private val translationSemaphore by lazy { Semaphore(if (lowMemoryDevice) 1 else MAX_CONCURRENT_DOWNLOADS) }
     private val baseDir by lazy { File(app.filesDir, "novel_downloads").apply { mkdirs() } }
     private val pending by lazy { app.getSharedPreferences("novel-pending", 0) }
     private val failures = MutableStateFlow<Map<Long, String>>(emptyMap())

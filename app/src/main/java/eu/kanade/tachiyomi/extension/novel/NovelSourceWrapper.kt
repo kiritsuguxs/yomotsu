@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.model.SMangaUpdate
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -81,7 +82,7 @@ class NovelSourceWrapper(
             .replace("\u2029", "\\u2029")
     }
 
-    private fun evaluateAsyncMethod(runtime: NovelJsRuntime, methodCall: String): String {
+    private suspend fun evaluateAsyncMethod(runtime: NovelJsRuntime, methodCall: String): String {
         val startScript = """
             var __asyncState = { result: null, error: null, done: false };
             try {
@@ -98,7 +99,9 @@ class NovelSourceWrapper(
                     });
                     var __drained = 0;
                     while (!__asyncState.done && typeof __hasJobs === 'function' && __hasJobs() && __drained < 50000) {
-                        __drained += __drainJobs(500);
+                        var count = __drainJobs(500);
+                        if (count <= 0) break;
+                        __drained += count;
                     }
                 } else {
                     __asyncState.result = __promise;
@@ -138,6 +141,7 @@ class NovelSourceWrapper(
         """.trimIndent()
 
         val jsonParser = Injekt.get<Json>()
+        val startedAt = System.nanoTime()
         var rawJson = runtime.evaluate(startScript, "novel-evaluate.js", timeoutMs = JS_TIMEOUT_MS) as? String ?: "null"
         var idleTicks = 0
         var tick = 0
@@ -162,14 +166,18 @@ class NovelSourceWrapper(
             } else {
                 idleTicks = 0
             }
-            rawJson = runtime.evaluate(stepScript, "novel-evaluate-step.js", timeoutMs = JS_TIMEOUT_MS) as? String ?: "null"
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val remaining = 60_000L - (System.nanoTime() - startedAt) / 1_000_000L
+            if (remaining <= 0L) break
+            rawJson = runtime.evaluate(stepScript, "novel-evaluate-step.js", timeoutMs = minOf(remaining, JS_TIMEOUT_MS)) as? String ?: "null"
             tick++
         }
 
         throw Exception("Promise timed out waiting for resolution")
     }
 
-    private fun <T> runInJs(block: (NovelJsRuntime) -> T): T {
+    private suspend fun <T> runInJs(block: suspend (NovelJsRuntime) -> T): T {
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         val runtime = NovelJsRuntime(plugin.id, NovelNativeApi(pluginId = plugin.id))
         try {
             val jsCode = File(localPath).readText()
@@ -305,10 +313,10 @@ class NovelSourceWrapper(
                     val chapList = (json["chapters"] as? JsonArray) ?: JsonArray(emptyList())
                     updatedChapters = chapList.mapNotNull { chapterObj ->
                         val obj = chapterObj as? JsonObject ?: return@mapNotNull null
-                        val chapterPath = obj.optCleanString("path").orEmpty()
+                        val chapterPath = obj.optCleanString("path")?.takeIf { it.isNotBlank() } ?: obj.optCleanString("url").orEmpty()
                         if (chapterPath.isBlank()) return@mapNotNull null
                         SChapter.create().apply {
-                            name = obj.optCleanString("name")?.takeIf { it.isNotBlank() } ?: "Chapter"
+                            name = obj.optCleanString("name")?.takeIf { it.isNotBlank() } ?: obj.optCleanString("title") ?: "Chapter"
                             url = chapterPath
                             date_upload = parseReleaseTime(obj["releaseTime"])
                             val chapNum = (obj["chapterNumber"] as? JsonPrimitive)?.contentOrNull?.toFloatOrNull()
@@ -340,24 +348,25 @@ class NovelSourceWrapper(
         val jsonStr = evaluateAsyncMethod(runtime, script)
         if (jsonStr == "null" || jsonStr.isBlank()) return@runInJs ""
         val json = Injekt.get<Json>().parseToJsonElement(jsonStr)
-        (json as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return@runInJs novelChapterContent(json)
     }
 
     private fun parseNovelsJson(jsonStr: String): MangasPage {
         if (jsonStr == "null" || jsonStr.isEmpty()) return MangasPage(emptyList(), false)
-        val json = Injekt.get<Json>().parseToJsonElement(jsonStr) as? JsonArray
-            ?: return MangasPage(emptyList(), false)
+        val response = Injekt.get<Json>().parseToJsonElement(jsonStr)
+        val json = novelResults(response)
         val mangas = json.mapNotNull {
             val obj = it as? JsonObject ?: return@mapNotNull null
-            val path = obj.optCleanString("path").orEmpty()
+            val path = obj.optCleanString("path")?.takeIf { it.isNotBlank() } ?: obj.optCleanString("url").orEmpty()
             if (path.isBlank()) return@mapNotNull null
             SManga.create().apply {
-                title = obj.optCleanString("name").orEmpty()
+                title = obj.optCleanString("name")?.takeIf { it.isNotBlank() } ?: obj.optCleanString("title").orEmpty()
                 url = path
-                thumbnail_url = obj.optCleanString("cover").orEmpty()
+                thumbnail_url = obj.optCleanString("cover") ?: obj.optCleanString("thumbnail").orEmpty()
             }
         }
-        return MangasPage(mangas, mangas.isNotEmpty())
+        val next = ((response as? JsonObject)?.get("hasNextPage") as? JsonPrimitive)?.booleanOrNull
+        return MangasPage(mangas.distinctBy { it.url }, mangas.isNotEmpty() && next != false)
     }
 
     private fun JsonObject.optCleanString(key: String): String? {
@@ -419,4 +428,25 @@ class NovelSourceWrapper(
             "dd MMM yyyy",
         )
     }
+}
+
+internal fun novelChapterContent(response: JsonElement): String {
+    if (response is JsonPrimitive) return response.contentOrNull.orEmpty()
+    if (response is JsonObject) {
+        for (key in listOf("content", "html", "text", "chapterText")) {
+            val field = response[key] as? JsonPrimitive ?: continue
+            if (field.isString && field.content.isNotBlank()) return field.content
+        }
+    }
+    return ""
+}
+
+internal fun novelResults(response: JsonElement): JsonArray {
+    if (response is JsonArray) return response
+    if (response is JsonObject) {
+        for (key in listOf("novels", "results", "items", "data")) {
+            (response[key] as? JsonArray)?.let { return it }
+        }
+    }
+    return JsonArray(emptyList())
 }

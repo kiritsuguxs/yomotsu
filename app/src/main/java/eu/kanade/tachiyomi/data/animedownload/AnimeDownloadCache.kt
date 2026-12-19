@@ -43,7 +43,6 @@ import logcat.LogPriority
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.storage.nameWithoutExtension
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.download.service.DownloadPreferences
@@ -88,7 +87,7 @@ class AnimeDownloadCache(
     private val downloadPreferences: DownloadPreferences = Injekt.get()
     // KMK <--
 
-    private val _changes: Channel<Unit> = Channel(Channel.UNLIMITED)
+    private val _changes: Channel<Unit> = Channel(Channel.CONFLATED)
     val changes = _changes.receiveAsFlow()
         .onStart { emit(Unit) }
         .shareIn(scope, SharingStarted.Lazily, 1)
@@ -102,8 +101,9 @@ class AnimeDownloadCache(
     /**
      * The last time the cache was refreshed.
      */
-    private var lastRenew = 0L
-    private var renewalJob: Job? = null
+    @Volatile private var lastRenew = 0L
+    @Volatile private var renewalJob: Job? = null
+    private val scanDispatcher = Dispatchers.IO.limitedParallelism(3)
 
     private val _isInitializing = MutableStateFlow(false)
     val isInitializing = _isInitializing
@@ -114,7 +114,7 @@ class AnimeDownloadCache(
         get() = File(context.cacheDir, "anime_dl_index_cache_v3")
 
     private val rootDownloadsDirMutex = Mutex()
-    private var rootDownloadsDir = RootDirectory(null)
+    @Volatile private var rootDownloadsDir = RootDirectory(null)
 
     init {
         // Attempt to read cache file off the calling thread
@@ -407,9 +407,12 @@ class AnimeDownloadCache(
         notifyChanges()
     }
 
+    @Synchronized
     fun invalidateCache() {
         lastRenew = 0L
         renewalJob?.cancel()
+        _isInitializing.value = false
+        updateDiskCacheJob?.cancel()
         diskCacheFile.delete()
         renewCache(
             // KMK -->
@@ -419,9 +422,11 @@ class AnimeDownloadCache(
     }
 
     // KMK -->
+    @Synchronized
     fun cleanInvalidDownloads() {
         lastRenew = 0L
         renewalJob?.cancel()
+        updateDiskCacheJob?.cancel()
         diskCacheFile.delete()
         renewCache()
     }
@@ -430,6 +435,7 @@ class AnimeDownloadCache(
     /**
      * Renews the downloads cache.
      */
+    @Synchronized
     private fun renewCache(
         // KMK -->
         renewInterval: Long = this.renewInterval,
@@ -445,83 +451,90 @@ class AnimeDownloadCache(
             return
         }
 
-        renewalJob = scope.launchIO {
-            if (lastRenew == 0L) {
-                // Defer disk scanning briefly on cold start so the UI renders smoothly without I/O stutter
-                delay(2500L)
-                _isInitializing.emit(true)
-            }
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                if (lastRenew == 0L) {
+                    delay(2500L)
+                    if (lastRenew != 0L) return@launch
+                    _isInitializing.emit(true)
+                }
+                kotlinx.coroutines.coroutineScope {
+                    // A timeout is not an empty library. Keep the last usable index.
+                    val sources = withTimeoutOrNull(30.seconds) {
+                        extensionManager.isInitialized.first { it }
+                        sourceManager.isInitialized.first { it }
+                        getSources()
+                    } ?: throw java.io.IOException("Tempo limite ao inicializar as fontes")
 
-            // Try to wait until extensions and sources have loaded
-            // SY -->
-            var sources = emptyList<Source>()
-            withTimeoutOrNull(30.seconds) {
-                extensionManager.isInitialized.first { it }
-                sourceManager.isInitialized.first { it }
+                    val sourceMap = sources.associate { provider.getSourceDirName(it).lowercase() to it.id }
 
-                sources = getSources()
-            }
-            // SY <--
+                    rootDownloadsDirMutex.withLock {
+                        val updatedRootDir = RootDirectory(storageManager.getAnimeDownloadsDirectory())
 
-            val sourceMap = sources.associate { provider.getSourceDirName(it).lowercase() to it.id }
-
-            rootDownloadsDirMutex.withLock {
-                val updatedRootDir = RootDirectory(storageManager.getAnimeDownloadsDirectory())
-
-                updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().orEmpty()
-                    .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                    .mapNotNull { dir ->
-                        val sourceId = sourceMap[dir.name!!.lowercase()]
-                        sourceId?.let { it to SourceDirectory(dir) }
-                    }
-                    .toMap()
-
-                updatedRootDir.sourceDirs.values.map { sourceDir ->
-                    async {
-                        sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
+                        updatedRootDir.sourceDirs = updatedRootDir.dir?.listFiles().orEmpty()
                             .filter { it.isDirectory && !it.name.isNullOrBlank() }
-                            .associate { it.name!! to MangaDirectory(it) }
+                            .mapNotNull { dir ->
+                                val sourceId = sourceMap[dir.name!!.lowercase()]
+                                sourceId?.let { it to SourceDirectory(dir) }
+                            }
+                            .toMap()
 
-                        sourceDir.mangaDirs.values.forEach { mangaDir ->
-                            val chapterDirs = mangaDir.dir?.listFiles().orEmpty()
-                                .mapNotNull {
-                                    when {
-                                        // Ignore incomplete downloads
-                                        it.name?.endsWith(AnimeDownloader.TMP_DIR_SUFFIX) == true -> null
-                                        // Folder of videos
-                                        it.isDirectory -> it.name
-                                        // MP4 files
-                                        it.isFile && it.extension == "mp4" -> it.nameWithoutExtension
-                                        // MKV files
-                                        it.isFile && it.extension == "mkv" -> it.nameWithoutExtension
-                                        // Anything else is irrelevant
-                                        else -> null
-                                    }
+                        updatedRootDir.sourceDirs.values.map { sourceDir ->
+                            async(scanDispatcher) {
+                                sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
+                                    .filter { it.isDirectory && !it.name.isNullOrBlank() }
+                                    .associate { it.name!! to MangaDirectory(it) }
+
+                                sourceDir.mangaDirs.values.forEach { mangaDir ->
+                                    ensureActive()
+                                    val chapterDirs = mangaDir.dir?.listFiles().orEmpty()
+                                        .mapNotNull {
+                                            when {
+                                                // Ignore incomplete downloads
+                                                it.name?.endsWith(AnimeDownloader.TMP_DIR_SUFFIX) == true -> null
+                                                // Folder of videos
+                                                it.isDirectory -> it.name
+                                                // MP4 files
+                                                it.isFile && it.extension == "mp4" -> it.nameWithoutExtension
+                                                // MKV files
+                                                it.isFile && it.extension == "mkv" -> it.nameWithoutExtension
+                                                // Anything else is irrelevant
+                                                else -> null
+                                            }
+                                        }
+                                        .toMutableSet()
+
+                                    mangaDir.chapterDirs = chapterDirs
                                 }
-                                .toMutableSet()
-
-                            mangaDir.chapterDirs = chapterDirs
+                            }
                         }
+                            .awaitAll()
+
+                        ensureActive()
+                        rootDownloadsDir = updatedRootDir
                     }
                 }
-                    .awaitAll()
-
-                rootDownloadsDir = updatedRootDir
-            }
-
-            _isInitializing.emit(false)
-        }.also {
-            it.invokeOnCompletion(onCancelling = true) { exception ->
-                if (exception != null && exception !is CancellationException) {
-                    logcat(LogPriority.ERROR, exception) { "AnimeDownloadCache: failed to create cache" }
+                ensureActive()
+                synchronized(this@AnimeDownloadCache) {
+                    ensureActive()
+                    lastRenew = System.currentTimeMillis()
+                    notifyChanges()
                 }
-                lastRenew = System.currentTimeMillis()
-                notifyChanges()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                // Back off briefly, then allow a retry rather than caching a failure for an hour.
+                lastRenew = System.currentTimeMillis() - this@AnimeDownloadCache.renewInterval + 15_000L
+                logcat(LogPriority.ERROR, e) { "Failed to refresh download index" }
+                _changes.trySend(Unit)
+            } finally {
+                if (renewalJob === coroutineContext[Job]) _isInitializing.value = false
             }
         }
-
-        // Mainly to notify the indexing notifier UI
-        notifyChanges()
+        renewalJob = job
+        job.start()
+        _changes.trySend(Unit)
     }
 
     private fun getSources(): List<Source> {
@@ -529,23 +542,24 @@ class AnimeDownloadCache(
     }
 
     private fun notifyChanges() {
-        scope.launchNonCancellable {
-            _changes.send(Unit)
-        }
+        _changes.trySend(Unit)
         updateDiskCache()
     }
 
     private var updateDiskCacheJob: Job? = null
+    @Synchronized
     private fun updateDiskCache() {
         updateDiskCacheJob?.cancel()
         updateDiskCacheJob = scope.launchIO {
             delay(1000)
             ensureActive()
-            val bytes = ProtoBuf.encodeToByteArray(rootDownloadsDir)
-            ensureActive()
             try {
-                diskCacheFile.writeBytes(bytes)
-            } catch (e: Throwable) {
+                val bytes = rootDownloadsDirMutex.withLock { ProtoBuf.encodeToByteArray(rootDownloadsDir) }
+                ensureActive()
+                if (bytes.isNotEmpty()) eu.kanade.tachiyomi.util.storage.installStagedFile(diskCacheFile, bytes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 logcat(
                     priority = LogPriority.ERROR,
                     throwable = e,

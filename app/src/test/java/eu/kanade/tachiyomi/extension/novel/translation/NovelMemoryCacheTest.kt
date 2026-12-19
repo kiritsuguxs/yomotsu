@@ -7,6 +7,16 @@ import org.junit.jupiter.api.Test
 
 class NovelMemoryCacheTest {
     @Test
+    fun `memory pressure releases contents and resets character budget`() {
+        val cache = NovelMemoryCache(maxChars = 4)
+        cache["a"] = "1234"
+        cache.clear()
+        assertNull(cache["a"])
+        cache["b"] = "abcd"
+        assertEquals("abcd", cache["b"])
+    }
+
+    @Test
     fun `eviction respects reads and total character budget`() {
         val cache = NovelMemoryCache(maxChars = 5)
         cache["a"] = "aa"

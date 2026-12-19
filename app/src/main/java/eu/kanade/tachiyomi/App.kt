@@ -258,6 +258,13 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .build()
     }
 
+    override fun onTrimMemory(level: Int) {
+        super<Application>.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator.trimMemory()
+        }
+    }
+
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart()
     }

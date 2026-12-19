@@ -30,6 +30,12 @@ internal class NovelMemoryCache(
     }
 
     @Synchronized
+    fun clear() {
+        entries.clear()
+        chars = 0
+    }
+
+    @Synchronized
     fun clearChapter(id: Long) {
         entries.keys.filter { it == id.toString() || it.startsWith("${id}_") }.forEach(::remove)
     }

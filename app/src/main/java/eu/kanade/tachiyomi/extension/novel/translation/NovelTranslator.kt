@@ -49,6 +49,8 @@ object NovelTranslator {
     private val context: Application by lazy { Injekt.get() }
     private val cacheDir by lazy { File(context.cacheDir, "novel_translations").apply { mkdirs() } }
 
+    internal fun trimMemory() = translationCache.clear()
+
     private fun currentEngine(): TextTranslators {
         val engineIndex = runCatching { translationPreferences.novelTranslationEngine().get() }
             .getOrDefault(TextTranslators.GOOGLE.ordinal)
