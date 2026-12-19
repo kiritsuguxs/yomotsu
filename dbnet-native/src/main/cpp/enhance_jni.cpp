@@ -2,6 +2,7 @@
 // MIT, Copyright (c) 2019 nihui. See assets/enhancement-notices.txt.
 #include <jni.h>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 #include <string>
@@ -9,13 +10,20 @@
 #include "gpu.h"
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_eu_kanade_enhance_EnhanceNative_open(JNIEnv* e, jobject, jstring dir, jboolean gpu) {
+Java_eu_kanade_enhance_EnhanceNative_open(JNIEnv* e, jobject, jstring dir, jboolean gpu, jboolean restore) {
     const char* p = e->GetStringUTFChars(dir, nullptr);
     if (!p) return 0;
     std::string path(p);
     e->ReleaseStringUTFChars(dir, p);
     auto net = std::make_unique<ncnn::Net>();
     net->opt.num_threads = 2;
+    if (restore) {
+        net->opt.use_fp16_packed = false;
+        net->opt.use_fp16_storage = false;
+        net->opt.use_fp16_arithmetic = false;
+        net->opt.use_bf16_storage = false;
+        if (!gpu) net->opt.use_packing_layout = false;
+    }
 #if NCNN_VULKAN
     if (gpu && ncnn::get_gpu_count() < 1) return 0;
     net->opt.use_vulkan_compute = gpu;
@@ -62,14 +70,15 @@ Java_eu_kanade_enhance_EnhanceNative_tile(JNIEnv* e, jobject, jlong handle, jint
     ncnn::Mat result;
     if (ex.input(scale == 1 ? "Input1" : "in0", input) ||
         ex.extract(scale == 1 ? "Eltwise4" : "out0", result) ||
-        result.empty() || result.c != 3 || result.elemsize != 4u ||
+        result.empty() || result.dims != 3 || result.c != 3 || result.elempack != 1 || result.elemsize != 4u ||
         result.w < tw*scale || result.h < th*scale) return false;
     std::vector<jint> argb(tw*th*scale*scale, 0xff000000);
     for (int q=0; q<3; ++q) {
         for (int i=0; i<th*scale; ++i) {
             const float* row = result.channel(q).row(i);
             for (int j=0; j<tw*scale; ++j) {
-                const int v = std::clamp(int(row[j]*255.f+0.5f),0,255);
+                if (!std::isfinite(row[j])) return false;
+                const int v = int(std::clamp(row[j], 0.f, 1.f) * 255.f + 0.5f);
                 argb[i*tw*scale+j] |= v << (16-8*q);
             }
         }

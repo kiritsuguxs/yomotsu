@@ -6,6 +6,38 @@ import org.junit.jupiter.api.Test
 
 class ImageBudgetTest {
     @Test
+    fun automaticCunetUsesCpuAndExplicitChoicesRemainAvailable() {
+        assertFalse(startsWithGpu(1, 0))
+        assertTrue(startsWithGpu(1, 1))
+        assertTrue(startsWithGpu(2, 0))
+        assertFalse(startsWithGpu(2, 2))
+    }
+
+    @Test
+    fun rejectsBlackOutputWithColouredSpecklesOnLightAndDimPages() {
+        val broken = IntArray(4096) { if (it % 89 == 0) 0xff87b8 else 0 }
+        for (colour in listOf(0xffffff, 0x202020, 0x696969)) {
+            assertFalse(plausibleRestoration(IntArray(4096) { colour }, 64, 0, 0, broken, 64, 64))
+        }
+    }
+
+    @Test
+    fun acceptsDarkArtAndIgnoresTileMargins() {
+        val padded = IntArray(12) { 0xffffff }
+        padded[5] = 0x000000
+        padded[6] = 0x101010
+        assertTrue(plausibleRestoration(padded, 4, 1, 1, intArrayOf(1,0x121212), 2, 1))
+        assertTrue(plausibleRestoration(IntArray(64), 8, 0, 0, IntArray(64), 8, 8))
+    }
+
+    @Test
+    fun rejectsInvertedDetailsEvenWhenBrightnessMatches() {
+        val input = IntArray(64) { if (it % 2 == 0) 0xffffff else 0 }
+        val inverted = input.reversedArray()
+        assertFalse(plausibleRestoration(input, 8, 0, 0, inverted, 8, 8))
+    }
+
+    @Test
     fun accountsForBothBitmaps() {
         assertTrue(fitsImageBudget(100, 100, 1, 80000))
         assertFalse(fitsImageBudget(100, 100, 1, 79999))

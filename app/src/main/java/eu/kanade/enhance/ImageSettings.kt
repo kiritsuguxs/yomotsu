@@ -116,6 +116,7 @@ object ImageSettings : Screen {
         val noise = p.getInt("noise",1)
         val pack = Pack(context,scale,noise)
         fun task(action: suspend () -> String) {
+            comparison = null
             busy = true
             message = "Aguarde…"
             scope.launch {
@@ -195,7 +196,7 @@ object ImageSettings : Screen {
                 Choice("Processador",listOf("Auto","GPU","CPU"),p.getInt("device",0),!busy) {
                     p.edit().putInt("device",it).apply()
                 }
-                Text("Automático tenta Vulkan primeiro e usa a CPU se houver falha.")
+                Text(if (scale == 1) "Automático usa CPU em precisão completa para o CUNet 1×. Pode demorar mais." else "Automático tenta Vulkan primeiro e usa a CPU se houver falha.")
                 OutlinedButton(enabled = !busy && pack.installed(),onClick = { picker.launch("image/*") }) {
                     Text("Testar e comparar uma imagem")
                 }

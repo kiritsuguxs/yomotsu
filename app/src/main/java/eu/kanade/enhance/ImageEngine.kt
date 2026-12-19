@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
 @Keep
 internal object EnhanceNative {
     init { System.loadLibrary("yomotsu_dbnet") }
-    external fun open(dir: String, gpu: Boolean): Long
+    external fun open(dir: String, gpu: Boolean, restore: Boolean): Long
     external fun close(handle: Long)
     external fun tile(handle: Long, src: IntArray, w: Int, h: Int, x: Int, y: Int,
                       tw: Int, th: Int, scale: Int, dst: IntArray): Boolean
@@ -76,9 +76,41 @@ internal fun fitsImageBudget(width: Int, height: Int, scale: Int, limit: Long): 
     return width.toLong() * height * 4 * (1 + scale * scale) <= limit
 }
 
+internal fun startsWithGpu(scale: Int, device: Int) = device == 1 || (device == 0 && scale == 2)
+
+// A 1x denoiser may change fine detail, but should preserve local colour and brightness.
+// Compare the actual tile, excluding neighbouring pixels in the input margin.
+internal fun plausibleRestoration(
+    src: IntArray, stride: Int, x: Int, y: Int, dst: IntArray, width: Int, height: Int,
+): Boolean {
+    var difference = 0L
+    var signal = 0L
+    var output = 0L
+    for (row in 0 until height) {
+        var index = (row + y) * stride + x
+        var target = row * width
+        repeat(width) {
+            val a = src[index++]
+            val b = dst[target++]
+            for (shift in 0..16 step 8) {
+                val before = (a ushr shift) and 255
+                val after = (b ushr shift) and 255
+                signal += before
+                output += after
+                difference += kotlin.math.abs(before - after)
+            }
+        }
+    }
+    val count = width.toLong() * height * 3
+    if (count == 0L || difference > count * 40) return false
+    if (signal > count * 8 && output * 4 < signal) return false
+    if (output > count * 12 && signal * 4 < output) return false
+    return true
+}
+
 internal class ImageEngine(private val pack: Pack, private val device: Int) : java.io.Closeable {
     private var handle = 0L
-    var gpu = device != 2
+    var gpu = startsWithGpu(pack.scale, device)
         private set
     private val scale = pack.scale
     private val block = 192
@@ -107,11 +139,14 @@ internal class ImageEngine(private val pack: Pack, private val device: Int) : ja
                 val h = minOf(height, y+th+pad)-top
                 input.getPixels(src, 0, w, left, top, w, h)
                 fun runTile(): Boolean {
-                    if (handle == 0L) handle = EnhanceNative.open(pack.dir.path, gpu)
-                    return handle != 0L && EnhanceNative.tile(handle, src, w, h, x-left, y-top, tw, th, scale, dst)
+                    if (handle == 0L) handle = EnhanceNative.open(pack.dir.path, gpu, scale == 1)
+                    return handle != 0L && EnhanceNative.tile(handle, src, w, h, x-left, y-top, tw, th, scale, dst) &&
+                        (scale != 1 || plausibleRestoration(src, w, x-left, y-top, dst, tw, th))
                 }
                 if (!runTile()) {
-                    check(gpu && device == 0) { "Processador ou modelo incompatível" }
+                    check(gpu && device == 0) {
+                        "Falha no processamento ou imagem inválida. Original preservado."
+                    }
                     close()
                     gpu = false
                     check(runTile()) { "Falha ao processar na CPU" }
@@ -151,6 +186,23 @@ internal class ImageEngine(private val pack: Pack, private val device: Int) : ja
             try {
                 file.outputStream().buffered().use { check(out.compress(format, 95, it)) }
             } finally { out.recycle() }
+            if (scale == 1) {
+                // Re-open the actual compressed page before the worker publishes the chapter.
+                val saved = checkNotNull(BitmapFactory.decodeFile(file.path)) { "Página ilegível. Original preservado." }
+                try {
+                    check(saved.width == w && saved.height == h) { "Dimensões inválidas. Original preservado." }
+                    for (y in 0 until h step block) for (x in 0 until w step block) {
+                        checkpoint()
+                        val tw = minOf(block, w - x)
+                        val th = minOf(block, h - y)
+                        input.getPixels(src, 0, tw, x, y, tw, th)
+                        saved.getPixels(dst, 0, tw, x, y, tw, th)
+                        check(plausibleRestoration(src, tw, 0, 0, dst, tw, th)) {
+                            "Página alterada demais após salvar. Original preservado."
+                        }
+                    }
+                } finally { saved.recycle() }
+            }
         } finally { input.recycle() }
         return true
     }
