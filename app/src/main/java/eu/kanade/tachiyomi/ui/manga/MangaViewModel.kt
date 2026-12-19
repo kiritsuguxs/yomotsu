@@ -98,6 +98,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.translation.TranslationPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.source.local.LocalNovelSource
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -1339,6 +1340,7 @@ class MangaViewModel(
         viewModelScope.launchNonCancellable {
             try {
                 successState?.let { state ->
+                    var refreshLocalNovelChapters = false
                     chapters.groupBy { it.mangaId }.forEach { (targetMangaId, targetChapters) ->
                         val targetManga = resolveMangaFor(targetMangaId) ?: state.manga
                         val targetSource = if (targetManga.id == state.manga.id) {
@@ -1348,6 +1350,7 @@ class MangaViewModel(
                         }
                         if (targetSource is eu.kanade.tachiyomi.source.INovelSource) {
                             targetChapters.forEach { NovelDownloadManager.deleteChapter(targetManga.id, it.id) }
+                            refreshLocalNovelChapters = refreshLocalNovelChapters || targetSource is LocalNovelSource
                         } else if (targetSource is eu.kanade.tachiyomi.animesource.AnimeSource || isAnime) {
                             animeDownloadManager.deleteChapters(
                                 targetChapters,
@@ -1361,6 +1364,13 @@ class MangaViewModel(
                                 targetSource,
                             )
                         }
+                    }
+                    if (refreshLocalNovelChapters) {
+                        fetchAllFromSource(
+                            manualFetch = false,
+                            fetchDetails = false,
+                            fetchChapters = true,
+                        )
                     }
                 }
             } catch (e: Throwable) {

@@ -505,10 +505,16 @@ object NovelDownloadManager {
         val manga = Injekt.get<GetManga>().await(mangaId)
         val chapter = Injekt.get<GetChapter>().await(chapterId)
         synchronized(fileStateLock) {
-            if (manga != null && chapter != null && manga.source != LocalNovelSource.ID) {
-                findNovelDir(manga)?.findFile(
-                    downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url),
-                )?.let { check(it.delete()) { "Unable to delete mirrored novel chapter" } }
+            if (manga != null && chapter != null) {
+                if (manga.source == LocalNovelSource.ID) {
+                    val localSource = sourceManager.get(manga.source) as? LocalNovelSource
+                        ?: throw IllegalStateException("Local novel source is unavailable")
+                    localSource.deleteChapter(manga.url, chapter.url)
+                } else {
+                    findNovelDir(manga)?.findFile(
+                        downloadProvider.getChapterDirName(chapter.name, chapter.scanlator, chapter.url),
+                    )?.let { check(it.delete()) { "Unable to delete mirrored novel chapter" } }
+                }
             }
             val file = File(baseDir, "$mangaId/$chapterId.txt")
             check(!file.exists() || file.delete()) { "Unable to delete novel chapter" }

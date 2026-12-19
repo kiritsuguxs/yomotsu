@@ -28,7 +28,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.Locale
 
-/** A read-only novel source backed by manual imports and downloaded chapters. */
+/** A novel source backed by manual imports and downloaded chapters. */
 class LocalNovelSource(
     private val context: Context,
     private val storageManager: StorageManager,
@@ -89,6 +89,48 @@ class LocalNovelSource(
         } else {
             file.openInputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
         }
+    }
+
+    /**
+     * Deletes a text chapter from its backing local profile so it cannot reappear on refresh.
+     */
+    fun deleteChapter(mangaUrl: String, chapterUrl: String) {
+        if (EPUB_CHAPTER_ANCHOR in chapterUrl) {
+            throw IOException("An individual EPUB chapter cannot be deleted from the source file")
+        }
+
+        val mangaPath = mangaUrl.trimEnd('/')
+        val mangaPrefix = "$mangaPath/"
+        if (!chapterUrl.startsWith(mangaPrefix)) {
+            throw IOException("Chapter is outside the local novel directory")
+        }
+
+        val chapterSegments = chapterUrl.removePrefix(mangaPrefix).split('/').filter { it.isNotBlank() }
+        val targetPath = when (chapterSegments.size) {
+            1 -> chapterUrl
+            2 -> "$mangaPath/${chapterSegments.first()}"
+            else -> throw IOException("Invalid local novel chapter path")
+        }
+        val target = resolvePath(targetPath) ?: return
+
+        if (chapterSegments.size == 2) {
+            val chapterFile = resolvePath(chapterUrl) ?: return
+            if (!chapterFile.isFile || chapterFile.extension.orEmpty().lowercase(Locale.ROOT) !in TEXT_EXTENSIONS) {
+                throw IOException("Local novel chapter file is invalid")
+            }
+            if (!target.isDirectory) throw IOException("Local novel chapter directory is invalid")
+        } else if (!target.isFile || target.extension.orEmpty().lowercase(Locale.ROOT) !in TEXT_EXTENSIONS) {
+            throw IOException("Local novel chapter file is invalid")
+        }
+
+        if (!deleteRecursively(target)) {
+            throw IOException("Unable to delete local novel chapter")
+        }
+    }
+
+    private fun deleteRecursively(file: UniFile): Boolean {
+        if (file.isDirectory && file.listFiles().orEmpty().any { !deleteRecursively(it) }) return false
+        return file.delete()
     }
 
     private suspend fun getChapterList(manga: SManga): List<SChapter> = withIOContext {
