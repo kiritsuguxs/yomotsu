@@ -17,35 +17,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import eu.kanade.tachiyomi.ui.home.HomeScreen
-import kotlinx.coroutines.launch
-
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
-import tachiyomi.presentation.core.util.collectAsState
-
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Text
-import androidx.compose.material3.ListItem
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.Category
-import eu.kanade.presentation.components.AppBar
-import androidx.compose.runtime.mutableStateOf
-
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.components.TabbedScreen
+import eu.kanade.presentation.components.TopMediaSelector
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.anime.AnimeExtensionsViewModel
@@ -54,21 +32,25 @@ import eu.kanade.tachiyomi.ui.browse.anime.animeSourcesTab
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.extension.extensionsTab
 import eu.kanade.tachiyomi.ui.browse.migration.sources.migrateSourceTab
+import eu.kanade.tachiyomi.ui.browse.novel.NovelsViewModel
 import eu.kanade.tachiyomi.ui.browse.novel.novelSourcesTab
 import eu.kanade.tachiyomi.ui.browse.novel.novelsTab
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalAnimeSearchScreen
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalNovelSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.browse.source.sourcesTab
+import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
-
-import eu.kanade.presentation.components.TopMediaSelector
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalAnimeSearchScreen
-import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalNovelSearchScreen
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 data object BrowseTab : Tab {
 
@@ -101,7 +83,7 @@ data object BrowseTab : Tab {
 
     @Composable
     override fun Content() {
-        val uiPreferences = androidx.compose.runtime.remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>() }
+        val uiPreferences = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>() }
         val selectedMedia by uiPreferences.lastUsedBrowseMedia.collectAsState()
 
         val context = LocalContext.current
@@ -111,12 +93,13 @@ data object BrowseTab : Tab {
         val animeExtensionsState by animeExtensionsViewModel.state.collectAsState()
         val extensionsState by extensionsViewModel.state.collectAsState()
 
-        val novelsViewModel = viewModel<eu.kanade.tachiyomi.ui.browse.novel.NovelsViewModel>()
+        val novelsViewModel = viewModel<NovelsViewModel>()
 
+        var sourceQuery by rememberSaveable(selectedMedia) { mutableStateOf<String?>(null) }
         val activeSourcesTab = when (selectedMedia) {
-            "Anime" -> animeSourcesTab()
-            "Novel" -> novelSourcesTab()
-            else -> sourcesTab()
+            "Anime" -> animeSourcesTab(sourceQuery)
+            "Novel" -> novelSourcesTab(sourceQuery)
+            else -> sourcesTab(sourceQuery)
         }
         val activeExtensionsTab = when (selectedMedia) {
             "Anime" -> animeExtensionsTab(animeExtensionsViewModel)
@@ -176,6 +159,7 @@ data object BrowseTab : Tab {
             tabs = tabs,
             state = state,
             searchQuery = when (state.currentPage) {
+                0 -> sourceQuery
                 1 -> when (selectedMedia) {
                     "Anime" -> animeExtensionsState.searchQuery
                     "Novel" -> novelSearchQuery
@@ -185,6 +169,7 @@ data object BrowseTab : Tab {
             },
             onChangeSearchQuery = { query ->
                 when (state.currentPage) {
+                    0 -> sourceQuery = query
                     1 -> when (selectedMedia) {
                         "Anime" -> animeExtensionsViewModel.search(query)
                         "Novel" -> novelsViewModel.search(query)

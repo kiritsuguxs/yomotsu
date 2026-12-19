@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,8 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.BaseSourceItem
 import eu.kanade.tachiyomi.ui.browse.source.SourcesViewModel
@@ -33,6 +38,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
@@ -45,19 +51,49 @@ fun SourcesScreen(
     onClickItem: (Source, Listing) -> Unit,
     onClickPin: (Source) -> Unit,
     onLongClickItem: (Source) -> Unit,
+    query: String? = null,
+    onRetry: () -> Unit = {},
+    onFilter: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales
+    val rows = remember(state.items, query, locale) {
+        filterSourceRows(state.items, query) { LocaleHelper.getSourceDisplayName(it, context) }
+    }
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+        state.loadFailed && state.isEmpty -> EmptyScreen(
+            stringRes = MR.strings.internal_error,
+            modifier = Modifier.padding(contentPadding),
+            actions = listOf(
+                EmptyScreenAction(stringRes = MR.strings.action_retry, icon = Icons.Outlined.Refresh, onClick = onRetry),
+            ),
+        )
         state.isEmpty -> EmptyScreen(
             stringRes = MR.strings.source_empty_screen,
+            modifier = Modifier.padding(contentPadding),
+            actions = listOf(
+                EmptyScreenAction(stringRes = MR.strings.action_filter, icon = Icons.Outlined.FilterList, onClick = onFilter),
+            ),
+        )
+        rows.isEmpty() -> EmptyScreen(
+            stringRes = MR.strings.no_results_found,
             modifier = Modifier.padding(contentPadding),
         )
         else -> {
             ScrollbarLazyColumn(
                 contentPadding = contentPadding + topSmallPaddingValues,
             ) {
+                if (state.loadFailed) {
+                    item(key = "source-error") {
+                        eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem(
+                            message = stringResource(MR.strings.internal_error),
+                            onRetry = onRetry,
+                        )
+                    }
+                }
                 items(
-                    items = state.items,
+                    items = rows,
                     contentType = {
                         when (it) {
                             is SourceUiModel.Header -> "header"
@@ -66,7 +102,7 @@ fun SourcesScreen(
                     },
                     key = {
                         when (it) {
-                            is SourceUiModel.Header -> it.hashCode()
+                            is SourceUiModel.Header -> "header-${it.language}"
                             is SourceUiModel.Item -> "source-${it.source.key()}"
                         }
                     },
@@ -101,6 +137,7 @@ private fun SourceHeader(
     Text(
         text = LocaleHelper.getSourceDisplayName(language, context),
         modifier = modifier
+            .semantics { heading() }
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
         style = MaterialTheme.typography.header,
     )
@@ -194,11 +231,40 @@ fun SourceOptionsDialog(
             }
         },
         onDismissRequest = onDismiss,
-        confirmButton = {},
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(MR.strings.action_cancel)) }
+        },
     )
 }
 
 sealed interface SourceUiModel {
     data class Item(val source: Source) : SourceUiModel
     data class Header(val language: String) : SourceUiModel
+}
+
+internal fun filterSourceRows(
+    rows: List<SourceUiModel>,
+    query: String?,
+    languageName: (String) -> String,
+): List<SourceUiModel> {
+    val term = query?.trim().orEmpty()
+    if (term.isEmpty()) return rows
+    val labels = mutableMapOf<String, String>()
+    return buildList {
+        var header: SourceUiModel.Header? = null
+        for (row in rows) {
+            when (row) {
+                is SourceUiModel.Header -> header = row
+                is SourceUiModel.Item -> {
+                    val source = row.source
+                    if (source.isUsedLast) continue
+                    val label = labels.getOrPut(source.lang) { languageName(source.lang) }
+                    if (!source.visualName.contains(term, ignoreCase = true) && !label.contains(term, ignoreCase = true)) continue
+                    header?.let { add(it) }
+                    header = null
+                    add(row)
+                }
+            }
+        }
+    }
 }

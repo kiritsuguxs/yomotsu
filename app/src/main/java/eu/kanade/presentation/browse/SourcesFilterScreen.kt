@@ -7,6 +7,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import eu.kanade.domain.source.interactor.SourceMedia
 import eu.kanade.presentation.browse.components.BaseSourceItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
@@ -29,7 +33,11 @@ fun SourcesFilterScreen(
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
-                title = stringResource(MR.strings.label_sources),
+                title = stringResource(MR.strings.label_sources) + " · " + when (state.media) {
+                    SourceMedia.MANGA -> stringResource(MR.strings.browse_media_manga)
+                    SourceMedia.ANIME -> stringResource(MR.strings.browse_media_anime)
+                    SourceMedia.NOVEL -> stringResource(MR.strings.browse_media_novel)
+                },
                 navigateUp = navigateUp,
                 scrollBehavior = scrollBehavior,
             )
@@ -64,7 +72,7 @@ private fun SourcesFilterContent(
         state.items.forEach { (language, sources) ->
             val enabled = language in state.enabledLanguages
             item(
-                key = language,
+                key = "language-$language",
                 contentType = "source-filter-header",
             ) {
                 SourcesFilterHeader(
@@ -74,7 +82,7 @@ private fun SourcesFilterContent(
                     onClickItem = onClickLanguage,
                 )
             }
-            if (enabled) {
+            if (enabled || state.media != SourceMedia.MANGA) {
                 items(
                     items = sources,
                     key = { "source-filter-${it.key()}" },
@@ -115,7 +123,7 @@ private fun SourcesFilterItem(
     modifier: Modifier = Modifier,
 ) {
     BaseSourceItem(
-        modifier = modifier,
+        modifier = modifier.semantics { toggleableState = ToggleableState(enabled) },
         source = source,
         showLanguageInContent = false,
         onClickItem = { onClickItem(source) },
