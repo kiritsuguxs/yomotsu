@@ -102,7 +102,7 @@ class DownloadCache(
     init {
         // Attempt to read cache file off the calling thread
         scope.launch {
-            cleanupStaleTempEntries()
+            // Partial pages belong to the downloaders. A startup scan can race with a resumed transfer.
             var loadedFromDisk = false
             rootDownloadsDirMutex.withLock {
                 try {
@@ -130,33 +130,6 @@ class DownloadCache(
         storageManager.changes
             .onEach { invalidateCache() }
             .launchIn(scope)
-    }
-
-    /**
-     * Removes leftover temporary entries (`*_tmp`, `*.tmp`) from previous crashed or
-     * interrupted downloads. Safe to run at startup because no download is in flight yet.
-     */
-    private fun cleanupStaleTempEntries() {
-        val roots = listOfNotNull(
-            storageManager.getDownloadsDirectory(),
-            storageManager.getAnimeDownloadsDirectory(),
-            storageManager.getNovelDownloadsDirectory(),
-        )
-        roots.forEach { root ->
-            runCatching { deleteTempEntriesRecursively(root) }
-                .onFailure { e -> logcat(LogPriority.WARN, e) { "Failed to clean stale download temp entries" } }
-        }
-    }
-
-    private fun deleteTempEntriesRecursively(dir: UniFile) {
-        dir.listFiles()?.forEach { child ->
-            val name = child.name ?: return@forEach
-            if (name.endsWith("_tmp") || name.endsWith(".tmp")) {
-                runCatching { child.delete() }
-            } else if (child.isDirectory) {
-                deleteTempEntriesRecursively(child)
-            }
-        }
     }
 
     /**

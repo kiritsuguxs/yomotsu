@@ -47,10 +47,10 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
 
         setForegroundSafely()
 
-        val options = inputData.getBooleanArray(OPTIONS_KEY)?.let { BackupOptions.fromBooleanArray(it) }
-            ?: BackupOptions()
-
         return try {
+            val options = inputData.getBooleanArray(OPTIONS_KEY)?.let { BackupOptions.fromBooleanArray(it) }
+                ?: BackupOptions()
+            require(options.canCreate()) { "Selecione os dados do backup novamente." }
             val location = BackupCreator(context, isAutoBackup).backup(uri, options)
             if (!isAutoBackup) {
                 UniFile.fromUri(context, location.toUri())?.let {
@@ -58,6 +58,8 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
                 }
             }
             Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             if (!isAutoBackup) notifier.showBackupError(e.message)

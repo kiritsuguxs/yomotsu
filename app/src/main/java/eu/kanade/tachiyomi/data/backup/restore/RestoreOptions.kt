@@ -51,11 +51,11 @@ data class RestoreOptions(
         )
 
         fun fromBooleanArray(array: BooleanArray) = RestoreOptions(
-            libraryEntries = array[0],
-            categories = array[1],
-            appSettings = array[2],
-            extensionStores = array[3],
-            sourceSettings = array[4],
+            libraryEntries = array.getOrNull(0) ?: false,
+            categories = array.getOrNull(1) ?: false,
+            appSettings = array.getOrNull(2) ?: false,
+            extensionStores = array.getOrNull(3) ?: false,
+            sourceSettings = array.getOrNull(4) ?: false,
         )
     }
 

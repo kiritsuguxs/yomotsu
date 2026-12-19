@@ -358,7 +358,8 @@ class Downloader(
             )
             return
         }
-        val tmpDir = mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)
+        val tmpDir = mangaDir.findFile(chapterDirname + TMP_DIR_SUFFIX)?.takeIf { it.isDirectory }
+            ?: mangaDir.createDirectory(chapterDirname + TMP_DIR_SUFFIX)
         if (tmpDir == null) {
             logcat(LogPriority.ERROR) { "Could not create temporary download directory for ${download.chapter.name}" }
             download.status = Download.State.ERROR
@@ -396,6 +397,8 @@ class Downloader(
                         page.status = Page.State.LoadPage
                         try {
                             page.imageUrl = download.source.getImageUrl(page)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Throwable) {
                             page.status = Page.State.Error(e)
                         }
@@ -429,7 +432,7 @@ class Downloader(
             if (downloadPreferences.saveChaptersAsCBZ.get()) {
                 archiveChapter(mangaDir, chapterDirname, tmpDir)
             } else {
-                tmpDir.renameTo(chapterDirname)
+                check(tmpDir.renameTo(chapterDirname)) { "Não foi possível finalizar a pasta do capítulo" }
             }
             cache.addChapter(chapterDirname, mangaDir, download.manga)
 
@@ -486,7 +489,7 @@ class Downloader(
 
         // Try to find the image file
         val imageFile = tmpDir.listFiles()?.firstOrNull {
-            isDownloadedPageImage(it.name ?: return@firstOrNull false, filename)
+            isDownloadedPageImage(it.name ?: return@firstOrNull false, filename) && it.isFile && it.length() > 0L
         }
 
         try {
@@ -496,11 +499,12 @@ class Downloader(
                 chapterCache.isImageInCache(
                     page.imageUrl!!,
                 ) -> copyImageFromCache(chapterCache.getImageFile(page.imageUrl!!), tmpDir, filename)
+                    ?: downloadImage(page, download.source, tmpDir, filename)
                 else -> downloadImage(page, download.source, tmpDir, filename)
             }
 
             // When the page is ready, set page path, progress (just in case) and status
-            splitTallImageIfNeeded(page, tmpDir)
+            splitTallImageIfNeeded(page, tmpDir, filename)
 
             page.uri = file.uri
             page.progress = 100
@@ -530,15 +534,25 @@ class Downloader(
                 ?: tmpDir.createFile("$filename.tmp")!!
 
             try {
-                source.getImage(page, file.length()).use {
+                val offset = file.length().coerceAtLeast(0L)
+                source.getImage(page, offset).use {
+                    val range = if (it.code == 206) parsePageRange(it.headers["Content-Range"], offset) else null
+                    if (it.code == 206 && range == null) {
+                        file.delete()
+                        throw java.io.IOException("A fonte retornou uma faixa de bytes incompatível")
+                    }
                     it.body.source().saveTo(
                         // If the server supports partial downloads (HTTP 206),
                         // append to the existing file.
                         // Otherwise, start from scratch and overwrite the file.
                         stream = file.openOutputStream(it.code == 206),
                     )
+                    if (range != null && file.length() != range) {
+                        if (file.length() > range) file.delete()
+                        throw java.io.IOException("Página incompleta. Retomando o download.")
+                    }
                     val extension = getImageExtension(it, file)
-                    file.renameTo("$filename.$extension")
+                    check(file.length() > 0L && file.renameTo("$filename.$extension")) { "Falha ao salvar a página $filename" }
                 }
             } catch (e: HttpException) {
                 if (e.code == 416) {
@@ -567,7 +581,7 @@ class Downloader(
      * @param tmpDir the temporary directory of the download.
      * @param filename the filename of the image.
      */
-    private fun copyImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile {
+    private fun copyImageFromCache(cacheFile: File, tmpDir: UniFile, filename: String): UniFile? {
         // Delete temp file if it exists
         tmpDir.findFile("$filename.tmp")?.delete()
         val tmpFile = tmpDir.createFile("$filename.tmp")!!
@@ -576,8 +590,13 @@ class Downloader(
                 input.copyTo(output)
             }
         }
-        val extension = ImageUtil.findImageType(cacheFile.inputStream()) ?: return tmpFile
-        tmpFile.renameTo("$filename.${extension.extension}")
+        val extension = cacheFile.inputStream().use { ImageUtil.findImageType(it) }
+        if (extension == null || tmpFile.length() == 0L) {
+            tmpFile.delete()
+            cacheFile.delete()
+            return null
+        }
+        check(tmpFile.renameTo("$filename.${extension.extension}")) { "Falha ao salvar a página $filename" }
         cacheFile.delete()
         return tmpFile
     }
@@ -594,12 +613,11 @@ class Downloader(
         return ImageUtil.getExtensionFromMimeType(mime) { file.openInputStream() }
     }
 
-    private fun splitTallImageIfNeeded(page: Page, tmpDir: UniFile) {
+    private fun splitTallImageIfNeeded(page: Page, tmpDir: UniFile, filenamePrefix: String) {
         if (!downloadPreferences.splitTallImages.get()) return
 
         try {
-            val filenamePrefix = "%03d".format(Locale.ENGLISH, page.number)
-            val imageFile = tmpDir.listFiles()?.firstOrNull { it.name.orEmpty().startsWith(filenamePrefix) }
+            val imageFile = tmpDir.listFiles()?.firstOrNull { isDownloadedPageImage(it.name.orEmpty(), filenamePrefix) }
                 ?: error(context.stringResource(MR.strings.download_notifier_split_page_not_found, page.number))
 
             // If the original page was previously split, then skip
@@ -625,7 +643,7 @@ class Downloader(
         val downloadPageCount = download.pages?.size ?: return false
 
         // Ensure that all pages have been downloaded
-        if (download.downloadedImages != downloadPageCount) {
+        if (downloadPageCount == 0 || download.downloadedImages != downloadPageCount) {
             return false
         }
 
@@ -663,14 +681,23 @@ class Downloader(
         dirname: String,
         tmpDir: UniFile,
     ) {
+        val files = tmpDir.listFiles().orEmpty().filter { it.isFile && !it.name.orEmpty().endsWith(".tmp") }
+        check(files.any { it.name != COMIC_INFO_FILE && it.name != NOMEDIA_FILE && it.length() > 0L }) {
+            "Nenhuma página disponível para o CBZ"
+        }
+        // Rebuild a partial archive only after all source pages are available.
+        mangaDir.findFile("$dirname.cbz$TMP_DIR_SUFFIX")?.let {
+            check(it.isFile && it.delete()) { "Não foi possível reiniciar a gravação do CBZ" }
+        }
         val zip = mangaDir.createFile("$dirname.cbz$TMP_DIR_SUFFIX")
             ?: throw IllegalStateException("Could not create CBZ archive for $dirname")
         ZipWriter(context, zip).use { writer ->
-            tmpDir.listFiles()?.forEach { file ->
+            files.forEach { file ->
                 writer.write(file)
             }
         }
-        zip.renameTo("$dirname.cbz")
+        check(zip.length() > 0L && zip.renameTo("$dirname.cbz")) { "Não foi possível finalizar o CBZ" }
+        check(mangaDir.findFile("$dirname.cbz")?.length()?.let { it > 0L } == true) { "CBZ indisponível após gravação" }
         tmpDir.delete()
     }
 

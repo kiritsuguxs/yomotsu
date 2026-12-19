@@ -94,16 +94,16 @@ data class BackupOptions(
         )
 
         fun fromBooleanArray(array: BooleanArray) = BackupOptions(
-            libraryEntries = array[0],
-            categories = array[1],
-            chapters = array[2],
-            tracking = array[3],
-            history = array[4],
-            readEntries = array[5],
-            appSettings = array[6],
-            extensionStores = array[7],
-            sourceSettings = array[8],
-            privateSettings = array[9],
+            libraryEntries = array.getOrNull(0) ?: false,
+            categories = array.getOrNull(1) ?: false,
+            chapters = array.getOrNull(2) ?: false,
+            tracking = array.getOrNull(3) ?: false,
+            history = array.getOrNull(4) ?: false,
+            readEntries = array.getOrNull(5) ?: false,
+            appSettings = array.getOrNull(6) ?: false,
+            extensionStores = array.getOrNull(7) ?: false,
+            sourceSettings = array.getOrNull(8) ?: false,
+            privateSettings = array.getOrNull(9) ?: false,
         )
     }
 

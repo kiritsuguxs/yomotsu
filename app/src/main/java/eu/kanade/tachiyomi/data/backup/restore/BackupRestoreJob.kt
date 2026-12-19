@@ -32,7 +32,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         val uri = inputData.getString(LOCATION_URI_KEY)?.toUri()
         val options = inputData.getBooleanArray(OPTIONS_KEY)?.let { RestoreOptions.fromBooleanArray(it) }
 
-        if (uri == null || options == null) {
+        if (uri == null || options == null || !options.canRestore()) {
             return Result.failure()
         }
 
@@ -46,7 +46,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
         } catch (e: Exception) {
             if (e is CancellationException) {
                 notifier.showRestoreError(context.stringResource(MR.strings.restoring_backup_canceled))
-                Result.success()
+                throw e
             } else {
                 logcat(LogPriority.ERROR, e)
                 notifier.showRestoreError(e.message)

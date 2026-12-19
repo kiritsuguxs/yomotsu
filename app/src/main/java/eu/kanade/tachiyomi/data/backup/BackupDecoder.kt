@@ -23,46 +23,40 @@ class BackupDecoder(
      * Decode a potentially-gzipped backup.
      */
     fun decode(uri: Uri): Backup {
-        return context.contentResolver.openInputStream(uri)!!.use { inputStream ->
-            val source = inputStream.source().buffer()
-
-            val peeked = source.peek().apply {
-                require(2)
-            }
-            val id1id2 = peeked.readShort()
-            var isJson = false
-            val backupString = when (id1id2.toInt()) {
-                0x1f8b -> source.gzip().buffer() // 0x1f8b is gzip magic bytes
-                MAGIC_JSON_SIGNATURE1, MAGIC_JSON_SIGNATURE2, MAGIC_JSON_SIGNATURE3 -> {
-                    isJson = true
-                    source
-                }
-                else -> source
-            }.use { it.readByteArray() }
-
-            try {
-                if (isJson) {
-                    jsonParser.decodeFromString(Backup.serializer(), backupString.decodeToString())
-                } else {
-                    parser.decodeFromByteArray(Backup.serializer(), backupString)
-                }
-            } catch (_: SerializationException) {
-                throw IOException(context.stringResource(MR.strings.invalid_backup_file_unknown))
-            } catch (_: IllegalArgumentException) {
-                throw IOException(context.stringResource(MR.strings.invalid_backup_file_unknown))
-            }
+        val invalid = context.stringResource(MR.strings.invalid_backup_file_unknown)
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException(invalid)
+        return try {
+            input.use { decodeBackupStream(it, parser) }
+        } catch (e: IllegalArgumentException) {
+            throw IOException(invalid, e)
         }
     }
+}
 
-    companion object {
-        private val jsonParser = Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-            coerceInputValues = true
-        }
+private val backupJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+    coerceInputValues = true
+}
 
-        private const val MAGIC_JSON_SIGNATURE1 = 0x7b7d // `{}`
-        private const val MAGIC_JSON_SIGNATURE2 = 0x7b22 // `{"`
-        private const val MAGIC_JSON_SIGNATURE3 = 0x7b0a // `{\n`
+/** Detect the format after decompression. A protobuf record may begin with a newline byte. */
+internal fun decodeBackupStream(input: java.io.InputStream, parser: ProtoBuf): Backup {
+    val source = input.source().buffer()
+    val bytes = source.use {
+        val gzip = it.peek().use { header -> header.readShort().toInt() == 0x1f8b }
+        if (gzip) it.gzip().buffer().use { decoded -> decoded.readByteArray() } else it.readByteArray()
     }
+    require(bytes.isNotEmpty())
+    val bom = bytes.size >= 3 && bytes[0] == 0xef.toByte() && bytes[1] == 0xbb.toByte() && bytes[2] == 0xbf.toByte()
+    var start = if (bom) 3 else 0
+    while (start < bytes.size && bytes[start].toInt().toChar().isWhitespace()) start++
+    if (start < bytes.size && bytes[start] == '{'.code.toByte()) {
+        try {
+            return backupJson.decodeFromString(Backup.serializer(), bytes.decodeToString(start))
+        } catch (e: SerializationException) {
+            // The first protobuf field can be 0x0a followed by a length of 123 ('{').
+            if (bytes[0] != 0x0a.toByte()) throw e
+        }
+    }
+    return parser.decodeFromByteArray(Backup.serializer(), bytes)
 }
