@@ -288,8 +288,8 @@ class TranslationManager(
     ): Map<String, PageTranslation> {
         try {
             return readStoredPages(file)
-        } catch (e: Exception) {
-            file.delete()
+        } catch (_: Exception) {
+            // A temporary provider failure or concurrent write must never delete saved translations.
         }
         return emptyMap()
     }

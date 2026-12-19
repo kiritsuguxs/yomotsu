@@ -535,7 +535,9 @@ class NovelReaderActivity : ComponentActivity() {
                             if (m == null || novelSource == null) {
                                 throw Exception("Não foi possível abrir o capítulo desta fonte de novel")
                             }
-                            novelSource.getChapterText(m.url, state.chapter.url)
+                            kotlinx.coroutines.withTimeoutOrNull(90_000L) {
+                                novelSource.getChapterText(m.url, state.chapter.url)
+                            } ?: error("A fonte demorou para responder. Tente novamente.")
                         }
 
                         val cleanText = formatNovelText(rawText, sourceBaseUrl)

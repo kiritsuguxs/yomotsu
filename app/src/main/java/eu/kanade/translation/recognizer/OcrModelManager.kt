@@ -155,6 +155,16 @@ class OcrModelManager(private val context: Context) {
     private val _packs = MutableStateFlow<List<OcrModelPackInfo>>(emptyList())
     val packs: StateFlow<List<OcrModelPackInfo>> = _packs.asStateFlow()
 
+    private val bundledBytes by lazy {
+        runCatching {
+            listOf(
+                "models/det/inference.onnx",
+                "models/rec/inference.onnx",
+                "models/rec/inference.yml",
+            ).sumOf { path -> appContext.assets.openFd(path).use { it.length } }
+        }.getOrDefault(31_190_469L)
+    }
+
     init {
         refreshStatus()
     }
@@ -163,15 +173,7 @@ class OcrModelManager(private val context: Context) {
         val arm64 = SmartOcrEngine.isArm64Device()
         _packs.value = specs.map { spec ->
             if (spec.bundled) {
-                val assetBytes = runCatching {
-                    listOf(
-                        "models/det/inference.onnx",
-                        "models/rec/inference.onnx",
-                        "models/rec/inference.yml",
-                    ).sumOf { path ->
-                        appContext.assets.openFd(path).use { it.length }
-                    }
-                }.getOrDefault(31_190_469L)
+                val assetBytes = bundledBytes
                 OcrModelPackInfo(
                     id = spec.id,
                     title = spec.title,
@@ -230,7 +232,7 @@ class OcrModelManager(private val context: Context) {
                 for (asset in spec.assets) {
                     coroutineContext.ensureActive()
                     val target = File(dir, asset.name)
-                    if (target.isFile && target.length() == asset.size && sha256Of(target) == asset.sha256) {
+                    if (target.isFile && target.length() == asset.size && sha256Of(target) { coroutineContext.ensureActive() } == asset.sha256) {
                         continue
                     }
                     val partFile = File(dir, "${asset.name}.part")
@@ -256,8 +258,8 @@ class OcrModelManager(private val context: Context) {
                     terminalError = err.message ?: "Erro ao baixar modelo"
                 }
             } finally {
-                coroutineContext[Job]?.let { activeJobs.remove(packId, it) }
                 activeConnections.remove(packId)?.disconnect()
+                coroutineContext[Job]?.let { activeJobs.remove(packId, it) }
                 refreshStatus()
                 terminalError?.let { error ->
                     val hasPartial = spec.assets.any { asset ->
@@ -272,6 +274,10 @@ class OcrModelManager(private val context: Context) {
             }
         }
         if (activeJobs.putIfAbsent(packId, job) == null) {
+            // A lazy job cancelled before entering its body never executes finally.
+            job.invokeOnCompletion {
+                if (activeJobs.remove(packId, job)) refreshStatus()
+            }
             job.start()
         } else {
             job.cancel()
@@ -318,7 +324,7 @@ class OcrModelManager(private val context: Context) {
             written = 0L
         }
         if (written == asset.size) {
-            if (sha256Of(partFile) == asset.sha256) {
+            if (sha256Of(partFile, checkCancelled) == asset.sha256) {
                 Files.move(
                     partFile.toPath(),
                     target.toPath(),
@@ -340,6 +346,7 @@ class OcrModelManager(private val context: Context) {
         }
         activeConnections[packId] = conn
         try {
+            checkCancelled()
             val digest = MessageDigest.getInstance("SHA-256")
             if (written > 0L) conn.setRequestProperty("Range", "bytes=$written-")
             val responseCode = conn.responseCode
@@ -353,7 +360,7 @@ class OcrModelManager(private val context: Context) {
                 } else if (responseCode == HttpURLConnection.HTTP_PARTIAL || responseCode == 416) {
                     activeConnections.remove(packId, conn)
                     conn.disconnect()
-                    partFile.delete()
+                    check(partFile.delete() || !partFile.exists()) { "Não foi possível reiniciar o download parcial" }
                     downloadAndVerifyAsset(packId, asset, partFile, target, checkCancelled, onProgress)
                     return
                 }
@@ -363,6 +370,7 @@ class OcrModelManager(private val context: Context) {
                 partFile.inputStream().use { existing ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
+                        checkCancelled()
                         val read = existing.read(buf)
                         if (read < 0) break
                         if (read > 0) digest.update(buf, 0, read)
@@ -419,11 +427,12 @@ class OcrModelManager(private val context: Context) {
         }
     }
 
-    private fun sha256Of(file: File): String {
+    private fun sha256Of(file: File, checkCancelled: () -> Unit): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buf = ByteArray(64 * 1024)
             while (true) {
+                checkCancelled()
                 val read = input.read(buf)
                 if (read < 0) break
                 if (read > 0) digest.update(buf, 0, read)
@@ -433,8 +442,8 @@ class OcrModelManager(private val context: Context) {
     }
 
     private fun updatePackState(packId: String, state: ModelPackState, error: String?) {
-        _packs.value = _packs.value.map {
-            if (it.id == packId) it.copy(state = state, errorMessage = error) else it
+        _packs.update { packs ->
+            packs.map { if (it.id == packId) it.copy(state = state, errorMessage = error) else it }
         }
     }
 
