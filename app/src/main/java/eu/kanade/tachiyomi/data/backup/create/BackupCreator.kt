@@ -39,7 +39,6 @@ import tachiyomi.domain.merge.MergeGroupRepository
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,6 +64,8 @@ class BackupCreator(
 
     suspend fun backup(uri: Uri, options: BackupOptions): String {
         var file: UniFile? = null
+        var createdHere = false
+        var verified = false
         var oldBackupsToPrune: List<UniFile> = emptyList()
         try {
             file = if (isAutoBackup) {
@@ -79,11 +80,17 @@ class BackupCreator(
                     .drop(MAX_AUTO_BACKUPS - 1)
 
                 // Create new file to place backup
-                dir?.createFile(getFilename())
+                dir?.let { directory ->
+                    val name = getFilename()
+                    check(directory.findFile(name) == null) { "Já existe um backup com este nome" }
+                    directory.createFile(name)?.also { createdHere = true }
+                }
             } else {
                 val target = UniFile.fromUri(context, uri)
                 if (target != null && target.isDirectory) {
-                    target.createFile(getFilename())
+                    val name = getFilename()
+                    check(target.findFile(name) == null) { "Já existe um backup com este nome" }
+                    target.createFile(name)?.also { createdHere = true }
                 } else {
                     target
                 }
@@ -115,8 +122,8 @@ class BackupCreator(
                 throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
             }
 
-            val outputStream = file.openOutputStream()
-                ?: runCatching { context.contentResolver.openOutputStream(file.uri, "wt") }.getOrNull()
+            val outputStream = runCatching { context.contentResolver.openOutputStream(file.uri, "wt") }.getOrNull()
+                ?: file.openOutputStream()
                 ?: throw IllegalStateException(context.stringResource(MR.strings.create_backup_file_error))
 
             outputStream.sink().gzip().buffer().use {
@@ -126,14 +133,10 @@ class BackupCreator(
             val fileUri = file.uri
 
             // Don't remove older automatic backups unless the new file can be decoded.
-            val backupValidated = runCatching {
-                BackupFileValidator(context).validate(fileUri)
-                true
-            }.onFailure { e ->
-                logcat(LogPriority.WARN, e) { "Backup escrito, mas a validação falhou; backups antigos foram mantidos" }
-            }.getOrDefault(false)
+            BackupFileValidator(context).validate(fileUri)
+            verified = true
 
-            if (isAutoBackup && backupValidated) {
+            if (isAutoBackup) {
                 // Only prune older backups after the new one was written and validated.
                 oldBackupsToPrune.forEach { old ->
                     if (old.uri != fileUri) runCatching { old.delete() }
@@ -144,7 +147,8 @@ class BackupCreator(
             return fileUri.toString()
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
-            file?.delete()
+            // Never delete a caller-provided URI or a backup that already passed validation.
+            if (createdHere && !verified) runCatching { file?.delete() }
             throw e
         }
     }
@@ -264,10 +268,10 @@ class BackupCreator(
 
     companion object {
         private const val MAX_AUTO_BACKUPS: Int = 4
-        private val FILENAME_REGEX = """${BuildConfig.APPLICATION_ID}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}.tachibk""".toRegex()
+        private val FILENAME_REGEX = """${Regex.escape(BuildConfig.APPLICATION_ID)}_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}(?:-\d{2}-\d{3})?\.tachibk""".toRegex()
 
         fun getFilename(): String {
-            val date = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.ENGLISH).format(Date())
+            val date = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", Locale.ENGLISH).format(Date())
             return "${BuildConfig.APPLICATION_ID}_$date.tachibk"
         }
     }

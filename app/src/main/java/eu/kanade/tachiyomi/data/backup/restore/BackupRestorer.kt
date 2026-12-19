@@ -131,7 +131,7 @@ class BackupRestorer(
 
         coroutineScope {
             if (options.categories) {
-                restoreCategories(backup.backupCategories)
+                restoreCategories(backup.backupCategories).join()
             }
             if (options.appSettings) {
                 restoreAppPreferences(backup.backupPreferences, backup.backupCategories.takeIf { options.categories })
@@ -348,12 +348,7 @@ class BackupRestorer(
             try {
                 val safeName = if (ext.name.endsWith(".ext", ignoreCase = true)) ext.name else "${ext.name}.ext"
                 val target = resolveSafeRestoreFile(extsDir, safeName)
-                if (target.exists()) {
-                    target.setWritable(true)
-                    target.delete()
-                }
-                target.writeBytes(ext.data)
-                target.setReadOnly()
+                eu.kanade.tachiyomi.util.storage.installStagedFile(target, ext.data, readOnly = true)
                 ExtensionInstallReceiver.notifyAdded(context, target.nameWithoutExtension)
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to restore private extension ${ext.name}" }
@@ -373,8 +368,7 @@ class BackupRestorer(
             try {
                 val jsFile = resolveSafeRestoreFile(pluginsDir, "${plugin.id}.js")
                 val jsonFile = resolveSafeRestoreFile(pluginsDir, "${plugin.id}.json")
-                jsFile.writeText(plugin.jsContent)
-                jsonFile.writeText(plugin.jsonMeta)
+                eu.kanade.tachiyomi.util.storage.installNovelFiles(jsFile, jsonFile, plugin.jsContent, plugin.jsonMeta)
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to restore novel plugin ${plugin.id}" }
                 errors.add(Date() to "Error restoring novel plugin ${plugin.id}: ${e.message}")

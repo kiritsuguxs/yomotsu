@@ -17,8 +17,6 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.domain.extension.repository.ExtensionStoreRepository
-import okio.buffer
-import okio.sink
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -163,11 +161,10 @@ class NovelExtensionManager(
             try {
                 val targetFile = resolveSafePluginFile(pluginToInstall.id, "js")
                 val metaFile = resolveSafePluginFile(pluginToInstall.id, "json")
-                val response = network.client.newCall(GET(pluginToInstall.url)).awaitSuccess()
-                targetFile.sink().buffer().use { sink ->
-                    sink.writeAll(response.body.source())
-                }
-                metaFile.writeText(json.encodeToString(pluginToInstall))
+                val code = network.client.newCall(GET(pluginToInstall.url)).awaitSuccess().use { it.body.string() }
+                eu.kanade.tachiyomi.util.storage.installNovelFiles(
+                    targetFile, metaFile, code, json.encodeToString(pluginToInstall),
+                )
                 loadInstalledExtensions()
                 refreshAvailablePlugins()
                 onComplete(true)
