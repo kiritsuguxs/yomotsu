@@ -222,6 +222,7 @@ object SettingsMainScreen : Screen() {
         ),
         Item(
             titleRes = MR.strings.yomotsu_enhance,
+            subtitleRes = MR.strings.yomotsu_enhance_summary,
             icon = Icons.Outlined.Photo,
             screen = eu.kanade.enhance.ImageSettings,
         ),
