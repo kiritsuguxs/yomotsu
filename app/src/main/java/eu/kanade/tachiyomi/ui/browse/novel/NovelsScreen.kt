@@ -38,6 +38,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.browse.components.BaseBrowseItem
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
@@ -79,6 +83,7 @@ fun NovelsScreen(
             items(state.updates, key = { "update_${it.plugin.id}" }) { extension ->
                 NovelExtensionItem(
                     extension = extension,
+                    installing = extension.plugin.id in state.installing,
                     onOpenDetails = { detailsExtension = extension },
                     onAction = { onUpdateExtension(extension.plugin) },
                     onOpenWebView = { onOpenWebView(extension.plugin) },
@@ -99,6 +104,7 @@ fun NovelsScreen(
             items(state.installed, key = { "installed_${it.plugin.id}" }) { extension ->
                 NovelExtensionItem(
                     extension = extension,
+                    installing = extension.plugin.id in state.installing,
                     onOpenDetails = { detailsExtension = extension },
                     onAction = { detailsExtension = extension },
                     onOpenWebView = { onOpenWebView(extension.plugin) },
@@ -119,6 +125,7 @@ fun NovelsScreen(
             items(state.available, key = { "available_${it.plugin.id}_${it.plugin.lang}" }) { extension ->
                 NovelExtensionItem(
                     extension = extension,
+                    installing = extension.plugin.id in state.installing,
                     onOpenDetails = { onInstallExtension(extension.plugin) },
                     onAction = { onInstallExtension(extension.plugin) },
                     onOpenWebView = { onOpenWebView(extension.plugin) },
@@ -179,11 +186,12 @@ private fun NovelExtensionItem(
     onAction: () -> Unit,
     onOpenWebView: () -> Unit,
     isUpdate: Boolean,
+    installing: Boolean,
     modifier: Modifier = Modifier,
 ) {
     BaseBrowseItem(
         modifier = modifier,
-        onClickItem = onOpenDetails,
+        onClickItem = { if (!installing) onOpenDetails() },
         icon = {
             if (!extension.plugin.iconUrl.isNullOrEmpty()) {
                 AsyncImage(
@@ -220,6 +228,13 @@ private fun NovelExtensionItem(
                     }
                 }
                 when {
+                    installing -> {
+                        val label = androidx.compose.ui.res.stringResource(R.string.novel_install_progress, extension.plugin.name)
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.padding(12.dp).size(24.dp).semantics { contentDescription = label },
+                            strokeWidth = 2.dp,
+                        )
+                    }
                     isUpdate -> {
                         IconButton(onClick = onAction) {
                             Icon(
@@ -315,7 +330,7 @@ private fun NovelExtensionDetailsDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (plugin.lang.isNotBlank()) {
                     Text(
                         text = "${stringResource(MR.strings.ext_info_language)}: ${LocaleHelper.getSourceDisplayName(plugin.lang, LocalContext.current)}",

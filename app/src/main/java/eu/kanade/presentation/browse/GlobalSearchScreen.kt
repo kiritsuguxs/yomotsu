@@ -56,13 +56,17 @@ fun GlobalSearchScreen(
     ) { paddingValues ->
         val finishedWithoutResults =
             !state.searchQuery.isNullOrBlank() &&
-                state.total > 0 &&
+                state.hasSearched &&
                 state.progress == state.total &&
                 state.filteredItems.isEmpty()
 
         if (finishedWithoutResults) {
             EmptyScreen(
-                message = stringResource(MR.strings.no_results_found),
+                message = if (state.total == 0 && state.sourceFilter == SourceFilter.PinnedOnly) {
+                    androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.global_no_pinned_sources)
+                } else {
+                    stringResource(MR.strings.no_results_found)
+                },
                 modifier = Modifier.padding(paddingValues),
             )
         } else {

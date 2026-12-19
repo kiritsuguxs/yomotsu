@@ -26,6 +26,13 @@ fun novelsTab(
     viewModel: NovelsViewModel,
 ): TabContent {
     val navigator = LocalNavigator.currentOrThrow
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(viewModel, context) {
+        viewModel.installFailures.collect { name ->
+            val message = context.getString(eu.kanade.tachiyomi.R.string.novel_install_failed, name)
+            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val state by viewModel.state.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
@@ -51,6 +58,10 @@ fun novelsTab(
             ) {
                 when {
                     state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+                    state.isEmpty && !searchQuery.isNullOrBlank() -> EmptyScreen(
+                        message = stringResource(MR.strings.no_results_found),
+                        modifier = Modifier.padding(contentPadding),
+                    )
                     state.isEmpty -> {
                         EmptyScreen(
                             stringRes = MR.strings.empty_screen,

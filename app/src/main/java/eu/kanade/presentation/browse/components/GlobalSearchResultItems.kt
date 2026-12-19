@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Error
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,20 +43,23 @@ fun GlobalSearchResultItem(
                     end = MaterialTheme.padding.extraSmall,
                 )
                 .fillMaxWidth()
-                .clickable(onClick = onClick),
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                .heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(text = subtitle)
             }
-            IconButton(onClick = onClick) {
-                Icon(imageVector = Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null)
-            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier.padding(12.dp),
+            )
         }
         content()
     }
@@ -87,7 +90,11 @@ fun GlobalSearchErrorResultItem(
         modifier = Modifier
             .then(
                 if (onRetry != null) {
-                    Modifier.clickable(onClick = onRetry)
+                    Modifier.clickable(
+                        onClickLabel = stringResource(MR.strings.action_retry),
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = onRetry,
+                    )
                 } else {
                     Modifier
                 },
@@ -103,7 +110,7 @@ fun GlobalSearchErrorResultItem(
         Icon(imageVector = Icons.Outlined.Error, contentDescription = null)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = message ?: stringResource(MR.strings.unknown_error),
+            text = message?.takeIf { it.isNotBlank() }?.take(300) ?: stringResource(MR.strings.unknown_error),
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {

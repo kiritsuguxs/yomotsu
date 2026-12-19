@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -25,6 +27,9 @@ class NovelsViewModel(
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    private val failures = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
+    val installFailures = failures.receiveAsFlow()
 
     init {
         viewModelScope.launch {
@@ -53,7 +58,7 @@ class NovelsViewModel(
                     available = filteredAvailable,
                 )
             }.collect { newState ->
-                _state.value = newState
+                _state.update { newState.copy(installing = it.installing) }
             }
         }
     }
@@ -84,22 +89,22 @@ class NovelsViewModel(
     }
 
     fun installExtension(plugin: NovelPlugin) {
-        manager.installPlugin(plugin) {
-            // Callback when install finishes
+        if (plugin.id in _state.value.installing) return
+        _state.update { it.copy(installing = it.installing + plugin.id) }
+        manager.installPlugin(plugin) { success ->
+            _state.update { it.copy(installing = it.installing - plugin.id) }
+            if (!success) failures.trySend(plugin.name)
         }
     }
 
-    fun updateExtension(plugin: NovelPlugin) {
-        manager.installPlugin(plugin) {
-            // Callback when update finishes
-        }
-    }
+    fun updateExtension(plugin: NovelPlugin) = installExtension(plugin)
 
     fun uninstallExtension(pluginId: String) {
         manager.uninstallPlugin(pluginId)
     }
 
     data class State(
+        val installing: Set<String> = emptySet(),
         val isLoading: Boolean = true,
         val isRefreshing: Boolean = false,
         val isEmpty: Boolean = true,

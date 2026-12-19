@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="global_no_pinned_sources">No pinned sources available. Select All to search other sources.</string>
+    <string name="novel_install_failed">Could not install %1$s. Check the connection and try again.</string>
+    <string name="novel_install_progress">Installing %1$s</string>
+</resources>

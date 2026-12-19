@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="global_no_pinned_sources">No hay fuentes fijadas disponibles. Selecciona Todas para buscar en otras fuentes.</string>
+    <string name="novel_install_failed">No se pudo instalar %1$s. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="novel_install_progress">Instalando %1$s</string>
+</resources>

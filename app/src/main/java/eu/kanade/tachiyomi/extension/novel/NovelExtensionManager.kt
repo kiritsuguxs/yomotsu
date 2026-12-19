@@ -41,6 +41,7 @@ class NovelExtensionManager(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    @Volatile
     private var availablePluginsMap: Map<String, NovelPlugin> = emptyMap()
 
     init {
@@ -106,17 +107,19 @@ class NovelExtensionManager(
 
     fun refreshAvailablePlugins() {
         scope.launch {
-            _isRefreshing.value = true
+            if (!_isRefreshing.compareAndSet(false, true)) return@launch
             try {
                 val stores = extensionStoreRepository.getAll().filter {
                     it.signingKey == "NOVEL_REPO" || it.badgeLabel.equals("Novel", ignoreCase = true) || it.indexUrl.contains("plugins", ignoreCase = true)
                 }
                 val allPlugins = mutableListOf<NovelPlugin>()
+                var fetched = false
                 for (store in stores) {
                     try {
                         val response = network.client.newCall(GET(store.indexUrl)).awaitSuccess()
                         val content = response.body.string()
                         val plugins = json.decodeFromString<List<NovelPlugin>>(content)
+                        fetched = true
                         allPlugins.addAll(plugins)
                     } catch (e: CancellationException) {
                         throw e
@@ -125,7 +128,8 @@ class NovelExtensionManager(
                     }
                 }
                 
-                val availableMap = allPlugins.associateBy { it.id }
+                if (!fetched && stores.isNotEmpty()) return@launch
+                val availableMap = allPlugins.filter { it.id.isNotBlank() }.associateBy { it.id }
                 availablePluginsMap = availableMap
                 val updatedInstalled = _installedExtensions.value.map { inst ->
                     val avail = availableMap[inst.plugin.id]
@@ -137,7 +141,7 @@ class NovelExtensionManager(
                 _installedExtensions.value = updatedInstalled
 
                 val installedIds = updatedInstalled.map { it.plugin.id }.toSet()
-                _availableExtensions.value = allPlugins
+                _availableExtensions.value = availableMap.values
                     .filterNot { installedIds.contains(it.id) }
                     .map { NovelExtension.Available(it) }
             } finally {

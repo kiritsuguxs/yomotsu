@@ -53,6 +53,7 @@ abstract class SearchViewModel(
     private val searchGeneration = AtomicLong(0L)
     private var activeSearchSemaphore = Semaphore(MAX_CONCURRENT_SEARCHES)
     private var searchJob: Job? = null
+    private val manualRetries = mutableMapOf<Long, Job>()
 
     protected val enabledLanguages = sourcePreferences.enabledLanguages.get()
     protected val disabledSources = sourcePreferences.disabledSources.get()
@@ -68,6 +69,7 @@ abstract class SearchViewModel(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
             { "${it.id}" !in pinnedSources },
             { "${it.name.lowercase()} (${it.lang})" },
+            { it.id },
         )
     }
 
@@ -81,7 +83,8 @@ abstract class SearchViewModel(
 
     @Composable
     fun getManga(initialManga: Manga): androidx.compose.runtime.State<Manga> {
-        return produceState(initialValue = initialManga) {
+        return produceState(initialValue = initialManga, key1 = initialManga.source, key2 = initialManga.url) {
+            value = initialManga
             getManga.subscribe(initialManga.url, initialManga.source)
                 .filterNotNull()
                 .collectLatest { manga ->
@@ -117,7 +120,16 @@ abstract class SearchViewModel(
     }
 
     fun updateSearchQuery(query: String?) {
-        mutableState.update { it.copy(searchQuery = query) }
+        if (query.isNullOrBlank()) {
+            searchGeneration.incrementAndGet()
+            searchJob?.cancel()
+            manualRetries.values.forEach { it.cancel() }
+            manualRetries.clear()
+            lastQuery = null
+            mutableState.update { it.copy(searchQuery = query, items = emptyMap(), hasSearched = false) }
+        } else {
+            mutableState.update { it.copy(searchQuery = query) }
+        }
     }
 
     fun setSourceFilter(filter: SourceFilter) {
@@ -140,7 +152,10 @@ abstract class SearchViewModel(
             if (searchJob?.isActive == true) return
 
             val retryTargets = state.value.items
-                .filterValues { it is SearchItemResult.Error || it is SearchItemResult.Loading }
+                .filter { (source, result) ->
+                    result is SearchItemResult.Error ||
+                        (result is SearchItemResult.Loading && manualRetries[source.id]?.isActive != true)
+                }
                 .keys
                 .toList()
             if (retryTargets.isEmpty()) return
@@ -166,11 +181,13 @@ abstract class SearchViewModel(
         this.lastSourceFilter = sourceFilter
 
         searchJob?.cancel()
+        manualRetries.values.forEach { it.cancel() }
+        manualRetries.clear()
         val generation = searchGeneration.incrementAndGet()
         val semaphore = Semaphore(MAX_CONCURRENT_SEARCHES)
         activeSearchSemaphore = semaphore
 
-        val sources = getSelectedSources()
+        val sources = getSelectedSources().distinctBy { it.id }
         val existingResults = state.value.items
         val initialItems = if (sameQuery) {
             sources.associateWith {
@@ -196,15 +213,15 @@ abstract class SearchViewModel(
     }
 
     fun retrySource(source: Source) {
-        val query = state.value.searchQuery
-        if (query.isNullOrBlank()) return
+        // A retry belongs to the submitted query, even while the user edits the search field.
+        val query = lastQuery ?: return
         if (state.value.items[source] !is SearchItemResult.Error) return
 
         val generation = searchGeneration.get()
         val semaphore = activeSearchSemaphore
         updateItemIfCurrent(generation, source, SearchItemResult.Loading)
 
-        viewModelScope.launch(ioDispatcher) {
+        manualRetries[source.id] = viewModelScope.launch(ioDispatcher) {
             executeSourceSearch(
                 generation = generation,
                 source = source,
@@ -334,6 +351,7 @@ abstract class SearchViewModel(
     private fun updateItems(items: Map<Source, SearchItemResult>) {
         mutableState.update {
             it.copy(
+                hasSearched = true,
                 items = items
                     .toSortedMap(sortComparator(items)),
             )
@@ -369,6 +387,7 @@ abstract class SearchViewModel(
         val onlyShowHasResults: Boolean = false,
         val items: Map<Source, SearchItemResult> = mapOf(),
         val dialog: Dialog? = null,
+        val hasSearched: Boolean = false,
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }
         val total: Int = items.size

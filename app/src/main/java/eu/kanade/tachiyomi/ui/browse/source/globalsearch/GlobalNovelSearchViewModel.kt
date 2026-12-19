@@ -11,7 +11,7 @@ import uy.kohesive.injekt.api.get
 class GlobalNovelSearchViewModel(
     initialQuery: String,
     private val sourceManager: SourceManager = Injekt.get(),
-) : SearchViewModel(State(searchQuery = initialQuery)) {
+) : SearchViewModel(State(searchQuery = initialQuery, sourceFilter = SourceFilter.All)) {
 
     companion object {
         val INITIAL_QUERY_KEY = CreationExtras.Key<String>()
@@ -35,6 +35,7 @@ class GlobalNovelSearchViewModel(
         return sourceManager.getAll()
             .filter { it is eu.kanade.tachiyomi.source.INovelSource }
             .filter { "${it.id}" !in disabledSources }
+            .filter { state.value.sourceFilter != SourceFilter.PinnedOnly || "${it.id}" in pinnedSources }
             .sortedWith(
                 compareBy(
                     { "${it.id}" !in pinnedSources },

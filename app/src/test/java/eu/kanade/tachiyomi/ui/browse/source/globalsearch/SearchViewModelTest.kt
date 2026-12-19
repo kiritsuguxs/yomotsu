@@ -265,6 +265,63 @@ class SearchViewModelTest {
         viewModel.state.value.items[secondFailedSource].shouldBeInstanceOf<SearchItemResult.Success>()
     }
 
+    @Test
+    fun `sources with matching labels and languages have separate results`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val sources = listOf(1L, 2L).map { id ->
+            FakeSource(id, "Same name", "en") { _, _, _ -> MangasPage(emptyList(), false) }
+        }
+        val model = createViewModel(sources, dispatcher)
+        model.updateSearchQuery("title")
+        model.search()
+        advanceUntilIdle()
+        model.state.value.total shouldBe 2
+        model.state.value.progress shouldBe 2
+    }
+
+    @Test
+    fun `manual retry uses submitted query even after edits`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val queries = mutableListOf<String>()
+        val source = FakeSource(1L, "Source", "en") { _, query, _ ->
+            queries.add(query)
+            if (queries.size == 1) throw HttpException(404)
+            MangasPage(emptyList(), false)
+        }
+        val model = createViewModel(listOf(source), dispatcher)
+        model.updateSearchQuery("one")
+        model.search()
+        advanceUntilIdle()
+        model.updateSearchQuery("two")
+        model.retrySource(source)
+        advanceUntilIdle()
+        queries shouldBe listOf("one", "one")
+    }
+
+    @Test
+    fun `clearing query resets results and permits the same search again`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        var attempts = 0
+        val source = FakeSource(1L, "Source", "en") { _, _, _ ->
+            attempts++
+            MangasPage(emptyList(), false)
+        }
+        val model = createViewModel(listOf(source), dispatcher)
+        model.updateSearchQuery("one")
+        model.search()
+        advanceUntilIdle()
+        model.updateSearchQuery(null)
+        model.state.value.items.isEmpty() shouldBe true
+        model.state.value.hasSearched shouldBe false
+        model.updateSearchQuery("one")
+        model.search()
+        advanceUntilIdle()
+        attempts shouldBe 2
+    }
+
     private fun createViewModel(
         sources: List<Source>,
         ioDispatcher: CoroutineDispatcher,

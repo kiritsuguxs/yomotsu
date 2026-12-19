@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="global_no_pinned_sources">Nenhuma fonte fixada disponível. Selecione Todas para pesquisar nas outras fontes.</string>
+    <string name="novel_install_failed">Não foi possível instalar %1$s. Confira a conexão e tente de novo.</string>
+    <string name="novel_install_progress">Instalando %1$s</string>
+</resources>
