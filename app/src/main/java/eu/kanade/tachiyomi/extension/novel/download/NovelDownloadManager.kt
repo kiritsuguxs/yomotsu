@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.novel.download
 
 import android.app.Application
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
 import eu.kanade.tachiyomi.source.INovelSource
@@ -118,7 +119,7 @@ object NovelDownloadManager {
                 throw e
             } catch (e: Exception) {
                 if (!pending.contains(key)) return@forEach
-                failures.update { it + (id to "Não foi possível recuperar o capítulo") }
+                failures.update { it + (id to app.getString(R.string.novel_dl_restore)) }
             }
         }
     }
@@ -327,7 +328,7 @@ object NovelDownloadManager {
                                 cleanText = cleanText,
                                 translatedText = translatedText,
                             )
-                            setWarning(chapter.id, if (saved) null else "Não foi possível copiar a tradução para a pasta de novels")
+                            setWarning(chapter.id, if (saved) null else app.getString(R.string.novel_dl_mirror))
                         }
                     }
                     uploadNovelChapterInBackground(manga, chapter, file, translatedText)
@@ -336,7 +337,7 @@ object NovelDownloadManager {
                 throw e
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                setWarning(chapter.id, "Falha na tradução automática. Tente traduzir pelo leitor.")
+                setWarning(chapter.id, app.getString(R.string.novel_dl_translation))
                 logcat(LogPriority.WARN, e) { "Novel chapter is downloaded, but background translation failed" }
             }
         }
@@ -375,9 +376,9 @@ object NovelDownloadManager {
                 source.getChapterText(manga.url, chapter.url)
             } ?: throw java.net.SocketTimeoutException()
             currentCoroutineContext().ensureActive()
-            check(rawContent.isNotBlank()) { "A extensão retornou um capítulo vazio" }
+            check(rawContent.isNotBlank()) { app.getString(R.string.novel_dl_blank) }
             val cleanText = cleanHtmlToPlainText(rawContent)
-            check(cleanText.isNotBlank()) { "Não há texto legível no capítulo" }
+            check(cleanText.isNotBlank()) { app.getString(R.string.novel_dl_unreadable) }
             writeAtomic(file, rawContent)
 
             val translatedText = runCatching {
@@ -397,7 +398,7 @@ object NovelDownloadManager {
                 cleanText = cleanText,
                 translatedText = translatedText,
             )
-            setWarning(chapter.id, if (mirroredToYomotsu) null else "Capítulo salvo apenas no armazenamento interno do app")
+            setWarning(chapter.id, if (mirroredToYomotsu) null else app.getString(R.string.novel_dl_internal))
             if (!mirroredToYomotsu) {
                 logcat(LogPriority.WARN) { "Novel chapter downloaded to app storage but not mirrored to the Yomotsu novels folder" }
             }
@@ -405,7 +406,7 @@ object NovelDownloadManager {
             // Mark the chapter as downloaded as soon as its local copy is ready. Telegram upload
             // is a separate operation and must not keep the reader's download indicator spinning.
             synchronized(fileStateLock) {
-                check(file.exists() && file.length() > 0L) { "O capítulo não foi salvo no armazenamento local" }
+                check(file.exists() && file.length() > 0L) { app.getString(R.string.novel_dl_unsaved) }
                 _downloadedChapters.update { it + chapter.id }
             }
 
@@ -430,10 +431,10 @@ object NovelDownloadManager {
             throw e
         } catch (e: Exception) {
             val reason = when (e) {
-                is java.net.SocketTimeoutException -> "Tempo limite da conexão"
-                is java.io.IOException -> "Falha de rede ou armazenamento"
-                is IllegalStateException -> e.message?.take(100) ?: "Conteúdo indisponível"
-                else -> "Falha da extensão (${e.javaClass.simpleName})"
+                is java.net.SocketTimeoutException -> app.getString(R.string.novel_dl_timeout)
+                is java.io.IOException -> app.getString(R.string.novel_dl_io)
+                is IllegalStateException -> e.message?.take(100) ?: app.getString(R.string.novel_dl_unavailable)
+                else -> app.getString(R.string.novel_dl_extension, e.javaClass.simpleName)
             }
             failures.update { it + (chapter.id to reason) }
             logcat(LogPriority.ERROR, e) { "Failed to download novel chapter ${chapter.name}" }

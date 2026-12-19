@@ -49,7 +49,8 @@ fun SourceIcon(
 ) {
     val icon = source.icon
 
-    val novelIconUrl = remember(source.id, source.name) {
+    val novelIconUrl = remember(source.id, source.name, source.isNovel) {
+        if (!source.isNovel) return@remember null
         try {
             Injekt.get<eu.kanade.tachiyomi.extension.novel.NovelExtensionManager>().getSourceIconUrl(source.id, source.name)
         } catch (e: Throwable) {

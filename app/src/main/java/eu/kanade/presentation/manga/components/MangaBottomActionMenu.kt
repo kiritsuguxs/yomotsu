@@ -174,7 +174,7 @@ fun MangaBottomActionMenu(
                 }
                 if (onNovelQueue != null) {
                     Button(
-                        title = "Fila de novels",
+                        title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.novel_dl_queue),
                         icon = Icons.Outlined.List,
                         toConfirm = confirm[8],
                         onLongClick = { onLongClickItem(8) },

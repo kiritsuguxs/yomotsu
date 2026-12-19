@@ -3,4 +3,25 @@
     <string name="global_no_pinned_sources">No pinned sources available. Select All to search other sources.</string>
     <string name="novel_install_failed">Could not install %1$s. Check the connection and try again.</string>
     <string name="novel_install_progress">Installing %1$s</string>
+    <string name="novel_dl_queue">Novel downloads</string>
+    <string name="novel_dl_paused">All novel downloads are paused</string>
+    <string name="novel_dl_running">Queued or downloading in this title: %1$d</string>
+    <string name="novel_dl_failures">Failed downloads: %1$d</string>
+    <string name="novel_dl_warnings">Saved with warnings this session: %1$d</string>
+    <string name="novel_dl_empty">No pending downloads or errors for this title</string>
+    <string name="novel_dl_retry">Retry (%1$d)</string>
+    <string name="novel_dl_pause">Pause queue</string>
+    <string name="novel_dl_resume">Resume queue</string>
+    <string name="novel_dl_close">Close</string>
+    <string name="novel_dl_restore">Could not recover the chapter</string>
+    <string name="novel_dl_mirror">Could not copy the translation to the novels folder</string>
+    <string name="novel_dl_translation">Automatic translation failed. Try translating in the reader.</string>
+    <string name="novel_dl_internal">Saved only in app storage</string>
+    <string name="novel_dl_blank">The extension returned an empty chapter</string>
+    <string name="novel_dl_unreadable">No readable text in this chapter</string>
+    <string name="novel_dl_unsaved">Could not save the chapter locally</string>
+    <string name="novel_dl_timeout">Connection timed out</string>
+    <string name="novel_dl_io">Network or storage error</string>
+    <string name="novel_dl_unavailable">Content unavailable</string>
+    <string name="novel_dl_extension">Extension error (%1$s)</string>
 </resources>

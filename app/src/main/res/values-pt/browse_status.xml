@@ -3,4 +3,25 @@
     <string name="global_no_pinned_sources">Nenhuma fonte fixada disponível. Selecione Todas para pesquisar nas outras fontes.</string>
     <string name="novel_install_failed">Não foi possível instalar %1$s. Confira a conexão e tente de novo.</string>
     <string name="novel_install_progress">Instalando %1$s</string>
+    <string name="novel_dl_queue">Fila de novels</string>
+    <string name="novel_dl_paused">A fila de todas as novels está pausada</string>
+    <string name="novel_dl_running">Na fila ou baixando nesta obra: %1$d</string>
+    <string name="novel_dl_failures">Falhas de download: %1$d</string>
+    <string name="novel_dl_warnings">Salvos com avisos nesta sessão: %1$d</string>
+    <string name="novel_dl_empty">Nenhum download pendente ou com falha nesta obra</string>
+    <string name="novel_dl_retry">Tentar novamente (%1$d)</string>
+    <string name="novel_dl_pause">Pausar fila</string>
+    <string name="novel_dl_resume">Continuar fila</string>
+    <string name="novel_dl_close">Fechar</string>
+    <string name="novel_dl_restore">Não foi possível recuperar o capítulo</string>
+    <string name="novel_dl_mirror">Não foi possível copiar a tradução para a pasta de novels</string>
+    <string name="novel_dl_translation">Falha na tradução automática. Tente traduzir pelo leitor.</string>
+    <string name="novel_dl_internal">Capítulo salvo apenas no armazenamento interno do app</string>
+    <string name="novel_dl_blank">A extensão retornou um capítulo vazio</string>
+    <string name="novel_dl_unreadable">Não há texto legível no capítulo</string>
+    <string name="novel_dl_unsaved">O capítulo não foi salvo no armazenamento local</string>
+    <string name="novel_dl_timeout">Tempo limite da conexão</string>
+    <string name="novel_dl_io">Falha de rede ou armazenamento</string>
+    <string name="novel_dl_unavailable">Conteúdo indisponível</string>
+    <string name="novel_dl_extension">Falha da extensão (%1$s)</string>
 </resources>

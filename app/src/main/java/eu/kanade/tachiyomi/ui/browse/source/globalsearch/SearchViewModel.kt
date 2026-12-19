@@ -93,17 +93,28 @@ abstract class SearchViewModel(
         }
     }
 
-    open fun getEnabledSources(): List<Source> {
-        return sourceManager.getAll()
-            .filter { it !is eu.kanade.tachiyomi.source.INovelSource && it !is eu.kanade.tachiyomi.animesource.AnimeSource }
-            .filter { it.lang in enabledLanguages && "${it.id}" !in disabledSources }
-            .sortedWith(
-                compareBy(
-                    { "${it.id}" !in pinnedSources },
-                    { "${it.name.lowercase()} (${it.lang})" },
-                ),
-            )
+    open fun getEnabledSources(): List<Source> = orderedSources {
+        it !is eu.kanade.tachiyomi.source.INovelSource &&
+            it !is eu.kanade.tachiyomi.animesource.AnimeSource &&
+            it.lang in enabledLanguages
     }
+
+    protected fun orderedSources(
+        pinnedOnly: Boolean = false,
+        accepts: (Source) -> Boolean,
+    ): List<Source> = sourceManager.getAll()
+        .filter { source ->
+            val id = source.id.toString()
+            id !in disabledSources && (!pinnedOnly || id in pinnedSources) && accepts(source)
+        }
+        .sortedWith(
+            compareBy<Source>(
+                { it.id.toString() !in pinnedSources },
+                { it.name.lowercase() },
+                { it.lang },
+                { it.id },
+            ),
+        )
 
     private fun getSelectedSources(): List<Source> {
         val enabledSources = getEnabledSources()

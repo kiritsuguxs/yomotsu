@@ -3,4 +3,25 @@
     <string name="global_no_pinned_sources">No hay fuentes fijadas disponibles. Selecciona Todas para buscar en otras fuentes.</string>
     <string name="novel_install_failed">No se pudo instalar %1$s. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="novel_install_progress">Instalando %1$s</string>
+    <string name="novel_dl_queue">Descargas de novelas</string>
+    <string name="novel_dl_paused">La cola de todas las novelas está pausada</string>
+    <string name="novel_dl_running">En cola o descargando en esta obra: %1$d</string>
+    <string name="novel_dl_failures">Descargas fallidas: %1$d</string>
+    <string name="novel_dl_warnings">Guardados con avisos en esta sesión: %1$d</string>
+    <string name="novel_dl_empty">No hay descargas pendientes ni fallidas para esta obra</string>
+    <string name="novel_dl_retry">Reintentar (%1$d)</string>
+    <string name="novel_dl_pause">Pausar cola</string>
+    <string name="novel_dl_resume">Reanudar cola</string>
+    <string name="novel_dl_close">Cerrar</string>
+    <string name="novel_dl_restore">No se pudo recuperar el capítulo</string>
+    <string name="novel_dl_mirror">No se pudo copiar la traducción a la carpeta de novelas</string>
+    <string name="novel_dl_translation">Falló la traducción automática. Intenta traducir desde el lector.</string>
+    <string name="novel_dl_internal">Guardado solo en el almacenamiento de la aplicación</string>
+    <string name="novel_dl_blank">La extensión devolvió un capítulo vacío</string>
+    <string name="novel_dl_unreadable">El capítulo no contiene texto legible</string>
+    <string name="novel_dl_unsaved">No se pudo guardar el capítulo en el dispositivo</string>
+    <string name="novel_dl_timeout">Se agotó el tiempo de conexión</string>
+    <string name="novel_dl_io">Error de red o almacenamiento</string>
+    <string name="novel_dl_unavailable">Contenido no disponible</string>
+    <string name="novel_dl_extension">Error de extensión (%1$s)</string>
 </resources>

@@ -10,8 +10,11 @@ import uy.kohesive.injekt.api.get
 
 class GlobalAnimeSearchViewModel(
     initialQuery: String,
-    private val sourceManager: SourceManager = Injekt.get(),
-) : SearchViewModel(State(searchQuery = initialQuery, sourceFilter = SourceFilter.All)) {
+    sourceManager: SourceManager = Injekt.get(),
+) : SearchViewModel(
+    initialState = State(searchQuery = initialQuery, sourceFilter = SourceFilter.All),
+    sourceManager = sourceManager,
+) {
 
     companion object {
         val INITIAL_QUERY_KEY = CreationExtras.Key<String>()
@@ -31,16 +34,9 @@ class GlobalAnimeSearchViewModel(
         }
     }
 
-    override fun getEnabledSources(): List<Source> {
-        return sourceManager.getAll()
-            .filter { it is eu.kanade.tachiyomi.animesource.AnimeSource || it.javaClass.name.contains("anime", ignoreCase = true) }
-            .filter { (it.lang in enabledLanguages || it.lang == "all") && "${it.id}" !in disabledSources }
-            .filter { state.value.sourceFilter != SourceFilter.PinnedOnly || "${it.id}" in pinnedSources }
-            .sortedWith(
-                compareBy(
-                    { "${it.id}" !in pinnedSources },
-                    { "${it.name.lowercase()} (${it.lang})" },
-                ),
-            )
+    override fun getEnabledSources(): List<Source> = orderedSources(
+        pinnedOnly = state.value.sourceFilter == SourceFilter.PinnedOnly,
+    ) {
+        it is eu.kanade.tachiyomi.animesource.AnimeSource || it.javaClass.name.contains("anime", ignoreCase = true)
     }
 }
