@@ -33,7 +33,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.SwapCalls
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -84,7 +83,6 @@ fun MangaBottomActionMenu(
     onMarkPreviousAsReadClicked: (() -> Unit)? = null,
     onDownloadClicked: (() -> Unit)? = null,
     onTranslateClicked: (() -> Unit)? = null,
-    onEnhance: (() -> Unit)? = null,
     onNovelQueue: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
 ) {
@@ -181,15 +179,6 @@ fun MangaBottomActionMenu(
                         toConfirm = confirm[8],
                         onLongClick = { onLongClickItem(8) },
                         onClick = onNovelQueue,
-                    )
-                }
-                if (onEnhance != null) {
-                    Button(
-                        title = stringResource(MR.strings.yomotsu_enhance_action),
-                        icon = Icons.Outlined.Photo,
-                        toConfirm = confirm[8],
-                        onLongClick = { onLongClickItem(8) },
-                        onClick = onEnhance,
                     )
                 }
                 if (onTranslateClicked != null) {

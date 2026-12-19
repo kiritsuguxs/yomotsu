@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBarDefaults
@@ -219,12 +218,6 @@ object SettingsMainScreen : Screen() {
             subtitleRes = ATMR.strings.pref_translation_summary,
             icon = Icons.Outlined.Translate,
             screen = SettingsTranslationScreen,
-        ),
-        Item(
-            titleRes = MR.strings.yomotsu_enhance,
-            subtitleRes = MR.strings.yomotsu_enhance_summary,
-            icon = Icons.Outlined.Photo,
-            screen = eu.kanade.enhance.ImageSettings,
         ),
         Item(
             titleRes = MR.strings.pref_category_tracking,

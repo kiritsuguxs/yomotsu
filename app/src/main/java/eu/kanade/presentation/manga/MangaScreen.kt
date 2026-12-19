@@ -865,20 +865,9 @@ private fun SharedMangaBottomActionMenu(
             },
         )
     }
-    val showEnhance = remember { androidx.compose.runtime.mutableStateOf(false) }
-    val downloaded = selected.filter { it.downloadState == Download.State.DOWNLOADED }.map { it.chapter }
-    if (showEnhance.value && downloaded.isNotEmpty()) {
-        eu.kanade.enhance.ImageActions(
-            downloaded,
-            allItems.filter { it.downloadState == Download.State.DOWNLOADED }.map { it.chapter },
-        ) { showEnhance.value = false }
-    }
     MangaBottomActionMenu(
         visible = selected.isNotEmpty(),
         onNovelQueue = if (novel && onDownloadChapter != null) ({ novelQueue.value = true }) else null,
-        onEnhance = if (onTranslationChapter != null && downloaded.isNotEmpty()) {
-            { showEnhance.value = true }
-        } else null,
         modifier = modifier.fillMaxWidth(fillFraction),
         onBookmarkClicked = {
             onMultiBookmarkClicked.invoke(selected.fastMap { it.chapter }, true)
