@@ -1983,10 +1983,16 @@ class TelegramCloudManager(
                 true
             } ?: false
 
-            if (!ready) return@withContext
+            if (!ready) {
+                showNotification("Nuvem Telegram", "Novel salva no aparelho. Verifique a conexão com o Telegram.", autoDismiss = true)
+                return@withContext
+            }
 
             val destination = resolveUploadDestination(manga.id, manga.title)
-                ?: return@withContext
+            if (destination == null) {
+                showNotification("Nuvem Telegram", "Novel salva no aparelho. Configure o destino no Telegram.", autoDismiss = true)
+                return@withContext
+            }
             val targetChatId = destination.chatId
             val targetTopicId = destination.topicId
 
@@ -2031,7 +2037,8 @@ class TelegramCloudManager(
 
                     showNotification("Nuvem Telegram", "Enviando Novel: ${manga.title}...", progress = 0, max = 100, ongoing = true)
 
-                    tdClient?.send(sendMessageRequest) { result ->
+                    val client = checkNotNull(tdClient) { "Telegram desconectado" }
+                    client.send(sendMessageRequest) { result ->
                         if (result is TdApi.Message) {
                             val uFile = UniFile.fromFile(txtFile)
                             if (uFile != null) {
@@ -2077,6 +2084,8 @@ class TelegramCloudManager(
                     }
                     dispatched = true
                     delay(3000)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR) { "Erro ao enviar novel: ${redactSecrets(e.message)}" }
                     showNotification("Nuvem Telegram", "Erro fatal ao enviar novel", autoDismiss = true)

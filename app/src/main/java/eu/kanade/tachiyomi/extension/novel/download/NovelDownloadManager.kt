@@ -61,6 +61,15 @@ object NovelDownloadManager {
     private val pending by lazy { app.getSharedPreferences("novel-pending", 0) }
     private val failures = MutableStateFlow<Map<Long, String>>(emptyMap())
     val failedDownloads = failures.asStateFlow()
+    private val warnings = MutableStateFlow<Map<Long, String>>(emptyMap())
+    val chapterWarnings = warnings.asStateFlow()
+
+    private fun setWarning(id: Long, message: String?) {
+        warnings.update { current ->
+            if (message == null) current - id else current + (id to message)
+        }
+    }
+
     private val paused = MutableStateFlow(pending.getBoolean("paused", false))
     val downloadsPaused = paused.asStateFlow()
     private val activeJobs = ConcurrentHashMap<Long, Job>()
@@ -124,6 +133,7 @@ object NovelDownloadManager {
     private fun forget(id: Long) {
         pending.edit().remove(id.toString()).apply()
         failures.update { it - id }
+        setWarning(id, null)
     }
 
     private fun cleanupStaleTempFiles() {
@@ -293,8 +303,7 @@ object NovelDownloadManager {
         file: File,
         cleanText: String,
     ) {
-        lateinit var translationJob: Job
-        translationJob = scope.launch(start = CoroutineStart.LAZY) {
+        val translationJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val translatedText = translationSemaphore.withPermit {
                     NovelTranslator.translate(
@@ -307,13 +316,14 @@ object NovelDownloadManager {
                 if (translatedText.isNotBlank()) {
                     synchronized(fileStateLock) {
                         if (isChapterDownloaded(manga.id, chapter.id)) {
-                            saveToYomotsuFolder(
+                            val saved = saveToYomotsuFolder(
                                 source = source,
                                 manga = manga,
                                 chapter = chapter,
                                 cleanText = cleanText,
                                 translatedText = translatedText,
                             )
+                            setWarning(chapter.id, if (saved) null else "Não foi possível copiar a tradução para a pasta de novels")
                         }
                     }
                     uploadNovelChapterInBackground(manga, chapter, file, translatedText)
@@ -321,11 +331,12 @@ object NovelDownloadManager {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                setWarning(chapter.id, "Falha na tradução automática. Tente traduzir pelo leitor.")
                 logcat(LogPriority.WARN, e) { "Novel chapter is downloaded, but background translation failed" }
-            } finally {
-                backgroundTranslationJobs.remove(chapter.id, translationJob)
             }
         }
+        translationJob.invokeOnCompletion { backgroundTranslationJobs.remove(chapter.id, translationJob) }
         backgroundTranslationJobs.put(chapter.id, translationJob)?.cancel()
         translationJob.start()
     }
@@ -382,6 +393,7 @@ object NovelDownloadManager {
                 cleanText = cleanText,
                 translatedText = translatedText,
             )
+            setWarning(chapter.id, if (mirroredToYomotsu) null else "Capítulo salvo apenas no armazenamento interno do app")
             if (!mirroredToYomotsu) {
                 logcat(LogPriority.WARN) { "Novel chapter downloaded to app storage but not mirrored to the Yomotsu novels folder" }
             }

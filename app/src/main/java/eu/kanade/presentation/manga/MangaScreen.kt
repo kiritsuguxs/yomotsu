@@ -839,14 +839,22 @@ private fun SharedMangaBottomActionMenu(
         val manager = eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
         val errors = manager.failedDownloads.collectAsState().value
         val paused = manager.downloadsPaused.collectAsState().value
+        val warnings = manager.chapterWarnings.collectAsState().value
         val failed = allItems.filter { it.chapter.id in errors }
+        val savedWithWarnings = allItems.filter { it.chapter.id in warnings && it.chapter.id !in errors }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { novelQueue.value = false },
             title = { Text("Downloads de novels") },
             text = {
-                androidx.compose.foundation.layout.Column {
-                    Text(if (paused) "Fila pausada" else "Falhas nesta obra: ${failed.size}")
-                    failed.take(3).forEach { Text("${it.chapter.name} · ${errors[it.chapter.id]}") }
+                androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (paused) Text("Fila pausada")
+                    Text("Falhas nesta obra: ${failed.size}")
+                    failed.take(10).forEach { Text("${it.chapter.name} · ${errors[it.chapter.id]}") }
+                    if (failed.size > 10) Text("E mais ${failed.size - 10} falhas")
+                    if (savedWithWarnings.isNotEmpty()) {
+                        Text("Capítulos salvos com avisos nesta sessão: ${savedWithWarnings.size}")
+                        savedWithWarnings.take(10).forEach { Text("${it.chapter.name} · ${warnings[it.chapter.id]}") }
+                    }
                     if (failed.isNotEmpty() && !paused) {
                         androidx.compose.material3.TextButton(onClick = {
                             onDownloadChapter?.invoke(failed, ChapterDownloadAction.START)

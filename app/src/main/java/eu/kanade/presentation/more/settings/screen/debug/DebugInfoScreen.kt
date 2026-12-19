@@ -50,9 +50,49 @@ class DebugInfoScreen : Screen() {
                         title = BackupSchemaScreen.TITLE,
                         onClick = { navigator.push(BackupSchemaScreen()) },
                     ),
+                    diagnosticPreference(),
                     getAppInfoGroup(),
                     getDeviceInfoGroup(),
                 )
+            },
+        )
+    }
+
+    @Composable
+    private fun diagnosticPreference(): Preference.PreferenceItem.TextPreference {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val version = AboutScreen.getVersionName(false)
+        val webView = getWebViewVersion()
+        return Preference.PreferenceItem.TextPreference(
+            title = "Copiar diagnóstico do Yomotsu",
+            subtitle = "Versões, memória, espaço livre, pacotes de OCR e fila de novels. Sem logs ou identificadores.",
+            onClick = {
+                scope.launch {
+                    val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val runtime = Runtime.getRuntime()
+                        val mib = 1024L * 1024L
+                        val used = (runtime.totalMemory() - runtime.freeMemory()) / mib
+                        val queue = context.getSharedPreferences("novel-pending", 0)
+                        val pending = queue.all.keys.count { it.toLongOrNull() != null }
+                        val state = if (queue.getBoolean("paused", false)) "pausada" else "ativa"
+                        val ocr = runCatching {
+                            val manager = eu.kanade.translation.recognizer.OcrModelManager(context.applicationContext)
+                            manager.packs.value.joinToString("\n") { "${it.id} = ${it.state}" }
+                        }.getOrDefault("Indisponível")
+                        buildString {
+                            appendLine("Yomotsu $version")
+                            appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                            appendLine("WebView $webView")
+                            appendLine("Memória Java $used / ${runtime.maxMemory() / mib} MiB")
+                            appendLine("Espaço interno livre ${context.filesDir.usableSpace / mib} MiB")
+                            appendLine("Fila de novels $state ($pending pendentes)")
+                            appendLine("Pacotes de OCR")
+                            append(ocr)
+                        }
+                    }
+                    context.copyToClipboard("Diagnóstico do Yomotsu", report)
+                }
             },
         )
     }
