@@ -1540,4 +1540,6 @@
 
     <!-- Telegram integration -->
     <string name="pref_telegram_summary">Cloud storage and channel integration</string>
+    <string name="yomotsu_enhance">Image enhancement</string>
+    <string name="yomotsu_enhance_action">Enhance quality</string>
 </resources>

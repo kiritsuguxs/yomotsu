@@ -367,6 +367,7 @@ private fun MangaScreenSmallImpl(
             }
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
+                allItems = state.chapters,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -652,6 +653,7 @@ fun MangaScreenLargeImpl(
             // navigation bar inset under the FAB
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
+                allItems = state.chapters,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -817,6 +819,7 @@ fun MangaScreenLargeImpl(
 
 @Composable
 private fun SharedMangaBottomActionMenu(
+    allItems: List<ChapterList.Item>,
     selected: List<ChapterList.Item>,
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
@@ -827,8 +830,19 @@ private fun SharedMangaBottomActionMenu(
     fillFraction: Float,
     modifier: Modifier = Modifier,
 ) {
+    val showEnhance = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val downloaded = selected.filter { it.downloadState == Download.State.DOWNLOADED }.map { it.chapter }
+    if (showEnhance.value && downloaded.isNotEmpty()) {
+        eu.kanade.enhance.ImageActions(
+            downloaded,
+            allItems.filter { it.downloadState == Download.State.DOWNLOADED }.map { it.chapter },
+        ) { showEnhance.value = false }
+    }
     MangaBottomActionMenu(
         visible = selected.isNotEmpty(),
+        onEnhance = if (onTranslationChapter != null && downloaded.isNotEmpty()) {
+            { showEnhance.value = true }
+        } else null,
         modifier = modifier.fillMaxWidth(fillFraction),
         onBookmarkClicked = {
             onMultiBookmarkClicked.invoke(selected.fastMap { it.chapter }, true)

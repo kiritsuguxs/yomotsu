@@ -441,6 +441,7 @@ class Downloader(
             download.status = Download.State.DOWNLOADED
             scope.launch { eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(context) }
 
+            if (eu.kanade.enhance.ImageQueue.afterDownload(context, download.chapter)) return
             val chapterFile = mangaDir.findFile("$chapterDirname.cbz") ?: mangaDir.findFile(chapterDirname)
             if (chapterFile != null) {
                 scope.launch {

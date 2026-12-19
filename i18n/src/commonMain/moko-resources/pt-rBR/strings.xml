@@ -1389,4 +1389,6 @@
     <string name="tg_help_privacy_q">Privacidade e sua sessão</string>
     <string name="tg_help_title">Ajuda e Guia do Telegram</string>
     <string name="tg_view_tutorial">Ver tutorial</string>
+    <string name="yomotsu_enhance">Melhoria de imagem</string>
+    <string name="yomotsu_enhance_action">Melhorar qualidade</string>
 </resources>
