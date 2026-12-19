@@ -39,6 +39,16 @@ object NovelEpubExporter {
         }
     }
 
+    private suspend fun warnMissing(context: Context, requested: List<Chapter>, available: List<Pair<Chapter,List<String>>>) {
+        if (available.size >= requested.size) return
+        val included = available.mapTo(hashSetOf()) { it.first.id }
+        val missing = requested.filterNot { it.id in included }
+        withContext(Dispatchers.Main) {
+            val names = missing.take(3).joinToString { it.name }
+            context.toast("Exportação parcial · ${missing.size} ausente(s): $names")
+        }
+    }
+
     private suspend fun collectAvailableChapters(
         manga: Manga,
         chapters: List<Chapter>,
@@ -110,6 +120,7 @@ object NovelEpubExporter {
                 throw IllegalStateException("Nenhum capítulo baixado ou carregado para exportar em EPUB.")
             }
 
+            warnMissing(context, chapters, availableChapters)
             val safeTitle = manga.title
                 .replace(Regex("[^a-zA-Z0-9À-ÿ _.-]"), "")
                 .trim()
@@ -297,6 +308,7 @@ $spineItems
                 throw IllegalStateException("Nenhum capítulo baixado ou carregado para exportar.")
             }
 
+            warnMissing(context, chapters, availableChapters)
             val safeTitle = manga.title
                 .replace(Regex("[^a-zA-Z0-9À-ÿ _.-]"), "")
                 .trim()

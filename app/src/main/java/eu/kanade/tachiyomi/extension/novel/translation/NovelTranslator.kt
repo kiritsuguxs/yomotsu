@@ -86,6 +86,10 @@ object NovelTranslator {
         originalText: String? = null,
     ): String? {
         val scopedKey = buildCacheKey(chapterId, targetLang = targetLang, seriesTitle = seriesTitle)
+        if (originalText != null) {
+            val source = File(cacheDir, "$scopedKey.src")
+            if (source.isFile && runCatching { source.readText() }.getOrNull() != fingerprint(originalText)) return null
+        }
         translationCache[scopedKey]?.let { cached ->
             if (isInvalidCachedContent(cached, originalText)) {
                 translationCache.remove(scopedKey)
@@ -106,6 +110,20 @@ object NovelTranslator {
         // Legacy cache has no language, engine, or glossary metadata. Keep the files,
         // but never treat an unverified legacy translation as the current selection.
         return null
+    }
+
+    private fun fingerprint(value: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+    private fun publish(file: File, value: String) {
+        val tmp = File.createTempFile("novel-", ".tmp", cacheDir)
+        try {
+            tmp.writeText(value)
+            check(tmp.renameTo(file))
+        } finally {
+            tmp.delete()
+        }
     }
 
     private fun isInvalidCachedContent(cached: String, originalText: String?): Boolean {
@@ -135,7 +153,7 @@ object NovelTranslator {
         runCatching {
             File(cacheDir, "$chapterId.txt").takeIf { it.exists() }?.delete()
             cacheDir.listFiles()?.forEach { f ->
-                if (f.name.startsWith(prefix) && f.extension == "txt") {
+                if (f.name.startsWith(prefix) && f.extension in setOf("txt", "part", "src")) {
                     f.delete()
                 }
             }
@@ -179,24 +197,33 @@ object NovelTranslator {
             else -> 2800
         }
         val chunks = chunkText(text, maxChunkLen)
+        val sourceHash = fingerprint(text)
+        val prefix = "${cacheKey}_${fingerprint(sourceLang + ":" + sourceHash + ":" + maxChunkLen)}_"
+        suspend fun resumeChunk(index: Int, block: suspend () -> String?): String? {
+            val file = File(cacheDir, "$prefix$index.part")
+            if (file.isFile) runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
+            val value = block()?.takeIf { it.isNotBlank() } ?: return null
+            runCatching { publish(file, value) }
+            return value
+        }
         val hadFailure = AtomicBoolean(false)
         val translatedChunks = if (selectedEngine == TextTranslators.GEMINI && chunks.size > 1) {
             val semaphore = Semaphore(GEMINI_NOVEL_CONCURRENT_CHUNKS)
             coroutineScope {
-                chunks.map { chunk ->
+                chunks.mapIndexed { index, chunk ->
                     async(Dispatchers.IO) {
                         if (chunk.isBlank()) {
                             ""
                         } else {
                             semaphore.withPermit {
-                                val translated = translateChunkWithGlossary(
+                                val translated = resumeChunk(index) { translateChunkWithGlossary(
                                     chunk = chunk,
                                     sourceLang = sourceLang,
                                     targetLang = resolvedTargetLang,
                                     engine = selectedEngine,
                                     glossaryContext = glossaryContext,
                                     previousContext = null,
-                                )
+                                ) }
                                 if (translated == null) {
                                     hadFailure.set(true)
                                     chunk
@@ -210,18 +237,18 @@ object NovelTranslator {
             }
         } else {
             var previousChunkContext: String? = null
-            chunks.map { chunk ->
+            chunks.mapIndexed { index, chunk ->
                 val translated = if (chunk.isBlank()) {
                     ""
                 } else {
-                    val chunkRes = translateChunkWithGlossary(
+                    val chunkRes = resumeChunk(index) { translateChunkWithGlossary(
                         chunk = chunk,
                         sourceLang = sourceLang,
                         targetLang = resolvedTargetLang,
                         engine = selectedEngine,
                         glossaryContext = glossaryContext,
                         previousContext = previousChunkContext,
-                    )
+                    ) }
                     if (chunkRes == null) {
                         hadFailure.set(true)
                         chunk
@@ -242,7 +269,9 @@ object NovelTranslator {
         if (completeResult.isNotBlank()) {
             translationCache[cacheKey] = completeResult
             try {
-                File(cacheDir, "$cacheKey.txt").writeText(completeResult)
+                publish(File(cacheDir, "$cacheKey.txt"), completeResult)
+                publish(File(cacheDir, "$cacheKey.src"), sourceHash)
+                chunks.indices.forEach { File(cacheDir, "$prefix$it.part").delete() }
             } catch (e: Exception) {
                 logcat(throwable = e) { "Failed to write translation cache" }
             }

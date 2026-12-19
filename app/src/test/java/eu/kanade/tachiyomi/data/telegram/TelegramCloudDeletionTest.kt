@@ -8,6 +8,15 @@ import org.junit.jupiter.api.Test
 class TelegramCloudDeletionTest {
 
     @Test
+    fun `only interrupted packaging is safe to resume automatically`() {
+        assertEquals("PENDING", restoredUploadStatus("PACKAGING"))
+        assertEquals("FAILED", restoredUploadStatus("UPLOADING"))
+        assertEquals("FAILED", restoredUploadStatus("VERIFYING"))
+        assertEquals("COMPLETED", restoredUploadStatus("COMPLETED"))
+        assertEquals("CANCELLED", restoredUploadStatus("CANCELLED"))
+    }
+
+    @Test
     fun `pending upload identity includes chat and message ids`() {
         assertNotEquals(PendingUploadKey(chatId = 10L, messageId = 20L), PendingUploadKey(chatId = 11L, messageId = 20L))
     }

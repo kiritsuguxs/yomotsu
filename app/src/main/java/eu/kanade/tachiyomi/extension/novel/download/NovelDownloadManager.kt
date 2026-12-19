@@ -57,6 +57,11 @@ object NovelDownloadManager {
     private val downloadSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
     private val translationSemaphore = Semaphore(MAX_CONCURRENT_DOWNLOADS)
     private val baseDir by lazy { File(app.filesDir, "novel_downloads").apply { mkdirs() } }
+    private val pending by lazy { app.getSharedPreferences("novel-pending", 0) }
+    private val failures = MutableStateFlow<Map<Long,String>>(emptyMap())
+    val failedDownloads = failures.asStateFlow()
+    private val paused = MutableStateFlow(false)
+    val downloadsPaused = paused.asStateFlow()
     private val activeJobs = ConcurrentHashMap<Long, Job>()
     private val backgroundTranslationJobs = ConcurrentHashMap<Long, Job>()
     private val fileStateLock = Any()
@@ -73,7 +78,45 @@ object NovelDownloadManager {
                 cleanupStaleTempFiles()
                 refreshDownloadedCacheNow()
             }
+            paused.value = pending.getBoolean("paused", false)
+            restorePending()
         }
+    }
+
+    private suspend fun restorePending() {
+        val getManga = Injekt.get<GetManga>()
+        val getChapter = Injekt.get<GetChapter>()
+        pending.all.forEach { (key,value) ->
+            val id = key.toLongOrNull() ?: return@forEach
+            val mangaId = value as? Long ?: return@forEach
+            try {
+                val manga = getManga.await(mangaId)
+                val chapter = getChapter.await(id)
+                if (!pending.contains(key)) return@forEach
+                if (manga == null || chapter == null || chapter.mangaId != mangaId || isChapterDownloaded(mangaId,id)) {
+                    pending.edit().remove(key).apply()
+                } else if (!paused.value) {
+                    downloadChapters(manga, listOf(chapter))
+                }
+            } catch (e: Exception) {
+                failures.update { it + (id to "Não foi possível recuperar o capítulo") }
+            }
+        }
+    }
+
+    fun setPaused(value: Boolean) {
+        paused.value = value
+        pending.edit().putBoolean("paused",value).apply()
+        if (value) activeJobs.values.forEach { it.cancel() }
+        else scope.launch {
+            activeJobs.values.toList().forEach { it.join() }
+            restorePending()
+        }
+    }
+
+    private fun forget(id: Long) {
+        pending.edit().remove(id.toString()).apply()
+        failures.update { it - id }
     }
 
     private fun cleanupStaleTempFiles() {
@@ -297,7 +340,8 @@ object NovelDownloadManager {
     }
 
     suspend fun downloadChapter(manga: Manga, chapter: Chapter): Boolean = withContext(Dispatchers.IO) {
-        currentCoroutineContext()[Job]?.let { activeJobs[chapter.id] = it }
+        val owner = currentCoroutineContext()[Job]
+        owner?.let { activeJobs.putIfAbsent(chapter.id, it) }
         _downloadingChapters.update { it + chapter.id }
         try {
             val source = sourceManager.get(manga.source) as? INovelSource
@@ -307,9 +351,9 @@ object NovelDownloadManager {
 
             val rawContent = source.getChapterText(manga.url, chapter.url)
             currentCoroutineContext().ensureActive()
-            if (rawContent.isBlank()) return@withContext false
+            check(rawContent.isNotBlank()) { "A extensão retornou um capítulo vazio" }
             val cleanText = cleanHtmlToPlainText(rawContent)
-            if (cleanText.isBlank()) return@withContext false
+            check(cleanText.isNotBlank()) { "Não há texto legível no capítulo" }
             writeAtomic(file, rawContent)
 
             val translatedText = runCatching {
@@ -359,39 +403,58 @@ object NovelDownloadManager {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            val reason = when (e) {
+                is java.net.SocketTimeoutException -> "Tempo limite da conexão"
+                is java.io.IOException -> "Falha de rede ou armazenamento"
+                is IllegalStateException -> e.message?.take(100) ?: "Conteúdo indisponível"
+                else -> "Falha da extensão (${e.javaClass.simpleName})"
+            }
+            failures.update { it + (chapter.id to reason) }
             logcat(LogPriority.ERROR, e) { "Failed to download novel chapter ${chapter.name}" }
             false
         } finally {
-            activeJobs.remove(chapter.id)
-            _downloadingChapters.update { it - chapter.id }
+            if (owner != null && activeJobs.remove(chapter.id, owner)) {
+                _downloadingChapters.update { it - chapter.id }
+            }
         }
     }
 
     fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
+        val edit = pending.edit()
+        chapters.forEach { edit.putLong(it.id.toString(), manga.id) }
+        edit.apply()
+        if (paused.value) return
         chapters.forEach { chapter ->
-            if (activeJobs.containsKey(chapter.id)) return@forEach
-            _downloadingChapters.update { it + chapter.id }
-            val job = scope.launch {
-                try {
-                    downloadSemaphore.withPermit {
-                        currentCoroutineContext().ensureActive()
-                        downloadChapter(manga, chapter)
-                    }
-                } finally {
-                    activeJobs.remove(chapter.id)
-                    _downloadingChapters.update { it - chapter.id }
+            val id = chapter.id
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                downloadSemaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    if (paused.value || !pending.contains(id.toString())) return@withPermit
+                    val ok = downloadChapter(manga, chapter)
+                    pending.edit().remove(id.toString()).apply()
+                    if (ok) failures.update { it - id }
                 }
             }
-            activeJobs[chapter.id] = job
+            if (activeJobs.putIfAbsent(id,job) != null) {
+                job.cancel()
+                return@forEach
+            }
+            _downloadingChapters.update { it + id }
+            job.invokeOnCompletion {
+                if (activeJobs.remove(id,job)) _downloadingChapters.update { it - id }
+            }
+            job.start()
         }
     }
 
     fun cancelDownload(chapterId: Long) {
+        forget(chapterId)
         activeJobs.remove(chapterId)?.cancel()
         _downloadingChapters.update { it - chapterId }
     }
 
     suspend fun deleteChapter(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {
+        forget(chapterId)
         activeJobs.remove(chapterId)?.let {
             it.cancel()
             it.join()
@@ -439,6 +502,7 @@ object NovelDownloadManager {
         }
         val chapterIds = databaseIds + fileIds
         chapterIds.forEach { id ->
+            forget(id)
             activeJobs.remove(id)?.let {
                 it.cancel()
                 it.join()
