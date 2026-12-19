@@ -71,6 +71,11 @@ internal class Pack(context: Context, val scale: Int, val noise: Int) {
     }
 }
 
+internal fun fitsImageBudget(width: Int, height: Int, scale: Int, limit: Long): Boolean {
+    if (scale !in 1..2 || width !in 1..(65500 / scale) || height !in 1..(65500 / scale)) return false
+    return width.toLong() * height * 4 * (1 + scale * scale) <= limit
+}
+
 internal class ImageEngine(private val pack: Pack, private val device: Int) : java.io.Closeable {
     private var handle = 0L
     var gpu = device != 2
@@ -133,9 +138,13 @@ internal class ImageEngine(private val pack: Pack, private val device: Int) : ja
             else -> return false
         }
         if (format == Bitmap.CompressFormat.WEBP && maxOf(w,h)*scale > 16383) return false
-        if (maxOf(w,h)*scale > 65500) return false
         val budget = minOf(192L shl 20, Runtime.getRuntime().maxMemory()/2)
-        if (w.toLong()*h*4*(1+scale*scale) > budget) return false
+        if (!fitsImageBudget(w,h,scale,budget)) return false
+        if (opts.outMimeType == "image/webp") {
+            val header = ByteArray(21)
+            file.inputStream().use { if (it.read(header) == 21 && (header[20].toInt() and 2) != 0 &&
+                String(header,12,4,Charsets.US_ASCII) == "VP8X") return false }
+        }
         val input = BitmapFactory.decodeFile(file.path) ?: return false
         try {
             val out = render(input, checkpoint)

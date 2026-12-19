@@ -100,11 +100,24 @@ class EnhancementWorker(context: Context, params: WorkerParameters) : CoroutineW
     private val prefs = ctx.imagePrefs
     private val power = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
     private var generation = 0
+    private var nextThermalCheck = 0L
     private class Paused : Exception()
 
     private suspend fun checkpoint() {
         currentCoroutineContext().ensureActive()
-        if (generation != prefs.getInt("generation",0) || prefs.getBoolean("paused", false)) throw Paused()
+        if (generation != prefs.getInt("generation",0)) throw Paused()
+        // Retain the staged pages during a short pause. Release the worker on long pauses.
+        if (prefs.getBoolean("paused",false)) {
+            val until = android.os.SystemClock.elapsedRealtime() + 120000L
+            while (prefs.getBoolean("paused",false)) {
+                if (android.os.SystemClock.elapsedRealtime() >= until) throw Paused()
+                kotlinx.coroutines.delay(350)
+            }
+            if (generation != prefs.getInt("generation",0)) throw Paused()
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < nextThermalCheck) return
+        nextThermalCheck = now + 2000
         if (Build.VERSION.SDK_INT >= 29 && prefs.getBoolean("thermal",true) &&
             power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) {
             prefs.edit().putString("progress","Aguardando o celular esfriar").apply()
@@ -149,6 +162,8 @@ class EnhancementWorker(context: Context, params: WorkerParameters) : CoroutineW
                 break
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: OutOfMemoryError) {
+                ImageQueue.done(ctx,job,generation,"Memória insuficiente. Original mantido.")
             } catch (e: LinkageError) {
                 ImageQueue.done(ctx,job,generation,"Motor ARM64 indisponível")
             } catch (e: Exception) {
@@ -256,6 +271,7 @@ class EnhancementWorker(context: Context, params: WorkerParameters) : CoroutineW
             checkpoint()
             if (changed == 0) return "$title · Nenhuma página elegível"
             check(current()?.uri == active.uri && parent.findFile(backup) == null)
+            check(parent.findFile(temp)?.uri == stage.uri) { "O armazenamento alterou o nome temporário" }
             check(prefs.edit().putString("original-$id",name).commit())
             check(active.renameTo(backup)) { "Não foi possível preservar o original" }
             try {
@@ -279,7 +295,13 @@ class EnhancementWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
             if (!interrupted && parts[4].toBoolean() && !prefs.getBoolean("paused",false) && generation == prefs.getInt("generation",0)) {
                 current()?.let { file ->
-                    Injekt.get<TelegramCloudManager>().uploadChapter(manga,chapter,file)
+                    try {
+                        Injekt.get<TelegramCloudManager>().uploadChapter(manga,chapter,file)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        prefs.edit().putString("error","$title · Falha no envio ao Telegram").apply()
+                    }
                     Injekt.get<TranslationManager>().translateChapter(
                         manga = manga, chapter = chapter, origin = TranslationRequestOrigin.DOWNLOAD_COMPLETION,
                     )

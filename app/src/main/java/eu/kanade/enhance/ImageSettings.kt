@@ -206,6 +206,19 @@ object ImageSettings : Screen {
                         Image(after.asImageBitmap(),"Melhorada",Modifier.weight(1f))
                     }
                 }
+                OutlinedButton(
+                    enabled = !busy && p.getString("queue","").isNullOrEmpty(),
+                    onClick = {
+                        task {
+                            withContext(Dispatchers.IO) {
+                                context.cacheDir.listFiles()?.filter { it.name.matches(Regex("enhance-[0-9]+")) }
+                                    ?.forEach { it.deleteRecursively() }
+                            }
+                            comparison = null
+                            "Temporários removidos. Modelos e originais mantidos."
+                        }
+                    },
+                ) { Text("Limpar cache de melhoria") }
                 Text("Waifu2x · nagadomi / Real-CUGAN · Bilibili / ncnn · nihui",style = MaterialTheme.typography.bodySmall)
             }
         }

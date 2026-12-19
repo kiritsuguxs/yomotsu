@@ -35,6 +35,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -368,6 +369,7 @@ private fun MangaScreenSmallImpl(
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
                 allItems = state.chapters,
+                novel = state.source is eu.kanade.tachiyomi.source.INovelSource,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -654,6 +656,7 @@ fun MangaScreenLargeImpl(
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
                 allItems = state.chapters,
+                novel = state.source is eu.kanade.tachiyomi.source.INovelSource,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -820,6 +823,7 @@ fun MangaScreenLargeImpl(
 @Composable
 private fun SharedMangaBottomActionMenu(
     allItems: List<ChapterList.Item>,
+    novel: Boolean,
     selected: List<ChapterList.Item>,
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
@@ -830,6 +834,37 @@ private fun SharedMangaBottomActionMenu(
     fillFraction: Float,
     modifier: Modifier = Modifier,
 ) {
+    val novelQueue = remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (novel && novelQueue.value && selected.isNotEmpty()) {
+        val manager = eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
+        val errors = manager.failedDownloads.collectAsState().value
+        val paused = manager.downloadsPaused.collectAsState().value
+        val failed = allItems.filter { it.chapter.id in errors }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { novelQueue.value = false },
+            title = { Text("Downloads de novels") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    Text(if (paused) "Fila pausada" else "Falhas nesta obra: ${failed.size}")
+                    failed.take(3).forEach { Text("${it.chapter.name} · ${errors[it.chapter.id]}") }
+                    if (failed.isNotEmpty() && !paused) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            onDownloadChapter?.invoke(failed, ChapterDownloadAction.START)
+                            novelQueue.value = false
+                        }) { Text("Tentar novamente (${failed.size})") }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { manager.setPaused(!paused) }) {
+                    Text(if (paused) "Continuar fila" else "Pausar fila")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { novelQueue.value = false }) { Text("Fechar") }
+            },
+        )
+    }
     val showEnhance = remember { androidx.compose.runtime.mutableStateOf(false) }
     val downloaded = selected.filter { it.downloadState == Download.State.DOWNLOADED }.map { it.chapter }
     if (showEnhance.value && downloaded.isNotEmpty()) {
@@ -840,6 +875,7 @@ private fun SharedMangaBottomActionMenu(
     }
     MangaBottomActionMenu(
         visible = selected.isNotEmpty(),
+        onNovelQueue = if (novel && onDownloadChapter != null) ({ novelQueue.value = true }) else null,
         onEnhance = if (onTranslationChapter != null && downloaded.isNotEmpty()) {
             { showEnhance.value = true }
         } else null,

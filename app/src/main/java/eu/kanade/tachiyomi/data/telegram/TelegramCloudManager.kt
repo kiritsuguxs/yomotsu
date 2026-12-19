@@ -101,6 +101,12 @@ internal data class PendingUploadKey(
     val messageId: Long,
 )
 
+internal fun restoredUploadStatus(status: String): String = when (status) {
+    "PACKAGING" -> "PENDING"
+    "UPLOADING", "VERIFYING" -> "FAILED"
+    else -> status
+}
+
 data class LocalUploadQueueItem(
     val id: String,
     val mangaId: Long,
@@ -2515,12 +2521,12 @@ class TelegramCloudManager(
                 chapterUrl = o.optString("chapterUrl"),
                 contentHash = o.optString("contentHash"),
                 sizeBytes = o.optLong("sizeBytes", 0L),
-                status = o.optString("status", "PENDING").let {
-                    if (it == "UPLOADING" || it == "PACKAGING" || it == "VERIFYING") "PENDING" else it
-                },
+                status = restoredUploadStatus(o.optString("status", "PENDING")),
                 recoverable = o.optBoolean("recoverable", false),
                 localPreserved = o.optBoolean("localPreserved", true),
-                errorReason = o.optString("errorReason"),
+                errorReason = if (o.optString("status") in setOf("UPLOADING", "VERIFYING")) {
+                    "Envio interrompido. Confira o destino no Telegram antes de reenviar."
+                } else o.optString("errorReason"),
                 timestamp = o.optLong("timestamp", System.currentTimeMillis()),
             )
         }
@@ -2930,7 +2936,7 @@ class TelegramCloudManager(
             localQueueMutex.withLock {
                 val updated = _localUploadQueue.value.map {
                     if (it.status == "FAILED" || it.status == "CANCELLED") {
-                        it.copy(status = "PENDING", errorReason = "")
+                        it.copy(status = "PENDING", errorReason = "", recoverable = true)
                     } else {
                         it
                     }
@@ -2979,6 +2985,14 @@ class TelegramCloudManager(
         val targetTopicId = destination.topicId
 
         val (sha, exactSize) = runCatching { computeUniFileSha256(uFile) }.getOrDefault(item.contentHash to item.sizeBytes)
+        // A previous send may have completed between enqueue and a retry.
+        if (item.recoverable && isAlreadySyncedInCloud(
+                item.mangaTitle, item.chapterName, sha, exactSize, loadLocalSyncedHashes(), getCloudIndex(),
+            )
+        ) {
+            updateLocalQueueItemStatus(item.id, "SKIPPED_DUPLICATE", errorReason = "")
+            return
+        }
         updateLocalQueueItemStatus(item.id, "PACKAGING", contentHash = sha, sizeBytes = exactSize)
 
         var fileToUpload: File? = null

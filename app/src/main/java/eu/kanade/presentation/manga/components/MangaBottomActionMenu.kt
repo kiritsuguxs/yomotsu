@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.SwapCalls
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.outlined.List
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +85,7 @@ fun MangaBottomActionMenu(
     onDownloadClicked: (() -> Unit)? = null,
     onTranslateClicked: (() -> Unit)? = null,
     onEnhance: (() -> Unit)? = null,
+    onNovelQueue: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
@@ -170,6 +172,15 @@ fun MangaBottomActionMenu(
                         toConfirm = confirm[5],
                         onLongClick = { onLongClickItem(5) },
                         onClick = onDownloadClicked,
+                    )
+                }
+                if (onNovelQueue != null) {
+                    Button(
+                        title = "Fila de novels",
+                        icon = Icons.Outlined.List,
+                        toConfirm = confirm[8],
+                        onLongClick = { onLongClickItem(8) },
+                        onClick = onNovelQueue,
                     )
                 }
                 if (onEnhance != null) {
