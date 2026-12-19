@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -31,7 +33,6 @@ import tachiyomi.domain.translation.TranslationPreferences
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
-import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
 class IncompleteNovelTranslationException : IllegalStateException(
@@ -41,15 +42,9 @@ class IncompleteNovelTranslationException : IllegalStateException(
 object NovelTranslator {
 
     private const val GEMINI_NOVEL_CONCURRENT_CHUNKS = 3
-    private const val MAX_MEMORY_CACHE_ENTRIES = 64
+    private val geminiSlots = Semaphore(GEMINI_NOVEL_CONCURRENT_CHUNKS)
     private val client: OkHttpClient by lazy { TranslationNetworkHelper.sharedClient }
-    private val translationCache: MutableMap<String, String> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, String>(MAX_MEMORY_CACHE_ENTRIES, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean {
-                return size > MAX_MEMORY_CACHE_ENTRIES
-            }
-        },
-    )
+    private val translationCache = NovelMemoryCache()
     private val translationPreferences: TranslationPreferences by lazy { Injekt.get() }
     private val context: Application by lazy { Injekt.get() }
     private val cacheDir by lazy { File(context.cacheDir, "novel_translations").apply { mkdirs() } }
@@ -99,7 +94,11 @@ object NovelTranslator {
         }
         val scopedFile = File(cacheDir, "$scopedKey.txt")
         if (scopedFile.exists()) {
-            val text = scopedFile.readText()
+            val text = try {
+                scopedFile.readText()
+            } catch (_: java.io.IOException) {
+                return null // Android may evict a cache file between exists() and readText().
+            }
             if (isInvalidCachedContent(text, originalText)) {
                 scopedFile.delete()
                 return null
@@ -146,10 +145,7 @@ object NovelTranslator {
 
     fun clearCached(chapterId: Long) {
         val prefix = "${chapterId}_"
-        synchronized(translationCache) {
-            val keysToRemove = translationCache.keys.filter { it == chapterId.toString() || it.startsWith(prefix) }
-            keysToRemove.forEach(translationCache::remove)
-        }
+        translationCache.clearChapter(chapterId)
         runCatching {
             File(cacheDir, "$chapterId.txt").takeIf { it.exists() }?.delete()
             cacheDir.listFiles()?.forEach { f ->
@@ -198,8 +194,11 @@ object NovelTranslator {
         }
         val chunks = chunkText(text, maxChunkLen)
         val sourceHash = fingerprint(text)
-        val prefix = "${cacheKey}_${fingerprint(sourceLang + ":" + sourceHash + ":" + maxChunkLen)}_"
+        // Only oversized lines use new boundaries. Keep compatible interrupted chapters resumable.
+        val chunkVersion = if (text.lineSequence().any { it.length > maxChunkLen }) "v2_" else ""
+        val prefix = "${cacheKey}_${chunkVersion}${fingerprint(sourceLang + ":" + sourceHash + ":" + maxChunkLen)}_"
         suspend fun resumeChunk(index: Int, block: suspend () -> String?): String? {
+            currentCoroutineContext().ensureActive()
             val file = File(cacheDir, "$prefix$index.part")
             if (file.isFile) runCatching { file.readText() }.getOrNull()?.takeIf { it.isNotBlank() }?.let { return it }
             val value = block()?.takeIf { it.isNotBlank() } ?: return null
@@ -207,15 +206,14 @@ object NovelTranslator {
             return value
         }
         val hadFailure = AtomicBoolean(false)
-        val translatedChunks = if (selectedEngine == TextTranslators.GEMINI && chunks.size > 1) {
-            val semaphore = Semaphore(GEMINI_NOVEL_CONCURRENT_CHUNKS)
+        val translatedChunks = if (selectedEngine == TextTranslators.GEMINI) {
             coroutineScope {
                 chunks.mapIndexed { index, chunk ->
                     async(Dispatchers.IO) {
                         if (chunk.isBlank()) {
                             ""
                         } else {
-                            semaphore.withPermit {
+                            geminiSlots.withPermit {
                                 val translated = resumeChunk(index) { translateChunkWithGlossary(
                                     chunk = chunk,
                                     sourceLang = sourceLang,
@@ -262,6 +260,7 @@ object NovelTranslator {
                 translated
             }
         }
+        currentCoroutineContext().ensureActive()
         val result = translatedChunks.joinToString("\n\n")
         val completeResult = ensureCompleteTranslation(result, complete = !hadFailure.get())
 
@@ -314,6 +313,7 @@ object NovelTranslator {
     }
 
     internal fun chunkText(text: String, maxLength: Int): List<String> {
+        require(maxLength >= 2) { "A chunk must fit a Unicode surrogate pair" }
         val rawParagraphs = text.split("\n\n")
         val normalizedSegments = mutableListOf<String>()
         val sentenceSplitChars = charArrayOf('.', '!', '?', '。', '！', '？', ';', '；', ' ')
@@ -330,16 +330,24 @@ object NovelTranslator {
                             normalizedSegments.add(lineGroup.toString().trim())
                             lineGroup = StringBuilder()
                         }
-                        var remaining = line
-                        while (remaining.length > maxLength) {
-                            val cut = remaining.take(maxLength).lastIndexOfAny(sentenceSplitChars)
-                                .takeIf { it >= maxLength / 3 }
-                                ?: maxLength
-                            normalizedSegments.add(remaining.substring(0, cut).trim())
-                            remaining = remaining.substring(cut).trimStart()
+                        var start = 0
+                        while (line.length - start > maxLength) {
+                            var end = start + maxLength
+                            if (line[end - 1].isHighSurrogate() && line[end].isLowSurrogate()) end--
+                            val minimum = start + maxOf(1, maxLength / 3)
+                            for (i in end - 1 downTo minimum) {
+                                if (line[i] in sentenceSplitChars) {
+                                    end = i + 1
+                                    break
+                                }
+                            }
+                            val segment = line.substring(start, end).trim()
+                            if (segment.isNotEmpty()) normalizedSegments.add(segment)
+                            start = end
+                            while (start < line.length && line[start].isWhitespace()) start++
                         }
-                        if (remaining.isNotEmpty()) {
-                            lineGroup.append(remaining).append("\n")
+                        if (start < line.length) {
+                            lineGroup.append(line.substring(start)).append("\n")
                         }
                     } else {
                         if (lineGroup.length + line.length + 1 > maxLength && lineGroup.isNotEmpty()) {
