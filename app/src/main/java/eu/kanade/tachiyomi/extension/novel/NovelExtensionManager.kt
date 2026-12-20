@@ -44,9 +44,7 @@ class NovelExtensionManager(
     @Volatile
     private var availablePluginsMap: Map<String, NovelPlugin> = emptyMap()
 
-    init {
-        scope.launch { loadInstalledExtensions() }
-    }
+    private val installedExtensionsLoadJob = scope.launch { loadInstalledExtensions() }
 
     fun loadInstalledExtensions() {
         val installed = mutableListOf<NovelExtension.Installed>()
@@ -102,9 +100,10 @@ class NovelExtensionManager(
     }
 
     fun refreshAvailablePlugins() {
+        if (!_isRefreshing.compareAndSet(false, true)) return
         scope.launch {
-            if (!_isRefreshing.compareAndSet(false, true)) return@launch
             try {
+                installedExtensionsLoadJob.join()
                 val stores = extensionStoreRepository.getAll().filter {
                     it.signingKey == "NOVEL_REPO" || it.badgeLabel.equals("Novel", ignoreCase = true) || it.indexUrl.contains("plugins", ignoreCase = true)
                 }
@@ -123,7 +122,7 @@ class NovelExtensionManager(
                         logcat(LogPriority.ERROR, e) { "Failed to load novel plugins from ${store.indexUrl}" }
                     }
                 }
-                
+
                 if (!fetched && stores.isNotEmpty()) return@launch
                 val availableMap = allPlugins.filter { it.id.isNotBlank() }.associateBy { it.id }
                 availablePluginsMap = availableMap

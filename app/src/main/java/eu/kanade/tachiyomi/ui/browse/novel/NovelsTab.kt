@@ -51,6 +51,9 @@ fun novelsTab(
             ),
         ),
         content = { contentPadding, _ ->
+            androidx.compose.runtime.LaunchedEffect(viewModel) {
+                viewModel.refresh()
+            }
             PullRefresh(
                 refreshing = state.isRefreshing,
                 onRefresh = { viewModel.refresh() },
