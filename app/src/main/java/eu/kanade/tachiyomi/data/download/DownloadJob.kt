@@ -54,6 +54,8 @@ class DownloadJob(context: Context, workerParams: WorkerParameters) : CoroutineW
     }
 
     override suspend fun doWork(): Result {
+        // Queue restoration is asynchronous during startup; wait before checking whether work exists.
+        downloadManager.awaitQueueRestore()
         var networkCheck = checkNetworkState(
             applicationContext.activeNetworkState(),
             downloadPreferences.downloadOnlyOverWifi.get(),
