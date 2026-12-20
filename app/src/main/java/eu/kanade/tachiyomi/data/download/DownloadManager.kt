@@ -58,6 +58,8 @@ class DownloadManager(
     val queueState
         get() = downloader.queueState
 
+    suspend fun awaitQueueRestore() = downloader.awaitRestore()
+
     // For use by DownloadService only
     fun downloaderStart() = downloader.start()
     fun downloaderStop(reason: String? = null) = downloader.stop(reason)

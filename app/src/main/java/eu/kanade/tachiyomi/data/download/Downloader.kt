@@ -46,7 +46,6 @@ import nl.adaptivity.xmlutil.serialization.XML
 import okhttp3.Response
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.core.common.util.lang.launchNow
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
@@ -115,12 +114,12 @@ class Downloader(
     @Volatile
     var isPaused: Boolean = false
 
-    init {
-        launchNow {
-            val chapters = async { store.restore() }
-            addAllToQueue(chapters.await())
-        }
+    private val restoreJob = scope.launch {
+        val chapters = async(Dispatchers.IO) { store.restore() }
+        addAllToQueue(chapters.await())
     }
+
+    suspend fun awaitRestore() = restoreJob.join()
 
     /**
      * Starts the downloader. It doesn't do anything if it's already running or there isn't anything

@@ -45,11 +45,7 @@ class NovelExtensionManager(
     private var availablePluginsMap: Map<String, NovelPlugin> = emptyMap()
 
     init {
-        scope.launch {
-            loadInstalledExtensions()
-            kotlinx.coroutines.delay(5_000L)
-            refreshAvailablePlugins()
-        }
+        scope.launch { loadInstalledExtensions() }
     }
 
     fun loadInstalledExtensions() {

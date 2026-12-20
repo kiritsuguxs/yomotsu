@@ -49,7 +49,11 @@ import eu.kanade.tachiyomi.util.system.WebViewUtil
 import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notify
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import logcat.AndroidLogcatLogger
@@ -133,6 +137,26 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         if (isErrorHandlerProcess) {
             return
+        }
+
+        // Warm core services after DI registration, keeping extension and download scans off the first frame.
+        val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        startupScope.launch {
+            runCatching { Injekt.get<tachiyomi.data.Database>() }
+                .onFailure { logcat(LogPriority.WARN, it) { "Warmup Database failed" } }
+        }
+        startupScope.launch {
+            runCatching { Injekt.get<NetworkHelper>() }
+                .onFailure { logcat(LogPriority.WARN, it) { "Warmup NetworkHelper failed" } }
+        }
+        startupScope.launch {
+            delay(450L)
+            runCatching { Injekt.get<tachiyomi.domain.source.service.SourceManager>() }
+                .onFailure { logcat(LogPriority.WARN, it) { "Warmup SourceManager failed" } }
+            runCatching { Injekt.get<eu.kanade.tachiyomi.data.download.DownloadManager>() }
+                .onFailure { logcat(LogPriority.WARN, it) { "Warmup DownloadManager failed" } }
+            runCatching { Injekt.get<eu.kanade.tachiyomi.data.animedownload.AnimeDownloadManager>() }
+                .onFailure { logcat(LogPriority.WARN, it) { "Warmup AnimeDownloadManager failed" } }
         }
 
         setupNotificationChannels()
