@@ -1307,6 +1307,7 @@ class NovelReaderActivity : ComponentActivity() {
 
                                 is NovelRenderEntry.Status -> {
                                     val item = entry.chapterState
+                                    val errorMessage = item.error
                                     when {
                                         item.isLoading || item.isTranslating -> {
                                             Column(
@@ -1328,7 +1329,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
-                                        item.error != null -> {
+                                        errorMessage != null -> {
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -1336,7 +1337,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
                                                 Text(
-                                                    text = stringResource(ATMR.strings.novel_reader_error_prefix, item.error),
+                                                    text = stringResource(ATMR.strings.novel_reader_error_prefix, errorMessage),
                                                     color = MaterialTheme.colorScheme.error,
                                                 )
                                                 Spacer(modifier = Modifier.height(8.dp))
