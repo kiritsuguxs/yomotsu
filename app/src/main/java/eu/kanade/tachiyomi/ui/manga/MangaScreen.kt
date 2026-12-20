@@ -70,6 +70,7 @@ import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
+import tachiyomi.core.common.i18n.stringResource
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.feature.migration.config.MigrationConfigScreen
@@ -79,6 +80,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.i18n.at.ATMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -246,7 +248,7 @@ class MangaScreen(
             onSplitMergeSource = { sourceId: Long -> viewModel.splitMergeSources(listOf(sourceId)) }.takeIf { successState.isMerged },
             onExportEpubClicked = if (isNovel) {
                 {
-                    context.toast("Gerando EPUB...")
+                    context.toast(ATMR.strings.novel_epub_generating)
                     scope.launch {
                         val result = eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.exportNovelToEpub(
                             context = context,
@@ -255,10 +257,10 @@ class MangaScreen(
                             preferTranslated = true,
                         )
                         result.onSuccess { epubFile ->
-                            context.toast("EPUB salvo na pasta novels do Yomotsu!")
+                            context.toast(ATMR.strings.novel_epub_saved)
                             eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(context, epubFile)
                         }.onFailure { err ->
-                            context.toast(err.message ?: "Erro ao exportar EPUB")
+                            context.toast(err.message ?: context.stringResource(ATMR.strings.novel_epub_export_failed))
                         }
                     }
                 }

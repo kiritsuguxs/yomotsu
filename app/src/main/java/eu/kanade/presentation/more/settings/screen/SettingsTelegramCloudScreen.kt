@@ -99,22 +99,22 @@ object SettingsTelegramCloudScreen : SearchableSettings {
             ),
             Preference.PreferenceItem.ListPreference(
                 preference = preferences.cloudUploadNamingMode,
-                title = "Nomenclatura dos arquivos enviados",
+                title = stringResource(MR.strings.tg_cloud_upload_naming_mode),
                 entries = persistentMapOf(
-                    TelegramUploadNamingMode.PRESERVE_ORIGINAL.name to "Preservar nome original limpo (sem prefixos técnicos)",
-                    TelegramUploadNamingMode.AUTO_ORGANIZED.name to "Organizado automático ({obra} - {capítulo}.{ext})",
-                    TelegramUploadNamingMode.CUSTOM_TEMPLATE.name to "Modelo personalizado",
+                    TelegramUploadNamingMode.PRESERVE_ORIGINAL.name to stringResource(MR.strings.tg_cloud_upload_naming_preserve),
+                    TelegramUploadNamingMode.AUTO_ORGANIZED.name to stringResource(MR.strings.tg_cloud_upload_naming_auto),
+                    TelegramUploadNamingMode.CUSTOM_TEMPLATE.name to stringResource(MR.strings.tg_cloud_upload_naming_custom),
                 ),
             ),
             Preference.PreferenceItem.EditTextPreference(
                 preference = preferences.cloudUploadNamingTemplate,
-                title = "Modelo personalizado de arquivo",
-                subtitle = "Tags: {title}, {chapter}, {volume}, {lang}, {ext} • Prévia: $previewFilename",
+                title = stringResource(MR.strings.tg_cloud_upload_naming_template),
+                subtitle = stringResource(MR.strings.tg_cloud_upload_naming_template_summary, previewFilename),
                 enabled = namingModeRaw == TelegramUploadNamingMode.CUSTOM_TEMPLATE.name,
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_telegram_cloud_manager),
-                subtitle = "${stringResource(MR.strings.pref_telegram_cloud_manager_summary)}\nPrévia do arquivo: $previewFilename",
+                subtitle = "${stringResource(MR.strings.pref_telegram_cloud_manager_summary)}\n${stringResource(MR.strings.tg_cloud_filename_preview, previewFilename)}",
                 onClick = {
                     navigator.push(TelegramCloudManagerScreen())
                 },

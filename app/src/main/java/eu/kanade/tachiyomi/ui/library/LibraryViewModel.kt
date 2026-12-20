@@ -130,9 +130,6 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
             runCatching { mergeGroupRepository.repairGroups() }
                 .onFailure { logcat(LogPriority.ERROR, it) { "Failed to repair merge groups" } }
 
-            runCatching { backfillMediaTypes() }
-                .onFailure { logcat(LogPriority.ERROR, it) { "Failed to backfill entry media types" } }
-
             combine(
                 state.map { it.searchQuery }.distinctUntilChanged().debounce(0.25.seconds),
                 combine(getCategories.subscribe(), uiPreferences.lastUsedLibraryMedia.changes()) { categories, media ->
@@ -540,21 +537,6 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
         listOf(ContentType.MANGA, ContentType.NOVEL, ContentType.ANIME).flatMap { type ->
             mergeGroupRepository.getAllMemberships(type).keys.map { it to type }
         }.toMap()
-
-    private suspend fun backfillMediaTypes() {
-        val favorites = getLibraryManga.await()
-        val typed = favorites.mapNotNull { item ->
-            val source = sourceManager.get(item.manga.source) ?: return@mapNotNull null
-            if (source is StubSource) return@mapNotNull null
-            item.manga.id to when {
-                source is eu.kanade.tachiyomi.animesource.AnimeSource -> ContentType.ANIME
-                source is eu.kanade.tachiyomi.novelsource.NovelSource ||
-                    source is eu.kanade.tachiyomi.source.INovelSource -> ContentType.NOVEL
-                else -> ContentType.MANGA
-            }
-        }.toMap()
-        if (typed.isNotEmpty()) entryMediaTypeRepository.setAll(typed)
-    }
 
     private fun getFavoritesFlow(mediaFlow: Flow<String>): Flow<List<LibraryItem>> {
         val downloadChanges = combine(

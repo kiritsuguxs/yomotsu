@@ -1289,7 +1289,6 @@
     <string name="migrationListScreen.skipActionLabel">Don\'t migrate</string>
     <string name="migrationListScreen.migrateNowActionLabel">Migrate now</string>
     <string name="migrationListScreen.copyNowActionLabel">Copy now</string>
-    <string name="migrationListScreen.copyNowActionLabel">Copy now</string>
     <string name="migrationListScreen.exitDialogTitle">Stop migrating?</string>
     <string name="migrationListScreen.exitDialog.stopLabel">Stop</string>
     <string name="migrationListScreen.exitDialog.cancelLabel">Cancel</string>
@@ -1353,8 +1352,8 @@
     <string name="pref_telegram_auto_sync_local_source">Auto-upload Local Source to Telegram Cloud</string>
     <string name="pref_telegram_auto_sync_local_source_summary">Disabled by default. Respects SHA-256 deduplication and never deletes local originals automatically.</string>
     <string name="pref_telegram_cloud_summary">Send chapters to your Telegram cloud with your own bot. Use the Telegram source to browse and open files.</string>
-    <string name="pref_telegram_drive">Telegram Drive</string>
-    <string name="pref_telegram_drive_summary">Guardar backups e exportações no seu chat do Telegram</string>
+    <string name="pref_telegram_drive">Telegram cloud</string>
+    <string name="pref_telegram_drive_summary">Save backups and exports in your Telegram chat</string>
     <string name="telegram_cloud_local_empty">No supported works found in Local Source.</string>
     <string name="telegram_cloud_local_safety_promise">Safety guarantee: Local Source original files are never deleted automatically upon upload.</string>
     <string name="telegram_cloud_queue_clear">Clear finished</string>
@@ -1540,4 +1539,24 @@
 
     <!-- Telegram integration -->
     <string name="pref_telegram_summary">Cloud storage and channel integration</string>
+    <string name="tg_tdlib_unavailable">TDLib is unavailable.</string>
+    <string name="tg_cloud_upload_naming_mode">Uploaded file naming</string>
+    <string name="tg_cloud_upload_naming_preserve">Keep the cleaned original filename (without technical prefixes)</string>
+    <string name="tg_cloud_upload_naming_auto">Organize automatically ({title} - {chapter}.{ext})</string>
+    <string name="tg_cloud_upload_naming_custom">Custom template</string>
+    <string name="tg_cloud_upload_naming_template">Custom filename template</string>
+    <string name="tg_cloud_upload_naming_template_summary">Tags: {title}, {chapter}, {volume}, {lang}, {ext} • Preview: %1$s</string>
+    <string name="tg_cloud_filename_preview">File preview: %1$s</string>
+    <string name="tg_cloud_diagnostic_title">Cloud diagnostics</string>
+    <string name="tg_cloud_diag_chat_id_missing">Chat ID not provided</string>
+    <string name="tg_cloud_diag_chat_id_required">Enter or detect a Chat ID to test uploads and downloads.</string>
+    <string name="tg_cloud_diag_error_prefix">Failed: %1$s</string>
+    <string name="tg_cloud_diag_empty_path">Empty path</string>
+    <string name="tg_cloud_diag_download_failed">Download failed (HTTP %1$d)</string>
+    <string name="tg_cloud_diag_hash_verified">OK (matching SHA-256)</string>
+    <string name="tg_cloud_diag_hash_mismatch">Hash mismatch</string>
+    <string name="tg_cloud_diag_upload_client">Upload client (TDLib)</string>
+    <string name="tg_cloud_diag_ready">Ready to send manga/manhwa chapters</string>
+    <string name="tg_cloud_diag_bot_tdlib_ok">Bot API + TDLib OK</string>
+    <string name="tg_cloud_diag_verification_failed">Verification failed</string>
 </resources>

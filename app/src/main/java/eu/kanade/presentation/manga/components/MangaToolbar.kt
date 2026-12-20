@@ -205,7 +205,7 @@ fun MangaToolbar(
                     if (onClickExportEpub != null) {
                         add(
                             AppBar.OverflowAction(
-                                title = "Exportar EPUB",
+                                title = stringResource(ATMR.strings.novel_epub_export_downloaded),
                                 onClick = onClickExportEpub,
                             ),
                         )

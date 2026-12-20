@@ -29,7 +29,9 @@ import logcat.LogPriority
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.telegram.TelegramPreferences
+import tachiyomi.i18n.MR
 import java.io.File
 import java.net.URI
 import java.util.Locale
@@ -455,7 +457,7 @@ class TelegramExtensionManager(
             true
         }.onFailure {
             logcat(LogPriority.ERROR, it) { "TDLib initialization failed" }
-            _authState.value = TelegramUserAuthState.Error(it.message ?: "TDLib unavailable")
+            _authState.value = TelegramUserAuthState.Error(it.message ?: context.stringResource(MR.strings.tg_tdlib_unavailable))
         }.getOrDefault(false)
     }
 

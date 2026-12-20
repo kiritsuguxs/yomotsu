@@ -1,33 +1,36 @@
 package eu.kanade.tachiyomi.extension.novel.tts
 
+import dev.icerock.moko.resources.StringResource
+import tachiyomi.i18n.at.ATMR
+
 enum class NovelTtsVoice(
     val id: String,
-    val title: String,
-    val subtitle: String,
+    val title: StringResource,
+    val subtitle: StringResource,
     val isOnline: Boolean,
 ) {
     EDGE_FRANCISCA(
         id = EdgeTtsClient.VOICE_FRANCISCA,
-        title = "Francisca Neural (Estúdio)",
-        subtitle = "Voz feminina brasileira ultra-realista",
+        title = ATMR.strings.novel_voice_francisca_title,
+        subtitle = ATMR.strings.novel_voice_francisca_summary,
         isOnline = true,
     ),
     EDGE_THALITA(
         id = EdgeTtsClient.VOICE_THALITA,
-        title = "Thalita Neural (Estúdio)",
-        subtitle = "Voz feminina jovem, suave e natural",
+        title = ATMR.strings.novel_voice_thalita_title,
+        subtitle = ATMR.strings.novel_voice_thalita_summary,
         isOnline = true,
     ),
     EDGE_ANTONIO(
         id = EdgeTtsClient.VOICE_ANTONIO,
-        title = "Antonio Neural (Estúdio)",
-        subtitle = "Voz masculina natural de estúdio",
+        title = ATMR.strings.novel_voice_antonio_title,
+        subtitle = ATMR.strings.novel_voice_antonio_summary,
         isOnline = true,
     ),
     ANDROID_NATIVE(
         id = "android_native",
-        title = "Android Nativo (Offline)",
-        subtitle = "Voz feminina do aparelho sem internet",
+        title = ATMR.strings.novel_voice_android_title,
+        subtitle = ATMR.strings.novel_voice_android_summary,
         isOnline = false,
     );
 

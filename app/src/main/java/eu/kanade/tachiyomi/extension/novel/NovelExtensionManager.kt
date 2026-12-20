@@ -172,6 +172,8 @@ class NovelExtensionManager(
                 loadInstalledExtensions()
                 refreshAvailablePlugins()
                 onComplete(true)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Failed to install novel plugin ${plugin.name}" }
                 onComplete(false)

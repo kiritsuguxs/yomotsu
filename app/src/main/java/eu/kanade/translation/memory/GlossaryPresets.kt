@@ -1,6 +1,8 @@
 package eu.kanade.translation.memory
 
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.translation.translator.ComicTranslationContext
+import tachiyomi.i18n.at.ATMR
 
 enum class GlossaryPresetType {
     MANHWA,
@@ -9,20 +11,20 @@ enum class GlossaryPresetType {
 
 enum class GlossaryCategory(
     val presetType: GlossaryPresetType,
-    val label: String,
+    val label: StringResource,
     val isHonorifics: Boolean = false,
 ) {
-    MANHWA_HONORIFICS(GlossaryPresetType.MANHWA, "Honoríficos Coreanos", isHonorifics = true),
-    MANHWA_ROMANCE_NOBILITY(GlossaryPresetType.MANHWA, "Romance, Nobreza e Reencarnação"),
-    MANHWA_MURIM(GlossaryPresetType.MANHWA, "Murim, Artes Marciais e Cultivo"),
-    MANHWA_MODERN_SCHOOL(GlossaryPresetType.MANHWA, "Escolar, Gangues e Moderno"),
-    MANHWA_HUNTER_SYSTEM(GlossaryPresetType.MANHWA, "Caçadores, Sistema e Dungeons"),
+    MANHWA_HONORIFICS(GlossaryPresetType.MANHWA, ATMR.strings.glossary_category_manhwa_honorifics, isHonorifics = true),
+    MANHWA_ROMANCE_NOBILITY(GlossaryPresetType.MANHWA, ATMR.strings.glossary_category_manhwa_romance_nobility),
+    MANHWA_MURIM(GlossaryPresetType.MANHWA, ATMR.strings.glossary_category_manhwa_murim),
+    MANHWA_MODERN_SCHOOL(GlossaryPresetType.MANHWA, ATMR.strings.glossary_category_manhwa_modern_school),
+    MANHWA_HUNTER_SYSTEM(GlossaryPresetType.MANHWA, ATMR.strings.glossary_category_manhwa_hunter_system),
 
-    MANGA_HONORIFICS(GlossaryPresetType.MANGA, "Honoríficos Japoneses", isHonorifics = true),
-    MANGA_SCHOOL_ROMCOM(GlossaryPresetType.MANGA, "Escolar, RomCom e Esportes"),
-    MANGA_ISEKAI_FANTASY(GlossaryPresetType.MANGA, "Isekai, Fantasia e RPG"),
-    MANGA_CULTURE_DAILY(GlossaryPresetType.MANGA, "Cultura Japonesa e Cotidiano"),
-    MANGA_SHONEN_SUPERNATURAL(GlossaryPresetType.MANGA, "Shonen, Samurai e Sobrenatural"),
+    MANGA_HONORIFICS(GlossaryPresetType.MANGA, ATMR.strings.glossary_category_manga_honorifics, isHonorifics = true),
+    MANGA_SCHOOL_ROMCOM(GlossaryPresetType.MANGA, ATMR.strings.glossary_category_manga_school_romcom),
+    MANGA_ISEKAI_FANTASY(GlossaryPresetType.MANGA, ATMR.strings.glossary_category_manga_isekai_fantasy),
+    MANGA_CULTURE_DAILY(GlossaryPresetType.MANGA, ATMR.strings.glossary_category_manga_culture_daily),
+    MANGA_SHONEN_SUPERNATURAL(GlossaryPresetType.MANGA, ATMR.strings.glossary_category_manga_shonen_supernatural),
 }
 
 data class SmartGlossaryRecommendation(

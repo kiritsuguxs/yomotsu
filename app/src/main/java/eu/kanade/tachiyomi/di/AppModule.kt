@@ -79,6 +79,7 @@ class AppModule(val app: Application) : InjektModule {
                     configuration = AndroidxSqliteConfiguration(
                         isForeignKeyConstraintsEnabled = true,
                     ),
+                    onConfigure = { executePragma("busy_timeout = 3000") },
                 )
                     .also { sqlDriverRef = WeakReference(it) }
             }

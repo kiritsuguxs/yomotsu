@@ -101,12 +101,12 @@
         <item quantity="other">Se han saltado %1$d elementos</item>
     </plurals>
     <plurals name="migrationListScreen.migrateDialog.copyTitle">
-        <item quantity="one">¿Copiar este elemento?</item>
+        <item quantity="one">¿Copiar la entrada %1$d?</item>
         <item quantity="many">¿Copiar estos %1$d elementos?</item>
         <item quantity="other">¿Copiar estos %1$d elementos?</item>
     </plurals>
     <plurals name="migrationListScreen.migrateDialog.migrateTitle">
-        <item quantity="one">¿Migrar este elemento?</item>
+        <item quantity="one">¿Migrar la entrada %1$d?</item>
         <item quantity="many">¿Migrar estos %1$d elementos?</item>
         <item quantity="other">¿Migrar estos %1$d elementos?</item>
     </plurals>

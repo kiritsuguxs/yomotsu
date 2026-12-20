@@ -241,7 +241,7 @@ object SettingsTranslationScreen : SearchableSettings {
                 add(
                     Preference.PreferenceItem.EditTextPreference(
                         preference = modelPreference,
-                        title = "${stringResource(ATMR.strings.pref_engine_model)} (Novel)",
+                        title = "${stringResource(ATMR.strings.pref_engine_model)} (${stringResource(ATMR.strings.novels)})",
                         secondaryActionLabel = pickerLabel,
                         onSecondaryAction = { onLlmModelPicker(provider, modelPreference) },
                     ),

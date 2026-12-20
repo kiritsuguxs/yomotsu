@@ -44,7 +44,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.RadioButton
 import androidx.compose.runtime.DisposableEffect
 import eu.kanade.tachiyomi.util.system.toast
-import java.util.Locale
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.FormatSize
@@ -90,6 +89,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.icerock.moko.resources.StringResource
 import org.jsoup.parser.Parser
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -265,17 +265,17 @@ class NovelReaderActivity : ComponentActivity() {
         return text.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
     }
 
-    enum class ReaderTheme(val title: String, val bg: Color, val text: Color) {
-        DEFAULT("Sistema", Color.Unspecified, Color.Unspecified),
-        LIGHT("Claro", Color(0xFFFFFFFF), Color(0xFF1C1B1F)),
-        SEPIA("Sépia", Color(0xFFFBF0D9), Color(0xFF4A3525)),
-        AMOLED("Preto Puro", Color(0xFF000000), Color(0xFFDCDCDC)),
+    enum class ReaderTheme(val title: StringResource, val bg: Color, val text: Color) {
+        DEFAULT(ATMR.strings.novel_theme_system, Color.Unspecified, Color.Unspecified),
+        LIGHT(ATMR.strings.novel_theme_light, Color(0xFFFFFFFF), Color(0xFF1C1B1F)),
+        SEPIA(ATMR.strings.novel_theme_sepia, Color(0xFFFBF0D9), Color(0xFF4A3525)),
+        AMOLED(ATMR.strings.novel_theme_amoled, Color(0xFF000000), Color(0xFFDCDCDC)),
     }
 
-    enum class NovelFontFamily(val label: String, val family: FontFamily) {
-        SANS("Sem Serifa", FontFamily.SansSerif),
-        SERIF("Literária (Serifa)", FontFamily.Serif),
-        MONO("Monoespaçada", FontFamily.Monospace),
+    enum class NovelFontFamily(val label: StringResource, val family: FontFamily) {
+        SANS(ATMR.strings.novel_font_sans, FontFamily.SansSerif),
+        SERIF(ATMR.strings.novel_font_serif, FontFamily.Serif),
+        MONO(ATMR.strings.novel_font_monospace, FontFamily.Monospace),
     }
 
     private fun formatNovelText(raw: String, baseUrl: String? = null): String {
@@ -1336,7 +1336,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                             ) {
                                                 Text(
-                                                    text = "Erro: ${item.error}",
+                                                    text = stringResource(ATMR.strings.novel_reader_error_prefix, item.error),
                                                     color = MaterialTheme.colorScheme.error,
                                                 )
                                                 Spacer(modifier = Modifier.height(8.dp))
@@ -1414,7 +1414,7 @@ class NovelReaderActivity : ComponentActivity() {
                         title = {
                             Column {
                                 Text(
-                                    text = currentVisibleChapter?.name ?: manga?.title ?: "Novel",
+                                    text = currentVisibleChapter?.name ?: manga?.title ?: stringResource(ATMR.strings.novels),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.titleMedium,
@@ -1669,7 +1669,7 @@ class NovelReaderActivity : ComponentActivity() {
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "${selectedVoice.title.substringBefore(" ")} • ${speechSpeed}x",
+                                        text = "${stringResource(selectedVoice.title).substringBefore(" ")} • ${speechSpeed}x",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = uiTextColor,
@@ -1743,7 +1743,7 @@ class NovelReaderActivity : ComponentActivity() {
 
                             // Font Family Selection
                             Text(
-                                text = "Tipografia / Fonte",
+                                text = stringResource(ATMR.strings.novel_reader_font_family),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = uiTextColor,
@@ -1760,7 +1760,7 @@ class NovelReaderActivity : ComponentActivity() {
                                             fontFamilyChoice = familyOption
                                             prefs.edit().putString("font_family", familyOption.name).apply()
                                         },
-                                        label = { Text(familyOption.label, style = MaterialTheme.typography.labelSmall) },
+                                        label = { Text(stringResource(familyOption.label), style = MaterialTheme.typography.labelSmall) },
                                     )
                                 }
                             }
@@ -1769,7 +1769,7 @@ class NovelReaderActivity : ComponentActivity() {
 
                             // Line Height & Paragraph Spacing & Margins
                             Text(
-                                text = "Altura da linha (${"%.1f".format(Locale.US, lineHeightMultiplier)}x)",
+                                text = stringResource(ATMR.strings.novel_reader_line_height, lineHeightMultiplier),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = uiTextColor,
@@ -1789,7 +1789,7 @@ class NovelReaderActivity : ComponentActivity() {
                             )
 
                             Text(
-                                text = "Espaçamento entre parágrafos (${paragraphSpacingDp.toInt()}dp)",
+                                text = stringResource(ATMR.strings.novel_reader_paragraph_spacing, paragraphSpacingDp.toInt()),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = uiTextColor,
@@ -1809,7 +1809,7 @@ class NovelReaderActivity : ComponentActivity() {
                             )
 
                             Text(
-                                text = "Margens laterais (${horizontalMarginDp.toInt()}dp)",
+                                text = stringResource(ATMR.strings.novel_reader_side_margins, horizontalMarginDp.toInt()),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = uiTextColor,
@@ -1834,7 +1834,7 @@ class NovelReaderActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Texto Justificado",
+                                    text = stringResource(ATMR.strings.novel_reader_justify_text),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = uiTextColor,
                                 )
@@ -1853,7 +1853,7 @@ class NovelReaderActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Rolar com botões de volume",
+                                    text = stringResource(ATMR.strings.novel_reader_volume_scroll),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = uiTextColor,
                                 )
@@ -1915,7 +1915,7 @@ class NovelReaderActivity : ComponentActivity() {
                                         )
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = theme.title,
+                                            text = stringResource(theme.title),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isSelected) MaterialTheme.colorScheme.primary else uiSubtextColor,
@@ -1947,14 +1947,14 @@ class NovelReaderActivity : ComponentActivity() {
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(ATMR.strings.novel_configure_voice, selectedVoice.title.substringBefore(" "), speechSpeed))
+                                Text(stringResource(ATMR.strings.novel_configure_voice, stringResource(selectedVoice.title).substringBefore(" "), speechSpeed))
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             androidx.compose.material3.OutlinedButton(
                                 onClick = {
                                     val currentManga = manga ?: return@OutlinedButton
                                     showSettingsDialog = false
-                                    toast("Gerando EPUB...")
+                                    toast(ATMR.strings.novel_epub_generating)
                                     val fallbackMap = loadedChapters.mapNotNull { item ->
                                         val content = if (isTranslated && !item.translatedText.isNullOrBlank()) {
                                             item.translatedText
@@ -1972,16 +1972,21 @@ class NovelReaderActivity : ComponentActivity() {
                                             fallbackChaptersContent = fallbackMap,
                                         )
                                         result.onSuccess { epubFile ->
-                                            toast("EPUB salvo na pasta novels do Yomotsu!")
+                                            toast(ATMR.strings.novel_epub_saved)
                                             eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(this@NovelReaderActivity, epubFile)
                                         }.onFailure { err ->
-                                            toast(err.message ?: "Erro ao exportar EPUB")
+                                            val errorMessage = err.message
+                                            if (errorMessage.isNullOrBlank()) {
+                                                toast(ATMR.strings.novel_epub_export_failed)
+                                            } else {
+                                                toast(errorMessage)
+                                            }
                                         }
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("Exportar capítulos baixados (.EPUB)")
+                                Text(stringResource(ATMR.strings.novel_epub_export_downloaded))
                             }
                         }
                     },
@@ -2070,13 +2075,13 @@ class NovelReaderActivity : ComponentActivity() {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Column {
                                     Text(
-                                        text = voice.title,
+                                        text = stringResource(voice.title),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         color = uiTextColor,
                                     )
                                     Text(
-                                        text = voice.subtitle,
+                                        text = stringResource(voice.subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = uiSubtextColor,
                                     )
@@ -2139,7 +2144,7 @@ class NovelReaderActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Avançar cap. automaticamente",
+                                text = stringResource(ATMR.strings.novel_reader_auto_advance_chapters),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = uiTextColor,
                             )

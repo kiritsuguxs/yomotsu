@@ -31,6 +31,8 @@ import eu.kanade.presentation.category.visualName
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -95,17 +97,17 @@ fun CategoryCreateDialog(
                     androidx.compose.material3.FilterChip(
                         selected = selectedMedia == tachiyomi.domain.category.model.Category.MediaType.MANGA,
                         onClick = { selectedMedia = tachiyomi.domain.category.model.Category.MediaType.MANGA },
-                        label = { Text("Mangá") }
+                        label = { Text(stringResource(AYMR.strings.label_manga)) }
                     )
                     androidx.compose.material3.FilterChip(
                         selected = selectedMedia == tachiyomi.domain.category.model.Category.MediaType.ANIME,
                         onClick = { selectedMedia = tachiyomi.domain.category.model.Category.MediaType.ANIME },
-                        label = { Text("Anime") }
+                        label = { Text(stringResource(MR.strings.label_anime)) }
                     )
                     androidx.compose.material3.FilterChip(
                         selected = selectedMedia == tachiyomi.domain.category.model.Category.MediaType.NOVEL,
                         onClick = { selectedMedia = tachiyomi.domain.category.model.Category.MediaType.NOVEL },
-                        label = { Text("Novel") }
+                        label = { Text(stringResource(ATMR.strings.novels)) }
                     )
                 }
             }

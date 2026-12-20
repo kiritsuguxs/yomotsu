@@ -240,9 +240,9 @@ class TranslationGlossaryScreen(
                                         strokeWidth = 2.dp,
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Gerando…")
+                                    Text(stringResource(ATMR.strings.translation_glossary_generating))
                                 } else {
-                                    Text("✨ Gerar com IA")
+                                    Text(stringResource(ATMR.strings.translation_glossary_generate_ai))
                                 }
                             }
                             FilledTonalButton(
@@ -250,7 +250,7 @@ class TranslationGlossaryScreen(
                                 enabled = !isGeneratingAi,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("🎯 Termos da Obra")
+                                Text(stringResource(ATMR.strings.translation_glossary_work_terms))
                             }
                         }
                         Row(
@@ -265,14 +265,14 @@ class TranslationGlossaryScreen(
                                 enabled = !isGeneratingAi,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Termos Manhwa")
+                                Text(stringResource(ATMR.strings.translation_glossary_manhwa_terms))
                             }
                             OutlinedButton(
                                 onClick = { selectedPreset = GlossaryPresetType.MANGA },
                                 enabled = !isGeneratingAi,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Termos Mangá")
+                                Text(stringResource(ATMR.strings.translation_glossary_manga_terms))
                             }
                         }
                         message?.let {
@@ -390,15 +390,15 @@ class TranslationGlossaryScreen(
 
         selectedPreset?.let { preset ->
             val presetName = when (preset) {
-                GlossaryPresetType.MANHWA -> "Termos Manhwa"
-                GlossaryPresetType.MANGA -> "Termos Mangá"
+                GlossaryPresetType.MANHWA -> stringResource(ATMR.strings.translation_glossary_manhwa_terms)
+                GlossaryPresetType.MANGA -> stringResource(ATMR.strings.translation_glossary_manga_terms)
             }
             val presetCount = GlossaryPresets.getEntries(preset).size
             AlertDialog(
                 onDismissRequest = { selectedPreset = null },
                 title = { Text(presetName) },
                 text = {
-                    Text("Deseja aplicar todos os $presetCount termos padronizados de $presetName ao glossário desta obra?")
+                    Text(stringResource(ATMR.strings.translation_glossary_apply_preset_confirm, presetCount))
                 },
                 confirmButton = {
                     TextButton(
@@ -406,7 +406,7 @@ class TranslationGlossaryScreen(
                             val count = TranslationGlossaryManager.applyPreset(translationContext, preset)
                             refresh()
                             selectedPreset = null
-                            message = "$count $presetName aplicados com sucesso!"
+                            message = context.stringResource(ATMR.strings.translation_glossary_preset_applied, count)
                         },
                     ) {
                         Text(stringResource(MR.strings.action_apply))
@@ -430,7 +430,7 @@ class TranslationGlossaryScreen(
                     val count = TranslationGlossaryManager.applyCategories(translationContext, categories)
                     refresh()
                     showSmartFilterDialog = false
-                    message = "$count termos compatíveis com esta obra foram aplicados!"
+                    message = context.stringResource(ATMR.strings.translation_glossary_compatible_applied, count)
                 },
             )
         }
@@ -438,19 +438,16 @@ class TranslationGlossaryScreen(
         if (showAiConfirmDialog) {
             AlertDialog(
                 onDismissRequest = { showAiConfirmDialog = false },
-                title = { Text("✨ Gerar Glossário com IA") },
+                title = { Text(stringResource(ATMR.strings.translation_glossary_ai_confirm_title)) },
                 text = {
-                    Text(
-                        "A IA configurada nas Traduções vai analisar \"$mangaTitle\" (título, gêneros e sinopse) " +
-                            "para gerar personagens protegidos, títulos, técnicas e termos exclusivos desta obra.",
-                    )
+                    Text(stringResource(ATMR.strings.translation_glossary_ai_confirm_text, mangaTitle))
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
                             showAiConfirmDialog = false
                             isGeneratingAi = true
-                            message = "Gerando glossário exclusivo de \"$mangaTitle\" com IA… aguarde alguns segundos."
+                            message = context.stringResource(ATMR.strings.translation_glossary_ai_generating_work, mangaTitle)
                             coroutineScope.launch {
                                 val result = AiGlossaryGenerator.generateAndApply(
                                     context = translationContext,
@@ -462,10 +459,15 @@ class TranslationGlossaryScreen(
                                 when (result) {
                                     is AiGlossaryResult.Success -> {
                                         refresh()
-                                        message = "✨ ${result.addedCount} termos exclusivos da obra gerados via ${result.providerLabel} (${result.modelName})!"
+                                        message = context.stringResource(
+                                            ATMR.strings.translation_glossary_generated_result,
+                                            result.addedCount,
+                                            result.providerLabel,
+                                            result.modelName,
+                                        )
                                     }
                                     AiGlossaryResult.MissingApiKey -> {
-                                        message = "Configure sua chave de API do Gemini ou Groq em Configurações > Traduções primeiro."
+                                        message = context.stringResource(ATMR.strings.translation_glossary_missing_ai_key)
                                     }
                                     is AiGlossaryResult.Failure -> {
                                         message = result.reason
@@ -474,7 +476,7 @@ class TranslationGlossaryScreen(
                             }
                         },
                     ) {
-                        Text("Gerar")
+                        Text(stringResource(ATMR.strings.translation_glossary_generate))
                     }
                 },
                 dismissButton = {
@@ -512,7 +514,7 @@ private fun SmartWorkGlossaryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("🎯 Termos da Obra") },
+        title = { Text(stringResource(ATMR.strings.translation_glossary_work_terms)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -520,9 +522,9 @@ private fun SmartWorkGlossaryDialog(
             ) {
                 Text(
                     text = if (initialRec.usedFallbackAll) {
-                        "Selecione o formato e desmarque os gêneros que não fazem parte desta obra:"
+                        stringResource(ATMR.strings.translation_glossary_select_format)
                     } else {
-                        "Categorias filtradas automaticamente pelo título, gêneros e sinopse desta obra:"
+                        stringResource(ATMR.strings.translation_glossary_generate_hint)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -539,7 +541,7 @@ private fun SmartWorkGlossaryDialog(
                                 forcedType = GlossaryPresetType.MANHWA,
                             ).matchedCategories
                         },
-                        label = { Text("Manhwa") },
+                        label = { Text(stringResource(ATMR.strings.translation_glossary_manhwa_terms)) },
                     )
                     FilterChip(
                         selected = activeType == GlossaryPresetType.MANGA,
@@ -552,7 +554,7 @@ private fun SmartWorkGlossaryDialog(
                                 forcedType = GlossaryPresetType.MANGA,
                             ).matchedCategories
                         },
-                        label = { Text("Mangá") },
+                        label = { Text(stringResource(ATMR.strings.translation_glossary_manga_terms)) },
                     )
                 }
                 availableCategories.forEach { category ->
@@ -582,11 +584,11 @@ private fun SmartWorkGlossaryDialog(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = category.label,
+                                text = stringResource(category.label),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                text = "$catCount termos",
+                                text = stringResource(ATMR.strings.translation_glossary_category_count, catCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -667,7 +669,7 @@ private fun BulkGlossaryDialog(
                     value = text,
                     onValueChange = { text = it },
                     label = { Text(stringResource(ATMR.strings.translation_glossary_terms_list)) },
-                    placeholder = { Text("Shadow Monarch => Monarca das Sombras") },
+                    placeholder = { Text("Shadow Monarch => Monarch of Shadows") },
                     minLines = 6,
                     maxLines = 12,
                     modifier = Modifier.fillMaxWidth(),

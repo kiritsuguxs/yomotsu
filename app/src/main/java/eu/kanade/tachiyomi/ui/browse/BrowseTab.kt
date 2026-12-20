@@ -9,10 +9,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -95,11 +93,10 @@ data object BrowseTab : Tab {
 
         val novelsViewModel = viewModel<NovelsViewModel>()
 
-        var sourceQuery by rememberSaveable(selectedMedia) { mutableStateOf<String?>(null) }
         val activeSourcesTab = when (selectedMedia) {
-            "Anime" -> animeSourcesTab(sourceQuery)
-            "Novel" -> novelSourcesTab(sourceQuery)
-            else -> sourcesTab(sourceQuery)
+            "Anime" -> animeSourcesTab()
+            "Novel" -> novelSourcesTab()
+            else -> sourcesTab()
         }
         val activeExtensionsTab = when (selectedMedia) {
             "Anime" -> animeExtensionsTab(animeExtensionsViewModel)
@@ -159,7 +156,6 @@ data object BrowseTab : Tab {
             tabs = tabs,
             state = state,
             searchQuery = when (state.currentPage) {
-                0 -> sourceQuery
                 1 -> when (selectedMedia) {
                     "Anime" -> animeExtensionsState.searchQuery
                     "Novel" -> novelSearchQuery
@@ -168,9 +164,8 @@ data object BrowseTab : Tab {
                 else -> null
             },
             onChangeSearchQuery = { query ->
-                when (state.currentPage) {
-                    0 -> sourceQuery = query
-                    1 -> when (selectedMedia) {
+                if (state.currentPage == 1) {
+                    when (selectedMedia) {
                         "Anime" -> animeExtensionsViewModel.search(query)
                         "Novel" -> novelsViewModel.search(query)
                         else -> extensionsViewModel.search(query)

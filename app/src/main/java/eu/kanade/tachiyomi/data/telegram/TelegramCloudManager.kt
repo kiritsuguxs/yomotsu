@@ -23,6 +23,8 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
@@ -2310,7 +2312,7 @@ class TelegramCloudManager(
 
         val botRes = validateBotToken(cleanToken)
         if (!botRes.ok) {
-            steps += "getMe" to "Falha: ${botRes.error}"
+            steps += "getMe" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, botRes.error)
             preferences.cloudSetupVerified.set(false)
             return@withContext CloudConfigDiagnostic(
                 overallOk = false,
@@ -2322,13 +2324,13 @@ class TelegramCloudManager(
         steps += "getMe" to "OK (@${botRes.botUsername.ifBlank { botRes.botName }})"
 
         if (cleanChatId.isBlank()) {
-            steps += "getChat" to "Chat ID não informado"
+            steps += "getChat" to context.stringResource(MR.strings.tg_cloud_diag_chat_id_missing)
             preferences.cloudSetupVerified.set(false)
             return@withContext CloudConfigDiagnostic(
                 overallOk = false,
                 steps = steps,
                 botValidation = botRes,
-                errorSummary = "Informe ou detecte um Chat ID para testar envio e leitura.",
+                errorSummary = context.stringResource(MR.strings.tg_cloud_diag_chat_id_required),
             )
         }
 
@@ -2349,12 +2351,12 @@ class TelegramCloudManager(
                     true
                 } else {
                     val err = redactSecrets(json.optString("description", "HTTP ${res.code}"))
-                    steps += "getChat" to "Falha: $err"
+                    steps += "getChat" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, err)
                     false
                 }
             }
         }.getOrElse { e ->
-            steps += "getChat" to "Falha: ${redactSecrets(e.message)}"
+            steps += "getChat" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, redactSecrets(e.message))
             false
         }
 
@@ -2402,12 +2404,12 @@ class TelegramCloudManager(
                     remoteFileId.isNotBlank()
                 } else {
                     val err = redactSecrets(json.optString("description", "HTTP ${res.code}"))
-                    steps += "sendDocument" to "Falha: $err"
+                    steps += "sendDocument" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, err)
                     false
                 }
             }
         }.getOrElse { e ->
-            steps += "sendDocument" to "Falha: ${redactSecrets(e.message)}"
+            steps += "sendDocument" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, redactSecrets(e.message))
             false
         }
 
@@ -2422,16 +2424,16 @@ class TelegramCloudManager(
                     val json = JSONObject(res.body.string())
                     if (res.isSuccessful && json.optBoolean("ok")) {
                         filePath = json.optJSONObject("result")?.optString("file_path").orEmpty()
-                        steps += "getFile" to if (filePath.isNotBlank()) "OK" else "Caminho vazio"
+                        steps += "getFile" to if (filePath.isNotBlank()) "OK" else context.stringResource(MR.strings.tg_cloud_diag_empty_path)
                         filePath.isNotBlank()
                     } else {
                         val err = redactSecrets(json.optString("description", "HTTP ${res.code}"))
-                        steps += "getFile" to "Falha: $err"
+                        steps += "getFile" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, err)
                         false
                     }
                 }
             }.getOrElse { e ->
-                steps += "getFile" to "Falha: ${redactSecrets(e.message)}"
+                steps += "getFile" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, redactSecrets(e.message))
                 false
             }
         } else false
@@ -2444,7 +2446,7 @@ class TelegramCloudManager(
                     .build()
                 client.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) {
-                        steps += "roundTripSha256" to "Falha download HTTP ${res.code}"
+                        steps += "roundTripSha256" to context.stringResource(MR.strings.tg_cloud_diag_download_failed, res.code)
                         false
                     } else {
                         val downloaded = res.body.bytes()
@@ -2452,12 +2454,14 @@ class TelegramCloudManager(
                             .digest(downloaded)
                             .joinToString("") { "%02x".format(it) }
                         val matched = actualSha == expectedSha
-                        steps += "roundTripSha256" to if (matched) "OK (SHA-256 idêntico)" else "Divergência de hash"
+                        steps += "roundTripSha256" to context.stringResource(
+                            if (matched) MR.strings.tg_cloud_diag_hash_verified else MR.strings.tg_cloud_diag_hash_mismatch,
+                        )
                         matched
                     }
                 }
             }.getOrElse { e ->
-                steps += "roundTripSha256" to "Falha: ${redactSecrets(e.message)}"
+                steps += "roundTripSha256" to context.stringResource(MR.strings.tg_cloud_diag_error_prefix, redactSecrets(e.message))
                 false
             }
         } else false
@@ -2473,10 +2477,10 @@ class TelegramCloudManager(
         }
 
         val tdlibReady = awaitTdlibReady(timeoutMillis = 30_000L)
-        steps += "Cliente de upload (TDLib)" to if (tdlibReady) {
-            "OK, pronto para enviar capítulos de mangá/manhwa"
+        steps += context.stringResource(MR.strings.tg_cloud_diag_upload_client) to if (tdlibReady) {
+            context.stringResource(MR.strings.tg_cloud_diag_ready)
         } else {
-            "Falha: ${tdlibNotReadyReason()}"
+            context.stringResource(MR.strings.tg_cloud_diag_error_prefix, tdlibNotReadyReason())
         }
 
         val botApiOk = botRes.ok && chatOk && sendOk && getFileOk && shaOk
@@ -2485,8 +2489,10 @@ class TelegramCloudManager(
         recordTransferHistory(
             CloudTransferRecord(
                 id = "diag_${System.currentTimeMillis()}",
-                title = "Diagnóstico Nuvem",
-                chapterName = if (overallOk) "Bot API + TDLib OK" else "Falha na verificação",
+                title = context.stringResource(MR.strings.tg_cloud_diagnostic_title),
+                chapterName = context.stringResource(
+                    if (overallOk) MR.strings.tg_cloud_diag_bot_tdlib_ok else MR.strings.tg_cloud_diag_verification_failed,
+                ),
                 status = if (overallOk) "VERIFIED" else "FAILED",
                 sizeBytes = payloadBytes.size.toLong(),
                 localPreserved = true,
