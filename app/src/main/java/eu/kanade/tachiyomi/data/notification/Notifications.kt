@@ -52,6 +52,7 @@ object Notifications {
     const val ID_TRANSLATION_PROGRESS = -801
     const val CHANNEL_TRANSLATION_ERROR = "translation_error_channel"
     const val ID_TRANSLATION_ERROR = -802
+    const val ID_TRANSLATION_CBZ_ERROR = -803
 
     /**
      * Notification channel and ids used by the library updater.

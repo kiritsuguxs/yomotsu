@@ -16,6 +16,7 @@ import eu.kanade.translation.data.TranslatedChapterStore
 import eu.kanade.translation.data.TranslationFont
 import eu.kanade.translation.data.TranslationProvider
 import eu.kanade.translation.model.PageTranslation
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.decodeFromStream
 import logcat.LogPriority
 import mihon.core.archive.archiveReader
 import tachiyomi.core.common.storage.displayablePath
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
@@ -31,12 +33,14 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.domain.translation.TranslationPreferences
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.source.local.LocalSource
 import tachiyomi.source.local.io.Format
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -71,30 +75,60 @@ class TranslatedCbzExporter(
      * Generates a translated `.cbz` under `<base>/exports/<manga>/<chapter> [Traduzido].cbz`
      * without modifying the original downloaded RAW or `.json` translation data.
      */
-    suspend fun exportTranslatedCbz(manga: Manga, chapter: Chapter): ExportResult? = withContext(Dispatchers.IO) {
+    suspend fun exportTranslatedCbz(manga: Manga, chapter: Chapter): ExportResult = withContext(Dispatchers.IO) {
         val source = sourceManager.getOrStub(manga.source)
+        val rawPath = resolveReadableChapterPath(manga, chapter, source)
+            ?: throw TranslatedCbzExportException(
+                context.stringResource(ATMR.strings.export_cbz_chapter_not_downloaded),
+            )
         val tmpZip = createTempZipFile("export-${chapter.id}")
         try {
-            val pageCount = buildTranslatedZip(manga, chapter, source, tmpZip)
-            if (pageCount <= 0 || !validateZipArchive(tmpZip, pageCount)) {
-                return@withContext null
+            val pageCount = buildTranslatedZip(manga, chapter, source, rawPath, tmpZip)
+            if (pageCount <= 0) {
+                throw TranslatedCbzExportException(
+                    context.stringResource(ATMR.strings.export_cbz_no_pages),
+                )
             }
-            val exportsRoot = storageManager.getExportsDirectory() ?: return@withContext null
+            if (!validateZipArchive(tmpZip, pageCount)) {
+                throw TranslatedCbzExportException(
+                    context.stringResource(ATMR.strings.export_cbz_invalid),
+                )
+            }
+            val exportsRoot = storageManager.getExportsDirectory()
+                ?: throw TranslatedCbzExportException(
+                    context.stringResource(ATMR.strings.export_cbz_storage_unavailable),
+                )
             val mangaDir = exportsRoot.createDirectory(DiskUtil.buildValidFilename(manga.title))
-                ?: return@withContext null
+                ?: throw TranslatedCbzExportException(
+                    context.stringResource(ATMR.strings.export_cbz_storage_unavailable),
+                )
             val targetName = "${DiskUtil.buildValidFilename(chapter.name)} [Traduzido].cbz"
-            val destFile = writeUniFileFromTemp(mangaDir, targetName, tmpZip) ?: return@withContext null
+            val destFile = writeUniFileFromTemp(mangaDir, targetName, tmpZip, pageCount)
 
-            val shareDir = File(context.cacheDir, "shared_cbz").apply { mkdirs() }
-            val shareCopy = File(shareDir, targetName)
-            tmpZip.copyTo(shareCopy, overwrite = true)
-            val shareUri = runCatching { shareCopy.getUriCompat(context) }.getOrNull()
+            // Sharing is optional; failure to copy into the cache must not mark a saved export as failed.
+            val shareUri = runCatching {
+                val shareDir = File(context.cacheDir, "shared_cbz").apply { mkdirs() }
+                val shareCopy = File(shareDir, targetName)
+                tmpZip.copyTo(shareCopy, overwrite = true)
+                shareCopy.getUriCompat(context)
+            }.onFailure { error ->
+                logcat(LogPriority.WARN, error) { "Translated CBZ saved, but share copy failed for ${chapter.name}" }
+            }.getOrNull()
 
             ExportResult(
                 exportFile = destFile,
                 displayPath = destFile.displayablePath,
                 pageCount = pageCount,
                 shareUri = shareUri,
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: TranslatedCbzExportException) {
+            throw error
+        } catch (error: Exception) {
+            throw TranslatedCbzExportException(
+                context.stringResource(ATMR.strings.export_cbz_write_failed),
+                error,
             )
         } finally {
             tmpZip.delete()
@@ -105,9 +139,9 @@ class TranslatedCbzExporter(
         manga: Manga,
         chapter: Chapter,
         source: Source,
+        rawPath: UniFile,
         destZip: File,
     ): Int {
-        val rawPath = resolveReadableChapterPath(manga, chapter, source) ?: return 0
         val pagesMap = loadTranslationPagesMap(manga, chapter, source)
         val mangaTransDir = translationProvider.findMangaDir(manga.title, source)
         val renderedChapterDir = renderedStore.findChapterDir(mangaTransDir, chapter.name, chapter.scanlator)
@@ -278,61 +312,160 @@ class TranslatedCbzExporter(
     internal fun validateZipArchive(zipFile: File, expectedCount: Int): Boolean {
         if (!zipFile.isFile || zipFile.length() <= 0L || expectedCount <= 0) return false
         return runCatching {
-            var count = 0
-            val buf = ByteArray(8192)
-            ZipInputStream(zipFile.inputStream().buffered()).use { zin ->
-                while (true) {
-                    val entry = zin.nextEntry ?: break
-                    if (entry.isDirectory) continue
-                    var bytesRead = 0L
-                    while (true) {
-                        val n = zin.read(buf)
-                        if (n <= 0) break
-                        bytesRead += n
-                    }
-                    if (bytesRead <= 0L) return@runCatching false
-                    count++
-                }
-            }
-            count == expectedCount
+            zipFile.inputStream().buffered().use { validateZipStream(it, expectedCount) }
         }.getOrDefault(false)
     }
 
-    private fun writeUniFileFromTemp(dir: UniFile, targetName: String, stagedZip: File): UniFile? {
-        val dirPath = dir.filePath?.let(::File)
-        if (dirPath != null && (dirPath.exists() || dirPath.mkdirs())) {
-            val dest = File(dirPath, targetName)
-            val bak = File(dirPath, "$targetName.bak")
-            if (bak.exists()) bak.delete()
-            if (dest.exists()) dest.renameTo(bak)
-            return try {
-                stagedZip.copyTo(dest, overwrite = true)
-                bak.delete()
-                UniFile.fromFile(dest)
-            } catch (t: Throwable) {
-                logcat(LogPriority.WARN, t) { "Failed writing $targetName cleanly" }
-                if (dest.exists()) dest.delete()
-                if (bak.exists()) bak.renameTo(dest)
-                null
+    private fun validateZipArchive(zipFile: UniFile, expectedCount: Int): Boolean {
+        if (!zipFile.isFile || zipFile.length() <= 0L || expectedCount <= 0) return false
+        return runCatching { validateZipStream(zipFile.openInputStream(), expectedCount) }.getOrDefault(false)
+    }
+
+    private fun validateZipStream(input: InputStream, expectedCount: Int): Boolean {
+        var count = 0
+        val buffer = ByteArray(8192)
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.isDirectory) continue
+                var bytesRead = 0L
+                while (true) {
+                    val read = zip.read(buffer)
+                    if (read <= 0) break
+                    bytesRead += read
+                }
+                if (bytesRead <= 0L) return false
+                count++
             }
         }
-        val tmpUni = dir.findFile("$targetName.tmp")?.apply { delete() }
-        val existing = dir.findFile(targetName)
-        val created = dir.createFile(targetName) ?: return null
-        return runCatching {
-            val out = context.contentResolver.openOutputStream(created.uri, "wt")
-                ?: created.openOutputStream()
-            out.buffered().use { output ->
-                stagedZip.inputStream().buffered().use { input -> input.copyTo(output) }
-                output.flush()
+        return count == expectedCount
+    }
+
+    private fun writeUniFileFromTemp(
+        dir: UniFile,
+        targetName: String,
+        stagedZip: File,
+        expectedPages: Int,
+    ): UniFile {
+        val dirPath = dir.filePath?.let(::File)
+        if (dirPath != null) {
+            if (!dirPath.exists() && !dirPath.mkdirs()) {
+                throw TranslatedCbzExportException(
+                    context.stringResource(ATMR.strings.export_cbz_storage_unavailable),
+                )
             }
-            tmpUni?.delete()
-            if (existing != null && existing != created && created.length() > 0L) {
-                // Created same file name in-place via "wt"
+            val dest = File(dirPath, targetName)
+            val suffix = System.nanoTime().toString()
+            val tmp = File(dirPath, "$targetName.$suffix.tmp")
+            val backup = File(dirPath, "$targetName.$suffix.bak")
+            val hadOriginal = dest.exists()
+            var backupCreated = false
+            var committed = false
+            return try {
+                stagedZip.copyTo(tmp, overwrite = true)
+                if (tmp.length() != stagedZip.length() || !validateZipArchive(tmp, expectedPages)) {
+                    throw IOException("Temporary CBZ failed validation")
+                }
+                if (hadOriginal) {
+                    if (!dest.renameTo(backup)) throw IOException("Could not preserve the previous CBZ")
+                    backupCreated = true
+                }
+                if (!tmp.renameTo(dest)) tmp.copyTo(dest, overwrite = true)
+                if (dest.length() != stagedZip.length() || !validateZipArchive(dest, expectedPages)) {
+                    throw IOException("Saved CBZ failed validation")
+                }
+                committed = true
+                if (backupCreated) backup.delete()
+                UniFile.fromFile(dest) ?: throw IOException("Saved CBZ could not be reopened")
+            } catch (error: Exception) {
+                if (!committed) {
+                    if (backupCreated) {
+                        if (dest.exists()) dest.delete()
+                        if (!backup.renameTo(dest)) {
+                            logcat(LogPriority.ERROR, error) { "Could not restore previous translated CBZ $targetName" }
+                        }
+                    } else if (!hadOriginal && dest.exists()) {
+                        dest.delete()
+                    }
+                }
+                throw TranslatedCbzExportException(
+                    context.stringResource(ATMR.strings.export_cbz_write_failed),
+                    error,
+                )
+            } finally {
+                tmp.delete()
             }
-            created
-        }.getOrNull()
+        }
+
+        val suffix = System.nanoTime().toString()
+        val tempName = "$targetName.$suffix.tmp"
+        val backupName = "$targetName.$suffix.bak"
+        val tempFile = dir.createFile(tempName)
+            ?: throw TranslatedCbzExportException(
+                context.stringResource(ATMR.strings.export_cbz_storage_unavailable),
+            )
+        var backupFile: UniFile? = null
+        var backupNameCreated = false
+        var newTargetCreated = false
+        var tempRenamed = false
+        try {
+            copyStagedZipToUniFile(tempFile, stagedZip)
+            if (tempFile.length() != stagedZip.length()) throw IOException("Temporary CBZ copy was incomplete")
+
+            val existing = dir.findFile(targetName)
+            if (existing != null) {
+                if (!existing.renameTo(backupName)) throw IOException("Could not preserve the previous CBZ")
+                backupNameCreated = true
+                backupFile = dir.findFile(backupName)
+                    ?: throw IOException("Previous CBZ backup could not be found")
+            }
+
+            val renamed = tempFile.renameTo(targetName)
+            tempRenamed = renamed
+            var savedFile = if (renamed) {
+                newTargetCreated = true
+                dir.findFile(targetName) ?: throw IOException("Saved CBZ could not be found")
+            } else {
+                dir.createFile(targetName)
+                    ?: throw IOException("Could not create the translated CBZ")
+            }
+            if (!renamed) {
+                newTargetCreated = true
+                copyStagedZipToUniFile(savedFile, stagedZip)
+            }
+            if (savedFile.length() != stagedZip.length() || !validateZipArchive(savedFile, expectedPages)) {
+                throw IOException("Saved CBZ failed validation")
+            }
+            backupFile?.delete()
+            return savedFile
+        } catch (error: Exception) {
+            if (newTargetCreated) dir.findFile(targetName)?.delete()
+            if (backupNameCreated) {
+                val backup = backupFile ?: dir.findFile(backupName)
+                if (backup?.renameTo(targetName) != true) {
+                    logcat(LogPriority.ERROR, error) { "Could not restore previous translated CBZ $targetName" }
+                }
+            }
+            throw TranslatedCbzExportException(
+                context.stringResource(ATMR.strings.export_cbz_write_failed),
+                error,
+            )
+        } finally {
+            if (!tempRenamed) tempFile.delete()
+        }
+    }
+
+    private fun copyStagedZipToUniFile(target: UniFile, stagedZip: File) {
+        val output = context.contentResolver.openOutputStream(target.uri, "wt")
+            ?: target.openOutputStream()
+            ?: throw IOException("Could not open the CBZ output stream")
+        output.buffered().use { out ->
+            stagedZip.inputStream().buffered().use { input -> input.copyTo(out) }
+            out.flush()
+        }
     }
 
 
 }
+
+class TranslatedCbzExportException(message: String, cause: Throwable? = null) : IOException(message, cause)

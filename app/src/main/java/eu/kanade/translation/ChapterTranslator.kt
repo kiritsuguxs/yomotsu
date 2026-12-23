@@ -1206,6 +1206,11 @@ class ChapterTranslator(
                     )
                 }.onFailure { error ->
                     logcat(LogPriority.WARN, error) { "Could not auto-export translated CBZ; saved translation remains available" }
+                    runCatching {
+                        notifier.onCbzExportError(translation.manga, translation.chapter.name, error)
+                    }.onFailure { notificationError ->
+                        logcat(LogPriority.WARN, notificationError) { "Could not notify about translated CBZ export failure" }
+                    }
                 }
             }
             OcrChapterCheckpointStore.clear(context, translation.chapter.id)

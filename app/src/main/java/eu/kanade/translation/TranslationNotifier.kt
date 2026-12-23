@@ -208,6 +208,18 @@ internal class TranslationNotifier(private val context: Context) {
             .also { context.notify(Notifications.ID_TRANSLATION_ERROR, it.build()) }
     }
 
+    fun onCbzExportError(manga: Manga, chapterName: String, error: Throwable) {
+        val chapterLabel = "${manga.title} - $chapterName".chop(45)
+        val reason = error.message?.takeIf(String::isNotBlank)
+            ?: context.stringResource(ATMR.strings.export_cbz_write_failed)
+        errorBuilder
+            .setContentTitle(context.stringResource(ATMR.strings.auto_export_cbz_failed_title))
+            .setContentText(chapterLabel)
+            .setContentIntent(NotificationReceiver.openEntryPendingActivity(context, manga.id))
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$chapterLabel\n$reason"))
+            .also { context.notify(Notifications.ID_TRANSLATION_CBZ_ERROR, it.build()) }
+    }
+
     fun dismissProgress() {
         context.cancelNotification(Notifications.ID_TRANSLATION_PROGRESS)
     }

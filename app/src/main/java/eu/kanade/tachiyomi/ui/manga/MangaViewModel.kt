@@ -874,30 +874,15 @@ class MangaViewModel(
     }
 
     private fun updateTranslationState(translation: Translation) {
-        val previousStatus = successState?.chapters
-            ?.firstOrNull { it.id == translation.chapter.id }
-            ?.translationState
-            ?: return
+        updateSuccessState { successState ->
+            val modifiedIndex = successState.chapters.indexOfFirst { it.id == translation.chapter.id }
+            if (modifiedIndex < 0) return@updateSuccessState successState
 
-        updateSuccessState { currentState ->
-            val modifiedIndex = currentState.chapters.indexOfFirst { it.id == translation.chapter.id }
-            if (modifiedIndex < 0) return@updateSuccessState currentState
-
-            val newChapters = currentState.chapters.toMutableList().apply {
+            val newChapters = successState.chapters.toMutableList().apply {
                 val item = removeAt(modifiedIndex).copy(translationState = translation.status)
                 add(modifiedIndex, item)
             }
-            currentState.copy(chapters = newChapters)
-        }
-
-        if (
-            previousStatus != Translation.State.TRANSLATED &&
-            translation.status == Translation.State.TRANSLATED &&
-            translationPreferences.autoExportTranslatedCbz().get()
-        ) {
-            successState?.chapters
-                ?.firstOrNull { it.id == translation.chapter.id }
-                ?.let { exportTranslatedChaptersToCbz(listOf(it)) }
+            successState.copy(chapters = newChapters)
         }
     }
 
@@ -1175,12 +1160,21 @@ class MangaViewModel(
                 message = context.stringResource(ATMR.strings.export_cbz_in_progress),
                 duration = SnackbarDuration.Short,
             )
+            val exportFailures = mutableListOf<String>()
             val results = targets.mapNotNull { item ->
                 val targetManga = resolveMangaFor(item.chapter.mangaId) ?: state.manga
-                runCatching { exporter.exportTranslatedCbz(targetManga, item.chapter) }.getOrNull()
+                runCatching { exporter.exportTranslatedCbz(targetManga, item.chapter) }
+                    .onFailure { error ->
+                        exportFailures += error.message.orEmpty()
+                        logcat(LogPriority.WARN, error) { "Could not export translated CBZ for ${item.chapter.name}" }
+                    }
+                    .getOrNull()
             }
             if (results.isEmpty()) {
-                snackbarHostState.showSnackbar(context.stringResource(ATMR.strings.export_cbz_failed))
+                snackbarHostState.showSnackbar(
+                    exportFailures.firstOrNull()?.takeIf(String::isNotBlank)
+                        ?: context.stringResource(ATMR.strings.export_cbz_failed),
+                )
                 return@launchIO
             }
             if (shareAfter) {
