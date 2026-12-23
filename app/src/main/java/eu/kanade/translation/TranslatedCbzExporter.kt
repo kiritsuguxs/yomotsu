@@ -16,8 +16,6 @@ import eu.kanade.translation.data.TranslatedChapterStore
 import eu.kanade.translation.data.TranslationFont
 import eu.kanade.translation.data.TranslationProvider
 import eu.kanade.translation.model.PageTranslation
-import eu.kanade.translation.model.normalizeTranslationText
-import eu.kanade.translation.presentation.TranslatedPageRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -46,7 +44,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Exports maximum-quality translated `.cbz` archives by combining downloaded chapter
- * pages with saved [TranslatedChapterStore] bitmaps, on-demand [TranslatedPageRenderer] output,
+ * pages with saved [TranslatedChapterStore] bitmaps, on-demand Yomotsu rendering,
  * and untouched zero-text pages so exported archives always keep 100% of chapter pages in order.
  */
 @OptIn(ExperimentalSerializationApi::class)
@@ -114,7 +112,7 @@ class TranslatedCbzExporter(
         val mangaTransDir = translationProvider.findMangaDir(manga.title, source)
         val renderedChapterDir = renderedStore.findChapterDir(mangaTransDir, chapter.name, chapter.scanlator)
         val manifest = renderedChapterDir?.let { renderedStore.readManifest(it) }
-        val options = currentRenderOptions()
+        val font = currentTranslationFont()
         val archiveReadLock = Any()
 
         return openOrderedSourcePages(rawPath).use { sourcePages ->
@@ -139,8 +137,7 @@ class TranslatedCbzExporter(
 
                     val pageTranslation = pagesMap[pageKey]
                     val hasRenderable = pageTranslation != null && pageTranslation.blocks.any {
-                        normalizeTranslationText(it.translation).isNotEmpty() ||
-                            (it.eraseOnly && !it.aotPatchBase64.isNullOrBlank())
+                        it.translation.isNotBlank()
                     }
                     if (hasRenderable && pageTranslation != null) {
                         val tmpSrc = File.createTempFile("cbz-src-$idx-", ".img", context.cacheDir)
@@ -148,11 +145,11 @@ class TranslatedCbzExporter(
                             synchronized(archiveReadLock) {
                                 openRaw().use { inp -> tmpSrc.outputStream().use { out -> inp.copyTo(out) } }
                             }
-                            val rendered = TranslatedPageRenderer.renderPage(
+                            val rendered = TranslatedCbzPageRenderer.render(
                                 context = context,
-                                openSourceStream = { tmpSrc.inputStream() },
+                                sourceFile = tmpSrc,
                                 page = pageTranslation,
-                                options = options,
+                                font = font,
                             )
                             if (rendered != null) {
                                 try {
@@ -181,14 +178,10 @@ class TranslatedCbzExporter(
         }
     }
 
-    private fun currentRenderOptions(): TranslatedPageRenderer.RenderOptions {
-        val font = TranslationFont.fromPreferenceValue(
+    private fun currentTranslationFont(): TranslationFont =
+        TranslationFont.fromPreferenceValue(
             runCatching { translationPreferences.translationFont().get() }.getOrDefault(3),
         )
-        return TranslatedPageRenderer.RenderOptions(
-            font = font,
-        )
-    }
 
     private fun loadTranslationPagesMap(
         manga: Manga,
@@ -230,7 +223,7 @@ class TranslatedCbzExporter(
             when (val format = localSource.getFormat(sChapter)) {
                 is Format.Directory -> format.file
                 is Format.Archive -> format.file
-                is Format.Epub, is Format.Pdf -> null
+                is Format.Epub -> null
             }
         }.getOrNull()
     }

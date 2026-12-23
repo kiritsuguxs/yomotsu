@@ -53,8 +53,6 @@ data class TranslationBlock(
     // Stable within one page analysis scope. Unlike instance bounds, these keys
     // distinguish two connected lobes even when their bounding rectangles overlap.
     var balloonInstanceKeys: List<String> = emptyList(),
-    // Optional lettering hint used by the translated page renderer.
-    var fontStyle: String? = null,
 )
 
 /**

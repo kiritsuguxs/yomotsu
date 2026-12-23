@@ -282,7 +282,7 @@ class ReaderActivity : BaseActivity() {
 
             ContentOverlay(state = state)
 
-            AppBars(state = state)
+            AppBars(state = state, liveTranslateActive = liveTranslateActive)
         }
 
         val onDismissRequest = viewModel::closeDialog
@@ -465,7 +465,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     @Composable
-    fun AppBars(state: ReaderViewModel.State) {
+    fun AppBars(state: ReaderViewModel.State, liveTranslateActive: Boolean) {
         if (!ifSourcesLoaded()) {
             return
         }
@@ -496,7 +496,7 @@ class ReaderActivity : BaseActivity() {
                 bookmarked = state.bookmarked,
                 onToggleBookmarked = viewModel::toggleChapterBookmark,
                 liveTranslateActive = liveTranslateActive,
-                onToggleLiveTranslation = { viewModel.toggleLiveTranslation() }
+                onToggleLiveTranslation = { viewModel.toggleLiveTranslation(); Unit }
                     .takeIf { state.manga?.let(LiveTranslateAvailability::canLiveTranslate) == true },
                 onOpenInWebView = ::openChapterInWebView.takeIf { isHttpSource },
                 onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
