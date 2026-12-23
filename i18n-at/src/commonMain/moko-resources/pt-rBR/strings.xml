@@ -36,7 +36,6 @@
     <string name="export_cbz_failed">Não foi possível criar o CBZ traduzido.</string>
     <string name="export_cbz_success_single">CBZ traduzido salvo em %1$s</string>
     <string name="export_cbz_success_multi">%1$d CBZs traduzidos salvos em %2$s</string>
-    <string name="live_translate_while_reading">Traduzir páginas durante a leitura</string>
     <string name="pref_group_ocr">OCR</string>
     <string name="pref_ocr_engine">Mecanismo de OCR</string>
     <string name="ocr_mlkit">ML Kit (no dispositivo)</string>
