@@ -14,7 +14,7 @@ internal fun normalizeOcrText(text: String): String {
     return normalizeTranslationText(text)
 }
 
-private val hyphenLineBreakRegex = Regex("""(\\p{L})-\\s*\\r?\\n\\s*(\\p{L})""")
+private val hyphenLineBreakRegex = Regex("""(\p{L})-\s*\r?\n\s*(\p{L})""")
 private val multipleWhitespaceRegex = Regex("\\s+")
 private val splitCapSuffixRegex = Regex("\\b([A-Z]{2,}) ([SD])\\b")
 
