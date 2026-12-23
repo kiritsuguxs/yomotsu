@@ -212,11 +212,23 @@ internal class TranslationNotifier(private val context: Context) {
         val chapterLabel = "${manga.title} - $chapterName".chop(45)
         val reason = error.message?.takeIf(String::isNotBlank)
             ?: context.stringResource(ATMR.strings.export_cbz_write_failed)
+        val causeDetail = generateSequence(error.cause) { it.cause }
+            .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+            .lastOrNull()
+        val notificationText = buildString {
+            append(chapterLabel)
+            append('\n')
+            append(reason)
+            if (causeDetail != null && causeDetail != reason) {
+                append('\n')
+                append(causeDetail)
+            }
+        }
         errorBuilder
             .setContentTitle(context.stringResource(ATMR.strings.auto_export_cbz_failed_title))
             .setContentText(chapterLabel)
             .setContentIntent(NotificationReceiver.openEntryPendingActivity(context, manga.id))
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$chapterLabel\n$reason"))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notificationText))
             .also { context.notify(Notifications.ID_TRANSLATION_CBZ_ERROR, it.build()) }
     }
 
