@@ -1,5 +1,9 @@
 package eu.kanade.translation.translator
 
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import eu.kanade.translation.model.PageTranslation
 import eu.kanade.translation.recognizer.TextRecognizerLanguage
 import tachiyomi.core.common.preference.Preference
@@ -22,6 +26,9 @@ data class ComicTranslationContext(
     val mangaTitle: String,
     val chapterName: String,
     val onProgress: ((completedPages: Int, totalPages: Int, completedBatches: Int, totalBatches: Int) -> Unit)? = null,
+    val previousLines: List<Pair<String, String>> = emptyList(),
+    val sourceLanguage: String = "",
+    val targetLanguage: String = "",
 ) {
     companion object {
         val EMPTY = ComicTranslationContext(mangaTitle = "", chapterName = "")
@@ -36,7 +43,9 @@ enum class TextTranslators(
     GOOGLE("Google Translate"),
     GEMINI("Gemini AI [API KEY]", TranslationLlmProvider.GEMINI),
     GROQ("Groq [API KEY]", TranslationLlmProvider.GROQ),
-    DEEPL("DeepL [API KEY]");
+    DEEPL("DeepL [API KEY]"),
+    MEGA("Ultra Translator"),
+    ;
 
     fun build(
         pref: TranslationPreferences = Injekt.get(),
@@ -44,12 +53,16 @@ enum class TextTranslators(
         toLang: TextTranslatorLanguage = TextTranslatorLanguage.fromPref(pref.translateToLanguage()),
     ): TextTranslator {
         val delegate = buildRaw(pref, fromLang, toLang)
-        val fallback = TranslationFallbackEngine
-            .fromValue(pref.translationFallbackEngine().get())
-            .resolve(
-                primary = this,
-                mlKitTargetSupported = toLang in TextTranslatorLanguage.mlkitSupportedLanguages(),
-            )
+        val fallback = if (this == MEGA) {
+            null
+        } else {
+            TranslationFallbackEngine
+                .fromValue(pref.translationFallbackEngine().get())
+                .resolve(
+                    primary = this,
+                    mlKitTargetSupported = toLang in TextTranslatorLanguage.mlkitSupportedLanguages(),
+                )
+        }
         return ReliableTextTranslator(
             delegate = delegate,
             retryFactory = { buildRaw(pref, fromLang, toLang) },
@@ -77,8 +90,23 @@ enum class TextTranslators(
             GEMINI -> GeminiTranslator(fromLang, toLang, apiKey, modelName, maxOutputTokens, temperature)
             GROQ -> GroqTranslator(fromLang, toLang, apiKey, modelName, maxOutputTokens, temperature)
             DEEPL -> DeepLTranslator(fromLang, toLang, pref.deepLApiKey().get())
+            MEGA -> MegaTranslator(
+                fromLang = fromLang,
+                toLang = toLang,
+                isOnlineFn = ::isDeviceOnline,
+            )
         }
     }
+
+    private fun isDeviceOnline(): Boolean = runCatching {
+        val app = Injekt.get<Application>()
+        val manager = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return@runCatching false
+        val network = manager.activeNetwork ?: return@runCatching false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return@runCatching false
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }.getOrDefault(false)
 
     companion object {
         fun fromPref(pref: Preference<Int>): TextTranslators {

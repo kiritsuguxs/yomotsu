@@ -10,6 +10,9 @@ enum class TextRecognizerLanguage(var code: String, val label: String) {
     ENGLISH(TranslateLanguage.ENGLISH, "English"),
     ;
 
+    val isLatinScript: Boolean
+        get() = this == ENGLISH
+
     companion object {
         const val AUTO_PREF_VALUE = "AUTO"
 

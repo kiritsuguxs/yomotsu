@@ -1198,6 +1198,16 @@ class ChapterTranslator(
             fileMutex.withLock {
                 saveTranslatedPages(translationMangaDir, saveFile, pages)
             }
+            if (translationPreferences.autoExportTranslatedCbz().get()) {
+                runCatching {
+                    Injekt.get<TranslatedCbzExporter>().exportTranslatedCbz(
+                        translation.manga,
+                        translation.chapter,
+                    )
+                }.onFailure { error ->
+                    logcat(LogPriority.WARN, error) { "Could not auto-export translated CBZ; saved translation remains available" }
+                }
+            }
             OcrChapterCheckpointStore.clear(context, translation.chapter.id)
             autoResumeAttemptsByChapter.remove(translation.chapter.id)
             translation.updateProgress(

@@ -97,6 +97,10 @@ class WebtoonPageHolder(
 
     fun refreshTranslationOverlay() {
         val currentPage = page ?: return
+        if (currentPage.translation == null) {
+            clearTranslationsView()
+            return
+        }
         if (translationsView == null) {
             addTranslationsView(currentPage)
         } else {

@@ -210,3 +210,10 @@ enum class TextTranslatorLanguage(val code: String, val label: String) {
 
     }
 }
+
+fun TextTranslatorLanguage.googleTranslateCode(): String = when (this) {
+    TextTranslatorLanguage.CHINESETRAD -> "zh-TW"
+    TextTranslatorLanguage.CHINESESIM -> "zh-CN"
+    TextTranslatorLanguage.PORTUGUESE -> "pt"
+    else -> code.lowercase(java.util.Locale.ROOT)
+}

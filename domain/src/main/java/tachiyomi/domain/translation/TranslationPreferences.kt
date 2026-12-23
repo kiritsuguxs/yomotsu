@@ -63,6 +63,7 @@ class TranslationPreferences(
 
     fun translationEngine() = preferenceStore.getInt("translation_engine", 0)
     fun translationFallbackEngine() = preferenceStore.getInt("translation_fallback_engine", 0)
+    fun autoExportTranslatedCbz() = preferenceStore.getBoolean("auto_export_translated_cbz", false)
     fun translationEngineModel() = preferenceStore.getString("translation_engine_model", "gemini-3.8-flash")
     fun translationEngineApiKey() = preferenceStore.getString("translation_engine_api_key", "")
     fun translationEngineTemperature() = preferenceStore.getString("translation_engine_temperature", "0.3")

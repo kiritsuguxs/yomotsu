@@ -50,6 +50,7 @@ internal fun translationEngineSettings(engine: TextTranslators): List<Translatio
         TextTranslators.DEEPL -> listOf(TranslationEngineSetting.DEEPL_API_KEY)
         TextTranslators.MLKIT,
         TextTranslators.GOOGLE,
+        TextTranslators.MEGA,
         -> emptyList()
     }
 }
@@ -142,6 +143,7 @@ object SettingsTranslationScreen : SearchableSettings {
                 onLlmModelPicker = { provider, pref -> llmModelPickerTarget = provider to pref },
             ),
             getAutoTranslationGroup(translationPreferences),
+            getTranslatedCbzGroup(translationPreferences),
             getOcrEngineGroup(translationPreferences, installedOptionalOcr),
             getTextCleanupGroup(translationPreferences, hasAotInpaintModel, hasBubblePopModel),
             getTranslatioAdvancedGroup(translationPreferences, translationQueue),
@@ -189,6 +191,20 @@ object SettingsTranslationScreen : SearchableSettings {
             ),
         )
     }
+
+    @Composable
+    private fun getTranslatedCbzGroup(
+        translationPreferences: TranslationPreferences,
+    ): Preference.PreferenceGroup = Preference.PreferenceGroup(
+        title = stringResource(ATMR.strings.pref_translated_cbz),
+        preferenceItems = persistentListOf(
+            Preference.PreferenceItem.SwitchPreference(
+                preference = translationPreferences.autoExportTranslatedCbz(),
+                title = stringResource(ATMR.strings.pref_auto_export_translated_cbz),
+                subtitle = stringResource(ATMR.strings.pref_auto_export_translated_cbz_summary),
+            ),
+        ),
+    )
 
     @Composable
     private fun getNovelTranslationGroup(
@@ -533,6 +549,7 @@ object SettingsTranslationScreen : SearchableSettings {
             TextTranslators.GEMINI -> stringResource(ATMR.strings.translator_gemini)
             TextTranslators.GROQ -> stringResource(ATMR.strings.translator_groq)
             TextTranslators.DEEPL -> "DeepL"
+            TextTranslators.MEGA -> stringResource(ATMR.strings.translator_mega)
         }
     }
 
@@ -554,6 +571,7 @@ object SettingsTranslationScreen : SearchableSettings {
             OcrEngineType.PADDLE_MEDIUM -> stringResource(ATMR.strings.ocr_paddle_medium)
             OcrEngineType.BABERU -> stringResource(ATMR.strings.ocr_baberu)
             OcrEngineType.GEMINI_VISION -> stringResource(ATMR.strings.ocr_gemini_vision)
+            OcrEngineType.MEGA_OCR -> stringResource(ATMR.strings.ocr_mega)
         }
     }
 

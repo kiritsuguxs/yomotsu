@@ -9,6 +9,7 @@ enum class OcrEngineType(val preferenceValue: Int) {
     PADDLE_MEDIUM(3),
     BABERU(4),
     GEMINI_VISION(5),
+    MEGA_OCR(6),
     ;
 
     fun supports(language: TextRecognizerLanguage): Boolean = when (this) {

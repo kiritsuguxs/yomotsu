@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.manga
 
 import android.app.Application
+import android.content.Intent
 import android.content.Context
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -46,6 +47,7 @@ import eu.kanade.tachiyomi.data.animedownload.AnimeDownloadManager
 import eu.kanade.translation.TranslationCandidatePolicy
 import eu.kanade.translation.TranslationManager
 import eu.kanade.translation.TranslationRequestOrigin
+import eu.kanade.translation.TranslatedCbzExporter
 import eu.kanade.translation.model.Translation
 import eu.kanade.presentation.components.ManageMergeSourceRow
 import eu.kanade.presentation.details.EntryMergeGroupHost
@@ -98,6 +100,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.translation.TranslationPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.source.local.LocalNovelSource
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
@@ -1111,6 +1114,8 @@ class MangaViewModel(
                 translationManager.cancelQueuedTranslation(activeTranslation)
                 updateTranslationState(activeTranslation.apply { status = Translation.State.NOT_TRANSLATED })
             }
+            ChapterTranslationAction.EXPORT_CBZ -> exportTranslatedChaptersToCbz(listOf(item), shareAfter = false)
+            ChapterTranslationAction.SHARE_CBZ -> exportTranslatedChaptersToCbz(listOf(item), shareAfter = true)
             ChapterTranslationAction.DELETE -> {
                 viewModelScope.launchNonCancellable {
                     try {
@@ -1140,6 +1145,72 @@ class MangaViewModel(
                 }
             }
         }
+    }
+
+    fun exportTranslatedChaptersToCbz(
+        items: List<ChapterList.Item>,
+        shareAfter: Boolean = false,
+    ) {
+        val state = successState ?: return
+        val targets = items.filter { it.translationState == Translation.State.TRANSLATED }
+        if (targets.isEmpty()) return
+        viewModelScope.launchIO {
+            val exporter = Injekt.get<TranslatedCbzExporter>()
+            snackbarHostState.showSnackbar(
+                message = context.stringResource(ATMR.strings.export_cbz_in_progress),
+                duration = SnackbarDuration.Short,
+            )
+            val results = targets.mapNotNull { item ->
+                val targetManga = resolveMangaFor(item.chapter.mangaId) ?: state.manga
+                runCatching { exporter.exportTranslatedCbz(targetManga, item.chapter) }.getOrNull()
+            }
+            if (results.isEmpty()) {
+                snackbarHostState.showSnackbar(context.stringResource(ATMR.strings.export_cbz_failed))
+                return@launchIO
+            }
+            if (shareAfter) {
+                launchShareCbzIntent(results)
+                return@launchIO
+            }
+            val firstPath = results.first().displayPath
+            val message = if (results.size == 1) {
+                context.stringResource(ATMR.strings.export_cbz_success_single, firstPath)
+            } else {
+                context.stringResource(
+                    ATMR.strings.export_cbz_success_multi,
+                    results.size,
+                    firstPath.substringBeforeLast('/'),
+                )
+            }
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = if (results.any { it.shareUri != null }) context.stringResource(MR.strings.action_share) else null,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) launchShareCbzIntent(results)
+        }
+    }
+
+    private suspend fun launchShareCbzIntent(results: List<TranslatedCbzExporter.ExportResult>) = withUIContext {
+        val uris = results.mapNotNull { it.shareUri }
+        if (uris.isEmpty()) return@withUIContext
+        val intent = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "application/vnd.comicbook+zip"
+                putExtra(Intent.EXTRA_STREAM, uris.first())
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "application/vnd.comicbook+zip"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        val chooser = Intent.createChooser(intent, context.stringResource(ATMR.strings.action_share_translated_cbz)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }.onFailure { logcat(LogPriority.WARN, it) }
     }
 
     fun translateDownloadedChapters() {

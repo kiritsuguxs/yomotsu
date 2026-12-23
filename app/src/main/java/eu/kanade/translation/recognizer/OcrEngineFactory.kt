@@ -30,6 +30,7 @@ object OcrEngineFactory {
                 language = language,
                 preferences = Injekt.get<TranslationPreferences>(),
             )
+            OcrEngineType.MEGA_OCR -> MegaOcrEngine(context, language)
         }
     }
 }

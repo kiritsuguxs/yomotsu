@@ -46,6 +46,8 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
 import eu.kanade.translation.model.ManualTranslationPosition
 import eu.kanade.translation.model.PageTranslation
+import eu.kanade.translation.live.LiveReaderTranslator
+import eu.kanade.translation.live.LiveTranslateAvailability
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -128,6 +130,24 @@ class ReaderViewModel @JvmOverloads constructor(
 
     private val eventChannel = Channel<Event>()
     val eventFlow = eventChannel.receiveAsFlow()
+    private val liveTranslator = LiveReaderTranslator(
+        context = Injekt.get<Application>(),
+        scope = viewModelScope,
+        onPageTranslated = { page ->
+            viewModelScope.launch { eventChannel.send(Event.RefreshTranslations(page)) }
+        },
+    )
+    val liveTranslateActive = liveTranslator.isActive
+    private var lastSelectedReaderPage: ReaderPage? = null
+    private var lastSelectedReaderManga: Manga? = null
+
+    fun toggleLiveTranslation(): Boolean? {
+        val currentManga = lastSelectedReaderManga ?: manga ?: return null
+        if (!LiveTranslateAvailability.canLiveTranslate(currentManga)) return false
+        val enabled = liveTranslator.toggle(currentManga)
+        if (enabled) lastSelectedReaderPage?.let { liveTranslator.onPageSelected(it, currentManga) }
+        return enabled
+    }
 
     /**
      * The manga loaded in the reader. It can be null when instantiated for a short time.
@@ -303,6 +323,7 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     override fun onCleared() {
+        liveTranslator.close()
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -525,6 +546,12 @@ class ReaderViewModel @JvmOverloads constructor(
 
         val selectedChapter = page.chapter
         val pages = selectedChapter.pages ?: return
+        val pageManga = selectedChapter.chapter.manga_id?.let { mergedGroup.mangaById[it] } ?: manga
+        if (pageManga != null) {
+            lastSelectedReaderPage = page
+            lastSelectedReaderManga = pageManga
+            liveTranslator.onPageSelected(page, pageManga)
+        }
 
         // Save last page read and mark as read if needed
         viewModelScope.launchNonCancellable {

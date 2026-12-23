@@ -14,6 +14,20 @@ internal fun normalizeOcrText(text: String): String {
     return normalizeTranslationText(text)
 }
 
+private val hyphenLineBreakRegex = Regex("""(\\p{L})-\\s*\\r?\\n\\s*(\\p{L})""")
+private val multipleWhitespaceRegex = Regex("\\s+")
+private val splitCapSuffixRegex = Regex("\\b([A-Z]{2,}) ([SD])\\b")
+
+/** Joins OCR line wraps inside one balloon before machine translation. */
+internal fun flattenBalloonLinesForMt(text: String, isLatin: Boolean): String {
+    if (text.isBlank()) return text
+    var flattened = hyphenLineBreakRegex.replace(text, "$1$2")
+        .replace('\r', ' ')
+        .replace('\n', ' ')
+    flattened = multipleWhitespaceRegex.replace(flattened, " ").trim()
+    return if (isLatin) splitCapSuffixRegex.replace(flattened, "$1$2") else flattened
+}
+
 internal fun TextTranslatorLanguage.translationApiCode(): String {
     return if (this == TextTranslatorLanguage.PORTUGUESE) "pt-BR" else code
 }

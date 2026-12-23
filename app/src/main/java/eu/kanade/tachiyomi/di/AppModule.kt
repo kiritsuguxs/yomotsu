@@ -142,6 +142,7 @@ class AppModule(val app: Application) : InjektModule {
         //TachiyomiAT
         addSingletonFactory { TranslationProvider(app) }
         addSingletonFactory { TranslationManager(app) }
+        addSingletonFactory { eu.kanade.translation.TranslatedCbzExporter(app) }
 
 
         addSingletonFactory { TrackerManager() }

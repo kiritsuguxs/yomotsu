@@ -8,13 +8,17 @@ enum class TranslationProviderId(val label: String) {
     GEMINI("Gemini"),
     DEEPL("DeepL"),
     GROQ("Groq"),
+    GOOGLE("Google Translate"),
+    MYMEMORY("MyMemory"),
 }
 
 enum class TranslationFailureCategory {
     INVALID_KEY,
+    FORBIDDEN_OR_BLOCKED,
     RATE_LIMIT,
     MODEL_NOT_FOUND,
     INSUFFICIENT_CREDITS,
+    QUOTA_EXHAUSTED,
     CONNECTION,
     SERVER,
     MALFORMED_RESPONSE,
@@ -27,6 +31,7 @@ class TranslationProviderException(
     val retryable: Boolean,
     message: String,
     cause: Throwable? = null,
+    val statusCode: Int? = null,
     val retryAfterSeconds: Long? = null,
 ) : Exception(message, cause)
 
@@ -36,8 +41,10 @@ object TranslationProviderFailureMapper {
         provider: TranslationProviderId,
         statusCode: Int,
         responseBody: String,
+        retryAfterHeader: String? = null,
     ): TranslationProviderException {
         val body = responseBody.lowercase()
+        val retryAfter = retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(1L, 120L)
         val category = when {
             statusCode == 429 && (
                 body.indicatesCreditsOrQuota() ||
@@ -46,7 +53,8 @@ object TranslationProviderFailureMapper {
             statusCode == 429 -> TranslationFailureCategory.RATE_LIMIT
             statusCode == 402 || provider == TranslationProviderId.DEEPL && statusCode == 456 ->
                 TranslationFailureCategory.INSUFFICIENT_CREDITS
-            statusCode == 401 || statusCode == 403 -> TranslationFailureCategory.INVALID_KEY
+            statusCode == 401 -> TranslationFailureCategory.INVALID_KEY
+            statusCode == 403 -> TranslationFailureCategory.FORBIDDEN_OR_BLOCKED
             statusCode == 404 && provider != TranslationProviderId.DEEPL ->
                 TranslationFailureCategory.MODEL_NOT_FOUND
             statusCode >= 500 -> TranslationFailureCategory.SERVER
@@ -61,6 +69,8 @@ object TranslationProviderFailureMapper {
             category = category,
             retryable = category == TranslationFailureCategory.SERVER && statusCode >= 500,
             cause = null,
+            statusCode = statusCode,
+            retryAfterSeconds = retryAfter,
         )
     }
 
@@ -123,12 +133,16 @@ object TranslationProviderFailureMapper {
         category: TranslationFailureCategory,
         retryable: Boolean,
         cause: Throwable?,
+        statusCode: Int? = null,
+        retryAfterSeconds: Long? = null,
     ) = TranslationProviderException(
         provider = provider,
         category = category,
         retryable = retryable,
         message = userMessage(provider, category),
         cause = cause,
+        statusCode = statusCode,
+        retryAfterSeconds = retryAfterSeconds,
     )
 
     private fun userMessage(
@@ -137,11 +151,15 @@ object TranslationProviderFailureMapper {
     ): String = when (category) {
         TranslationFailureCategory.INVALID_KEY ->
             "${provider.label}: chave da API ausente, inválida ou não autorizada."
+        TranslationFailureCategory.FORBIDDEN_OR_BLOCKED ->
+            "${provider.label}: acesso bloqueado ou permissão insuficiente (HTTP 403)."
         TranslationFailureCategory.RATE_LIMIT ->
             "${provider.label}: limite de requisições atingido (HTTP 429). Tente novamente mais tarde."
         TranslationFailureCategory.MODEL_NOT_FOUND ->
             "${provider.label}: modelo não encontrado ou indisponível. Verifique o modelo configurado."
-        TranslationFailureCategory.INSUFFICIENT_CREDITS ->
+        TranslationFailureCategory.INSUFFICIENT_CREDITS,
+        TranslationFailureCategory.QUOTA_EXHAUSTED,
+        ->
             "${provider.label}: créditos ou cota insuficientes para concluir a tradução."
         TranslationFailureCategory.CONNECTION ->
             "${provider.label}: falha de conexão. Verifique sua internet e tente novamente."

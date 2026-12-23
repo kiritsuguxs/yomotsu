@@ -349,6 +349,11 @@ class PagerPageHolder(
     }
 
     fun refreshTranslationOverlay() {
+        if (page.translation == null) {
+            removeView(translationsView)
+            translationsView = null
+            return
+        }
         if (translationsView == null) {
             addTranslationsView()
         } else {
