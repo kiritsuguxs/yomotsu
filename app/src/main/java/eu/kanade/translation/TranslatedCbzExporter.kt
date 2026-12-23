@@ -379,14 +379,11 @@ class TranslatedCbzExporter(
                 newTargetCreated = true
                 dir.findFile(targetName) ?: throw IOException("Saved CBZ could not be found")
             } else {
-                dir.createFile(targetName)
-                    ?: throw IOException("Could not create the translated CBZ").also {
-                        if (backupNameCreated) backupFile?.renameTo(targetName)
-                    }
-            }
-            if (!renamed) {
+                val createdFile = dir.createFile(targetName)
+                    ?: throw IOException("Could not create the translated CBZ")
                 newTargetCreated = true
-                copyStagedZipToUniFile(savedFile, stagedZip)
+                copyStagedZipToUniFile(createdFile, stagedZip)
+                createdFile
             }
             if (savedFile.length() != stagedZip.length() || !validateZipArchive(savedFile, expectedPages)) {
                 throw IOException("Saved CBZ failed validation")
