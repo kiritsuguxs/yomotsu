@@ -874,15 +874,30 @@ class MangaViewModel(
     }
 
     private fun updateTranslationState(translation: Translation) {
-        updateSuccessState { successState ->
-            val modifiedIndex = successState.chapters.indexOfFirst { it.id == translation.chapter.id }
-            if (modifiedIndex < 0) return@updateSuccessState successState
+        val previousStatus = successState?.chapters
+            ?.firstOrNull { it.id == translation.chapter.id }
+            ?.translationState
+            ?: return
 
-            val newChapters = successState.chapters.toMutableList().apply {
+        updateSuccessState { currentState ->
+            val modifiedIndex = currentState.chapters.indexOfFirst { it.id == translation.chapter.id }
+            if (modifiedIndex < 0) return@updateSuccessState currentState
+
+            val newChapters = currentState.chapters.toMutableList().apply {
                 val item = removeAt(modifiedIndex).copy(translationState = translation.status)
                 add(modifiedIndex, item)
             }
-            successState.copy(chapters = newChapters)
+            currentState.copy(chapters = newChapters)
+        }
+
+        if (
+            previousStatus != Translation.State.TRANSLATED &&
+            translation.status == Translation.State.TRANSLATED &&
+            translationPreferences.autoExportTranslatedCbz().get()
+        ) {
+            successState?.chapters
+                ?.firstOrNull { it.id == translation.chapter.id }
+                ?.let { exportTranslatedChaptersToCbz(listOf(it)) }
         }
     }
 
