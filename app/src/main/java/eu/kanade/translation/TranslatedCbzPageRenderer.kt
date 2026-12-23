@@ -157,7 +157,6 @@ internal object TranslatedCbzPageRenderer {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             this.typeface = typeface
             color = block.foregroundColor ?: Color.BLACK
-            textAlign = Paint.Align.CENTER
         }
 
         var textSize = maximumTextSize

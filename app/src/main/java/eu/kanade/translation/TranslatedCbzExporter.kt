@@ -154,11 +154,13 @@ class TranslatedCbzExporter(
                             if (rendered != null) {
                                 try {
                                     zipOut.putNextEntry(ZipEntry("$prefix.webp"))
-                                    rendered.bitmap.compress(webpFormat(), 92, zipOut)
+                                    check(rendered.compress(webpFormat(), 92, zipOut)) {
+                                        "Failed to encode translated page $prefix"
+                                    }
                                     zipOut.closeEntry()
                                     return@forEachIndexed
                                 } finally {
-                                    rendered.bitmap.recycle()
+                                    rendered.recycle()
                                 }
                             }
                         } finally {
