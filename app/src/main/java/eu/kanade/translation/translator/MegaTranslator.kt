@@ -394,14 +394,7 @@ class MegaTranslator(
         pages: MutableMap<String, PageTranslation>,
         context: ComicTranslationContext,
     ) {
-        ConnectedBubbleSentenceLinker.translateWithLinkedContext(
-            pages = pages,
-            fromLang = fromLang,
-            toLang = toLang,
-            context = context,
-        ) { targetPages, targetContext ->
-            translateCore(targetPages, targetContext)
-        }
+        translateCore(pages, context)
     }
 
     private suspend fun translateCore(
@@ -426,12 +419,6 @@ class MegaTranslator(
             targetLanguage = context.targetLanguage.ifBlank { toLang.code },
         )
         val normalizedSources = sequentialBlocks.map { normalizeOcrText(it.text) }
-        SeriesProperNounProtector.seedChapterProperNouns(
-            context = scopedContext,
-            fromLang = fromLang,
-            toLang = toLang,
-            sourceTexts = normalizedSources,
-        )
         val toTranslateBlocks = mutableListOf<Pair<Int, TranslationBlock>>()
 
         for (i in sequentialBlocks.indices) {
@@ -451,7 +438,6 @@ class MegaTranslator(
                     sourceText = block.text,
                     translatedText = cached,
                     context = scopedContext,
-                    preferenceStore = prefStore,
                 )
                 continue
             }
@@ -464,7 +450,7 @@ class MegaTranslator(
         }
 
         val preparedGlossaryInputs = toTranslateBlocks.map { (seqIdx, _) ->
-            TranslationGlossary.prepare(normalizedSources[seqIdx], scopedContext, prefStore).textForTranslation
+            TranslationGlossary.prepare(normalizedSources[seqIdx], scopedContext).textForTranslation
         }
         val mtSourceTexts = toTranslateBlocks.map { (seqIdx, _) ->
             val flattened = flattenBalloonLinesForMt(normalizedSources[seqIdx], fromLang.isLatinScript)
@@ -490,11 +476,7 @@ class MegaTranslator(
             // emitting untranslated echoes or awkward casing in comics/manhwas.
             val offlineInputs = toTranslateBlocks.mapIndexed { idx, (_, _) ->
                 val flattened = flattenBalloonLinesForMt(preparedGlossaryInputs[idx], fromLang.isLatinScript)
-                if (fromLang == TextRecognizerLanguage.ENGLISH) {
-                    MLKitTranslator.expandColloquialEnglishForOfflineMt(flattened)
-                } else {
-                    flattened
-                }
+                flattened
             }
             val offlineClones = toTranslateBlocks.mapIndexed { idx, (seqIdx, block) ->
                 seqIdx to block.copy(text = offlineInputs[idx], translation = "")
@@ -788,7 +770,6 @@ class MegaTranslator(
                 sourceText = block.text,
                 translatedText = postEdited,
                 context = context,
-                preferenceStore = prefStore,
             )
             block.translation = finalText
             if (TranslationQualityGuard.shouldRetry(normalizedSources[seqIdx], finalText, fromLang, toLang)) {
@@ -812,11 +793,6 @@ class MegaTranslator(
                     target = finalText,
                 )
             }
-        }
-        if (prefStore != null) {
-            TranslationCache.flush(prefStore)
-        } else {
-            TranslationCache.flush()
         }
         logcat(LogPriority.VERBOSE) { "[MegaTranslator] finalized ${items.size} items via $engineUsed" }
     }
@@ -844,11 +820,11 @@ class MegaTranslator(
         private val DEFAULT_GOOGLE_WEB_DICT_FACTORY: (TextRecognizerLanguage, TextTranslatorLanguage) -> TextTranslator = { from, to ->
             GoogleWebDictTranslator(from, to)
         }
-        private val DEFAULT_MLKIT_FACTORY: (TextRecognizerLanguage, TextTranslatorLanguage, Boolean) -> TextTranslator = { from, to, strict ->
-            MLKitTranslator(from, to, strictOffline = strict, useCache = false)
+        private val DEFAULT_MLKIT_FACTORY: (TextRecognizerLanguage, TextTranslatorLanguage, Boolean) -> TextTranslator = { from, to, _ ->
+            MLKitTranslator(from, to)
         }
         private val DEFAULT_GOOGLE_FACTORY: (TextRecognizerLanguage, TextTranslatorLanguage) -> TextTranslator = { from, to ->
-            GoogleTranslator(from, to, useCache = false)
+            GoogleTranslator(from, to)
         }
         private val DEFAULT_GOOGLE_AT_FACTORY: (TextRecognizerLanguage, TextTranslatorLanguage) -> TextTranslator = { from, to ->
             GoogleAndroidAtTranslator(from, to)

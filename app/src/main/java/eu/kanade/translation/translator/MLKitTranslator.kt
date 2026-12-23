@@ -6,6 +6,8 @@ import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import eu.kanade.translation.memory.TranslationCache
 import eu.kanade.translation.memory.TranslationGlossary
 import eu.kanade.translation.model.PageTranslation
@@ -131,8 +133,20 @@ class MLKitTranslator(
         translator.close()
     }
 
-    private companion object {
-        const val MLKIT_CONTEXT_MAX_CHARACTERS = 3_000
-        const val MLKIT_CONTEXT_MAX_ITEMS = 16
+    companion object {
+        private const val MLKIT_CONTEXT_MAX_CHARACTERS = 3_000
+        private const val MLKIT_CONTEXT_MAX_ITEMS = 16
+
+        internal suspend fun areLanguageModelsDownloaded(
+            fromLang: TextRecognizerLanguage,
+            toLang: TextTranslatorLanguage,
+        ): Boolean = runCatching {
+            val languages = RemoteModelManager.getInstance()
+                .getDownloadedModels(TranslateRemoteModel::class.java)
+                .await()
+                .map { it.language }
+                .toSet()
+            fromLang.code in languages && toLang.code in languages
+        }.getOrDefault(false)
     }
 }

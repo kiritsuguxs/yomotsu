@@ -22,7 +22,7 @@ import java.io.IOException
 class GoogleClients5BatchTranslator(
     override val fromLang: TextRecognizerLanguage,
     override val toLang: TextTranslatorLanguage,
-    private val okHttpClient: OkHttpClient = TranslationNetworkHelper.googleClient,
+    private val okHttpClient: OkHttpClient = TranslationNetworkHelper.sharedClient,
     private val endpointUrl: String = DEFAULT_ENDPOINT,
 ) : TextTranslator {
 

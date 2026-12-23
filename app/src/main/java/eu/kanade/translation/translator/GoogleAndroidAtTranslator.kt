@@ -18,7 +18,7 @@ import java.io.IOException
 class GoogleAndroidAtTranslator(
     override val fromLang: TextRecognizerLanguage,
     override val toLang: TextTranslatorLanguage,
-    private val okHttpClient: OkHttpClient = TranslationNetworkHelper.googleClient,
+    private val okHttpClient: OkHttpClient = TranslationNetworkHelper.sharedClient,
     private val endpointBaseUrl: String = DEFAULT_ENDPOINT,
 ) : TextTranslator {
 

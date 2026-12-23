@@ -40,7 +40,7 @@ class MyMemoryTranslator(
 
         val prefStore = runCatching { cachePrefStoreProvider() }.getOrNull()
         val normalizedTexts = sequentialBlocks.map { normalizeOcrText(it.text) }
-        val preparedTexts = normalizedTexts.map { TranslationGlossary.prepare(it, context, prefStore) }
+        val preparedTexts = normalizedTexts.map { TranslationGlossary.prepare(it, context) }
         val cached = if (useCache) {
             if (prefStore != null) {
                 normalizedTexts.map { TranslationCache.get(context, fromLang, toLang, it, prefStore) }
@@ -62,7 +62,6 @@ class MyMemoryTranslator(
                     sourceText = sequentialBlocks[i].text,
                     translatedText = cached[i]!!,
                     context = context,
-                    preferenceStore = prefStore,
                 )
                 continue
             }
@@ -98,8 +97,7 @@ class MyMemoryTranslator(
             maxItems = MYMEMORY_MAX_BATCH_ITEMS,
         )
 
-        try {
-            for (chunk in chunks) {
+        for (chunk in chunks) {
                 if (chunk.size == 1) {
                     val item = chunk.first()
                     val translatedRaw = translateSegment(item.value)
@@ -155,15 +153,6 @@ class MyMemoryTranslator(
                         )
                     }
                 }
-            }
-        } finally {
-            if (useCache) {
-                if (prefStore != null) {
-                    TranslationCache.flush(prefStore)
-                } else {
-                    TranslationCache.flush()
-                }
-            }
         }
     }
 
@@ -189,13 +178,11 @@ class MyMemoryTranslator(
                 prepared = preparedTexts[blockIndex],
                 translatedText = postEdited,
                 context = context,
-                preferenceStore = prefStore,
             )
             block.translation = TranslationGlossary.apply(
                 sourceText = block.text,
                 translatedText = resolved,
                 context = context,
-                preferenceStore = prefStore,
             )
             if (useCache) {
                 if (prefStore != null) {
