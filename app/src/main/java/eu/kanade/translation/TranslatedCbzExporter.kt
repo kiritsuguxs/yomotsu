@@ -347,56 +347,7 @@ class TranslatedCbzExporter(
         stagedZip: File,
         expectedPages: Int,
     ): UniFile {
-        val dirPath = dir.filePath?.let(::File)
-        if (dirPath != null) {
-            if (!dirPath.exists() && !dirPath.mkdirs()) {
-                throw TranslatedCbzExportException(
-                    context.stringResource(ATMR.strings.export_cbz_storage_unavailable),
-                )
-            }
-            val dest = File(dirPath, targetName)
-            val suffix = System.nanoTime().toString()
-            val tmp = File(dirPath, "$targetName.$suffix.tmp")
-            val backup = File(dirPath, "$targetName.$suffix.bak")
-            val hadOriginal = dest.exists()
-            var backupCreated = false
-            var committed = false
-            return try {
-                stagedZip.copyTo(tmp, overwrite = true)
-                if (tmp.length() != stagedZip.length() || !validateZipArchive(tmp, expectedPages)) {
-                    throw IOException("Temporary CBZ failed validation")
-                }
-                if (hadOriginal) {
-                    if (!dest.renameTo(backup)) throw IOException("Could not preserve the previous CBZ")
-                    backupCreated = true
-                }
-                if (!tmp.renameTo(dest)) tmp.copyTo(dest, overwrite = true)
-                if (dest.length() != stagedZip.length() || !validateZipArchive(dest, expectedPages)) {
-                    throw IOException("Saved CBZ failed validation")
-                }
-                committed = true
-                if (backupCreated) backup.delete()
-                UniFile.fromFile(dest) ?: throw IOException("Saved CBZ could not be reopened")
-            } catch (error: Exception) {
-                if (!committed) {
-                    if (backupCreated) {
-                        if (dest.exists()) dest.delete()
-                        if (!backup.renameTo(dest)) {
-                            logcat(LogPriority.ERROR, error) { "Could not restore previous translated CBZ $targetName" }
-                        }
-                    } else if (!hadOriginal && dest.exists()) {
-                        dest.delete()
-                    }
-                }
-                throw TranslatedCbzExportException(
-                    context.stringResource(ATMR.strings.export_cbz_write_failed),
-                    error,
-                )
-            } finally {
-                tmp.delete()
-            }
-        }
-
+        // Use the UniFile URI for all destinations so SAF grants are honored on scoped storage.
         val suffix = System.nanoTime().toString()
         val tempName = "$targetName.$suffix.tmp"
         val backupName = "$targetName.$suffix.bak"
@@ -410,7 +361,9 @@ class TranslatedCbzExporter(
         var tempRenamed = false
         try {
             copyStagedZipToUniFile(tempFile, stagedZip)
-            if (tempFile.length() != stagedZip.length()) throw IOException("Temporary CBZ copy was incomplete")
+            if (tempFile.length() != stagedZip.length() || !validateZipArchive(tempFile, expectedPages)) {
+                throw IOException("Temporary CBZ copy was incomplete or invalid")
+            }
 
             val existing = dir.findFile(targetName)
             if (existing != null) {
@@ -422,12 +375,14 @@ class TranslatedCbzExporter(
 
             val renamed = tempFile.renameTo(targetName)
             tempRenamed = renamed
-            var savedFile = if (renamed) {
+            val savedFile = if (renamed) {
                 newTargetCreated = true
                 dir.findFile(targetName) ?: throw IOException("Saved CBZ could not be found")
             } else {
                 dir.createFile(targetName)
-                    ?: throw IOException("Could not create the translated CBZ")
+                    ?: throw IOException("Could not create the translated CBZ").also {
+                        if (backupNameCreated) backupFile?.renameTo(targetName)
+                    }
             }
             if (!renamed) {
                 newTargetCreated = true
