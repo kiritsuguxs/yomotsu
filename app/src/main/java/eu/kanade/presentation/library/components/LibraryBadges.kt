@@ -43,7 +43,7 @@ internal fun DownloadsBadge(count: Int) {
 @Composable
 internal fun UnreadBadge(count: Long) {
     if (count > 0) {
-        Badge(text = "$count")
+        Badge(text = "$count", color = androidx.compose.ui.graphics.Color(0xD921192E), textColor = androidx.compose.ui.graphics.Color.White)
     }
 }
 
@@ -111,6 +111,8 @@ internal fun LanguageBadge(
 
         if (extensionIcon != null || !novelIconUrl.isNullOrBlank()) {
             Column(
+                modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .56f)).padding(2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (extensionIcon != null) {
@@ -118,7 +120,7 @@ internal fun LanguageBadge(
                         bitmap = extensionIcon,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(17.dp)
                             .clip(RoundedCornerShape(4.dp)),
                     )
                 } else {
@@ -126,21 +128,21 @@ internal fun LanguageBadge(
                         model = novelIconUrl,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(17.dp)
                             .clip(RoundedCornerShape(4.dp)),
                     )
                 }
                 if (flag.isNotEmpty()) {
                     Text(
                         text = flag,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                     )
                 }
             }
         } else if (flag.isNotEmpty()) {
             Text(
                 text = flag,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
             )
         }
     }

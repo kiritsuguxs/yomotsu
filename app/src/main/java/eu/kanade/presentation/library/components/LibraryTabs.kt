@@ -33,15 +33,20 @@ internal fun LibraryTabs(
         divider = {},
     ) {
         categories.forEachIndexed { index, category ->
+            val tint = androidx.compose.animation.animateColorAsState(
+                if (currentPageIndex == index) MaterialTheme.colorScheme.primary.copy(alpha = .18f)
+                else Color.Transparent,
+                androidx.compose.animation.core.tween(180), label = "category",
+            )
             Tab(
                 selected = currentPageIndex == index,
                 onClick = { onTabItemClick(index) },
-                selectedContentColor = MaterialTheme.colorScheme.onPrimary,
+                selectedContentColor = MaterialTheme.colorScheme.primary,
                 unselectedContentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
-                    .padding(horizontal = 4.dp, vertical = 8.dp)
+                    .padding(horizontal = 4.dp, vertical = 3.dp)
                     .clip(CircleShape)
-                    .background(if (currentPageIndex == index) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    .background(tint.value),
                 text = {
                     TabText(
                         text = category.visualName,

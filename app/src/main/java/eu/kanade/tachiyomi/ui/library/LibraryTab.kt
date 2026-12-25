@@ -218,7 +218,8 @@ data object LibraryTab : Tab {
 
                 else -> {
                     LibraryContent(
-                        categories = state.displayedCategories,
+                        media = selectedMedia,
+                    categories = state.displayedCategories,
                         searchQuery = state.searchQuery,
                         selection = state.selection,
                         contentPadding = contentPadding,

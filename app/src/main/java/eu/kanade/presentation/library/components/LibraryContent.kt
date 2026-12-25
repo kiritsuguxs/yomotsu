@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -46,9 +47,23 @@ fun LibraryContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    media: String = "Manga",
 ) {
+    val motion = remember { androidx.compose.animation.core.Animatable(0f) }
+    var previous by remember { mutableStateOf(media) }
+    LaunchedEffect(media) {
+        val order = listOf("Manga", "Anime", "Novel")
+        if (previous != media) {
+            motion.snapTo(if (order.indexOf(media) > order.indexOf(previous)) 1f else -1f)
+            previous = media
+            motion.animateTo(0f, androidx.compose.animation.core.tween(220))
+        }
+    }
     Column(
-        modifier = Modifier.padding(
+        modifier = Modifier.graphicsLayer {
+            translationX = size.width * .09f * motion.value
+            alpha = 1f - kotlin.math.abs(motion.value) * .45f
+        }.padding(
             top = contentPadding.calculateTopPadding(),
             start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
             end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),

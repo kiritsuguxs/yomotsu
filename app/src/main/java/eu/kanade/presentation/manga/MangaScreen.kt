@@ -385,6 +385,7 @@ private fun MangaScreenSmallImpl(
                 chapters.fastAny { !it.chapter.read } && !isAnySelected
             }
             SmallExtendedFloatingActionButton(
+                shape = androidx.compose.foundation.shape.CircleShape,
                 text = {
                     val isReading = remember(state.chapters) {
                         state.chapters.fastAny { it.chapter.read }
@@ -436,6 +437,7 @@ private fun MangaScreenSmallImpl(
                     ) {
                         MangaInfoBox(
                             isTabletUi = false,
+                            scrollOffset = { chapterListState.firstVisibleItemScrollOffset },
                             appBarPadding = topPadding,
                             manga = state.manga,
                             sourceName = remember(state.source) { state.source.getNameForMangaInfo() },
@@ -675,6 +677,7 @@ fun MangaScreenLargeImpl(
                 chapters.fastAny { !it.chapter.read } && !isAnySelected
             }
             SmallExtendedFloatingActionButton(
+                shape = androidx.compose.foundation.shape.CircleShape,
                 text = {
                     val isReading = remember(state.chapters) {
                         state.chapters.fastAny { it.chapter.read }

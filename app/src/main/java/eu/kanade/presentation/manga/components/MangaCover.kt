@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,17 +15,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
-import coil3.size.Scale
-import coil3.size.Size
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
 import eu.kanade.tachiyomi.R
 
@@ -43,59 +38,18 @@ enum class MangaCover(val ratio: Float) {
         onClick: (() -> Unit)? = null,
         onLongClick: (() -> Unit)? = null,
     ) {
-        val context = LocalContext.current
-        val isPanorama = this == Panorama
-        var srcAspect by remember { mutableStateOf<Float?>(null) }
-        val model = if (isPanorama && data !is ImageRequest) {
-            remember(data) {
-                ImageRequest.Builder(context)
-                    .data(data)
-                    .size(Size.ORIGINAL)
-                    .scale(Scale.FIT)
-                    .crossfade(false)
-                    .build()
-            }
-        } else {
-            data
-        }
+        var loading by remember(data) { mutableStateOf(true) }
         AsyncImage(
-            model = model,
+            model = data,
             placeholder = ColorPainter(CoverPlaceholderColor),
             error = rememberResourceBitmapPainter(id = R.drawable.cover_error),
             contentDescription = contentDescription,
-            onSuccess = if (isPanorama) {
-                { state ->
-                    val w = state.result.image.width
-                    val h = state.result.image.height
-                    if (w > 0 && h > 0) {
-                        srcAspect = w.toFloat() / h.toFloat()
-                    }
-                }
-            } else {
-                null
-            },
+            onSuccess = { loading = false },
+            onError = { loading = false },
             modifier = modifier
                 .aspectRatio(ratio)
                 .clip(shape)
-                .then(
-                    if (this == Panorama) {
-                        Modifier.drawWithContent {
-                            val aspect = srcAspect
-                            if (aspect != null && aspect > 0f && size.width > 0f && size.height > 0f) {
-                                val dstAspect = size.width / size.height
-                                val sx = if (aspect < dstAspect) dstAspect / aspect else 1f
-                                val sy = if (aspect > dstAspect) aspect / dstAspect else 1f
-                                scale(scaleX = sx, scaleY = sy, pivot = center) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            } else {
-                                drawContent()
-                            }
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
+                .then(if (loading) skeleton() else Modifier)
                 .then(
                     if (onClick != null || onLongClick != null) {
                         Modifier.combinedClickable(
@@ -107,9 +61,27 @@ enum class MangaCover(val ratio: Float) {
                         Modifier
                     },
                 ),
-            contentScale = if (this == Panorama) ContentScale.Fit else ContentScale.Crop,
+            contentScale = ContentScale.Crop,
+            alignment = if (this == Panorama) androidx.compose.ui.BiasAlignment(0f, -.45f) else androidx.compose.ui.Alignment.Center,
         )
     }
 }
 
 private val CoverPlaceholderColor = Color(0x1F888888)
+
+@Composable
+private fun skeleton(): Modifier {
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "coverLoading")
+    val intensity = pulse.animateFloat(
+        initialValue = .04f, targetValue = .13f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(740), androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "placeholder",
+    )
+    val tint = MaterialTheme.colorScheme.onSurface
+    return Modifier.drawWithContent {
+        drawContent()
+        drawRect(tint, alpha = intensity.value)
+    }
+}

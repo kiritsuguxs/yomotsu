@@ -1,5 +1,7 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import eu.kanade.presentation.util.coverMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -126,11 +128,12 @@ fun MangaInfoBox(
     onCoverClick: () -> Unit,
     doSearch: (query: String, global: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    scrollOffset: () -> Int = { 0 },
 ) {
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     var panoramaCover by remember { mutableStateOf(uiPreferences.panoramaCover.get()) }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clipToBounds()) {
         // Backdrop
         val backdropGradientColors = listOf(
             Color.Transparent,
@@ -152,8 +155,9 @@ fun MangaInfoBox(
                         brush = Brush.verticalGradient(colors = backdropGradientColors),
                     )
                 }
-                .blur(if (panoramaCover) 12.dp else 4.dp)
-                .alpha(if (panoramaCover) 0.4f else 0.2f),
+                .graphicsLayer { translationY = scrollOffset() * .24f }
+                .blur(if (panoramaCover) 16.dp else 10.dp)
+                .alpha(if (panoramaCover) 0.52f else 0.34f),
         )
 
         // Manga & source info
@@ -204,7 +208,7 @@ fun MangaActionRow(
     onEditCategory: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val defaultActionButtonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA)
+    val defaultActionButtonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .84f)
 
     // Note: display days remaining for next update interval
     val nextUpdateDays = remember(nextUpdate) {
@@ -386,7 +390,7 @@ private fun MangaAndSourceTitlesLarge(
     ) {
         val coverType = if (isPanorama) MangaCover.Panorama else MangaCover.Book
         coverType(
-            modifier = Modifier.fillMaxWidth(if (isPanorama) 0.96f else 0.65f),
+            modifier = Modifier.fillMaxWidth(if (isPanorama) 0.96f else 0.65f).coverMotion(manga.id),
             data = manga,
             contentDescription = stringResource(MR.strings.manga_cover),
             shape = if (isPanorama) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraSmall,
@@ -427,6 +431,7 @@ private fun MangaAndSourceTitlesSmall(
         MangaCover.Book(
             modifier = Modifier
                 .sizeIn(maxWidth = 100.dp)
+                .coverMotion(manga.id)
                 .align(Alignment.Top),
             data = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
@@ -743,7 +748,7 @@ private fun TagsChip(
             modifier = modifier,
             onClick = onClick,
             label = { Text(text = text, style = MaterialTheme.typography.bodySmall) },
-            shape = MaterialTheme.shapes.small,
+            shape = RoundedCornerShape(50),
             colors = SuggestionChipDefaults.suggestionChipColors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -765,16 +770,17 @@ private fun RowScope.MangaActionButton(
     onLongClick: (() -> Unit)? = null,
     isActive: Boolean = false,
 ) {
+    val iconScale by animateFloatAsState(if (isActive) 1.12f else 1f, androidx.compose.animation.core.tween(250))
     val isPrimary = isActive || color == MaterialTheme.colorScheme.primary
     val containerColor = if (isPrimary) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = .075f)
     }
     val borderColor = if (isPrimary) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = .18f)
     }
 
     Surface(
@@ -796,7 +802,7 @@ private fun RowScope.MangaActionButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = color,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
             )
             Spacer(Modifier.height(5.dp))
             Text(

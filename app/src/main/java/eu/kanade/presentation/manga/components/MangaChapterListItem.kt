@@ -127,7 +127,7 @@ fun MangaChapterListItem(
                         .width(96.dp)
                         .aspectRatio(16f / 9f)
                         .clip(MaterialTheme.shapes.small)
-                        .alpha(if (read) DISABLED_ALPHA else 1f),
+                        .alpha(if (read) .56f else 1f),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
             }
@@ -178,7 +178,7 @@ fun MangaChapterListItem(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { textHeight = it.size.height },
-                        color = LocalContentColor.current.copy(alpha = if (read) DISABLED_ALPHA else 1f),
+                        color = LocalContentColor.current.copy(alpha = if (read) .56f else 1f),
                     )
                 }
 
@@ -186,7 +186,7 @@ fun MangaChapterListItem(
                     val subtitleStyle = MaterialTheme.typography.bodySmall
                         .merge(
                             color = LocalContentColor.current
-                                .copy(alpha = if (read) DISABLED_ALPHA else SECONDARY_ALPHA),
+                                .copy(alpha = if (read) .56f else SECONDARY_ALPHA),
                         )
                     ProvideTextStyle(value = subtitleStyle) {
                         if (date != null) {
@@ -220,7 +220,7 @@ fun MangaChapterListItem(
                     Text(
                         text = summary,
                         style = MaterialTheme.typography.bodySmall,
-                        color = LocalContentColor.current.copy(alpha = if (read) DISABLED_ALPHA else SECONDARY_ALPHA),
+                        color = LocalContentColor.current.copy(alpha = if (read) .56f else SECONDARY_ALPHA),
                         maxLines = if (summaryExpanded) Int.MAX_VALUE else 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { summaryExpanded = !summaryExpanded },
