@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -102,6 +104,7 @@ object SettingsMainScreen : Screen() {
 
         Scaffold(
             glassHeader = true,
+            contentBehindHeader = false,
             topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
             topBar = { scrollBehavior ->
                 AppBar(
@@ -133,8 +136,11 @@ object SettingsMainScreen : Screen() {
                 }
 
                 LazyColumn(
+                    modifier = Modifier
+                        .padding(contentPadding)
+                        .consumeWindowInsets(contentPadding)
+                        .clipToBounds(),
                     state = state,
-                    contentPadding = contentPadding,
                 ) {
                     itemsIndexed(items, key = { _, entry -> entry.screen.key }) { index, entry ->
                         val first = items.getOrNull(index - 1)?.section != entry.section
