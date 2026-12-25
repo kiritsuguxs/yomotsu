@@ -53,6 +53,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clipToBounds
@@ -1345,7 +1346,42 @@ fun StatBox(
 
 @Composable
 fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats: AchievementStats, fresh: Boolean = false) {
-    val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isUnlocked) 0.1f else 0.05f)
+    val glass = LocalGlassEnabled.current
+    val colors = MaterialTheme.colorScheme
+    val tier = achievement.tier
+    val accent = if (isUnlocked) tier.color else colors.onSurfaceVariant
+    val ruby = isUnlocked && tier.isGradient
+    val containerColor = if (glass) {
+        colors.onSurface.copy(alpha = if (isUnlocked) .075f else .045f)
+    } else {
+        colors.surfaceVariant.copy(alpha = if (isUnlocked) .1f else .05f)
+    }
+    val border = when {
+        glass -> BorderStroke(
+            if (ruby) 2.dp else 1.dp,
+            Brush.linearGradient(
+                listOf(
+                    colors.onSurface.copy(alpha = if (isUnlocked) .36f else .2f),
+                    accent.copy(alpha = if (ruby) .85f else .12f),
+                    if (ruby) tier.colorEnd else accent.copy(alpha = if (isUnlocked) .5f else .14f),
+                ),
+            ),
+        )
+        ruby -> BorderStroke(2.dp, Brush.horizontalGradient(listOf(tier.color, tier.colorEnd)))
+        isUnlocked -> BorderStroke(1.dp, accent.copy(alpha = .5f))
+        else -> null
+    }
+    val reflection = if (glass) {
+        Modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = if (isUnlocked) .105f else .055f),
+                    Color.Transparent,
+                    Color.Black.copy(alpha = .04f),
+                ),
+            ),
+        )
+    } else Modifier
     val contentColor = if (isUnlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val icon = if (isUnlocked) achievement.category.icon else Icons.Outlined.Lock
 
@@ -1367,84 +1403,45 @@ fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats:
         ) else Modifier,
     )
 
-    if (isUnlocked && achievement.tier.isGradient) {
-        // Conquistas Hardcore (Tier Rubi) com borda gradiente neon!
-        val gradient = Brush.horizontalGradient(listOf(achievement.tier.color, achievement.tier.colorEnd))
-        Card(
-            modifier = modifier,
-            colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = androidx.compose.foundation.BorderStroke(2.dp, gradient)
+    val iconTint = if (isUnlocked) tier.color else colors.onSurfaceVariant.copy(alpha = .5f)
+    Card(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = border,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().then(reflection).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = achievement.tier.color, modifier = Modifier.size(32.dp))
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(localizedName, fontWeight = FontWeight.Bold, color = contentColor, fontSize = 16.sp)
-                    Text(localizedDesc, fontSize = 12.sp, color = contentColor)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = getAchievementTierName(achievement.tier),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = achievement.tier.color,
-                        )
-                        Text(
-                            text = stringResource(MR.strings.profile_achievement_progress, currentProgress, targetProgress),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { progressFraction.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
-                        color = achievement.tier.color,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(32.dp))
+            Spacer(modifier = Modifier.width(16.dp))
+            Column {
+                Text(localizedName, fontWeight = FontWeight.Bold, color = contentColor, fontSize = 16.sp)
+                Text(localizedDesc, fontSize = 12.sp, color = contentColor)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = getAchievementTierName(achievement.tier),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(MR.strings.profile_achievement_progress, currentProgress, targetProgress),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        }
-    } else {
-        // Conquistas normais
-        val iconTint = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        Card(
-            modifier = modifier,
-            colors = CardDefaults.cardColors(containerColor = containerColor),
-            border = if (isUnlocked) androidx.compose.foundation.BorderStroke(1.dp, achievement.tier.color.copy(alpha = 0.5f)) else null
-        ) {
-            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(32.dp))
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(localizedName, fontWeight = FontWeight.Bold, color = contentColor, fontSize = 16.sp)
-                    Text(localizedDesc, fontSize = 12.sp, color = contentColor)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = getAchievementTierName(achievement.tier),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = stringResource(MR.strings.profile_achievement_progress, currentProgress, targetProgress),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { progressFraction.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
-                        color = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
+                LinearProgressIndicator(
+                    progress = { progressFraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)),
+                    color = if (isUnlocked) achievement.tier.color else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
             }
         }
     }
