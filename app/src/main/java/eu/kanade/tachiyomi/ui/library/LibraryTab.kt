@@ -107,7 +107,6 @@ data object LibraryTab : Tab {
         val seriesMergingEnabled by libraryPreferences.seriesMergingEnabled.collectAsState()
 
         val viewModel = viewModel<LibraryViewModel>()
-        val settingsViewModel = viewModel<LibrarySettingsViewModel>()
         val state by viewModel.state.collectAsState()
 
         val snackbarHostState = remember { SnackbarHostState() }
@@ -279,7 +278,7 @@ data object LibraryTab : Tab {
             is LibraryViewModel.Dialog.SettingsSheet -> run {
                 LibrarySettingsDialog(
                     onDismissRequest = onDismissRequest,
-                    viewModel = settingsViewModel,
+                    viewModel = viewModel<LibrarySettingsViewModel>(),
                     category = state.activeCategory,
                 )
             }

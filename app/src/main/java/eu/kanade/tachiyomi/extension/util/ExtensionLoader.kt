@@ -227,16 +227,8 @@ internal object ExtensionLoader {
             emptySequence()
         }
 
-        val extPkgs = (sharedExtPkgs + privateExtPkgs)
-            // Remove duplicates. Shared takes priority than private by default
-            .distinctBy { it.packageInfo.packageName }
-            // Compare version number
-            .mapNotNull { sharedPkg ->
-                val privatePkg = privateExtPkgs
-                    .singleOrNull { it.packageInfo.packageName == sharedPkg.packageInfo.packageName }
-                selectExtensionPackage(sharedPkg, privatePkg)
-            }
-            .toList()
+        val extPkgs = extensionCandidates(sharedExtPkgs, privateExtPkgs) { it.packageInfo.packageName }
+            .mapNotNull { (candidate, local) -> selectExtensionPackage(candidate, local) }
 
         if (extPkgs.isEmpty()) return emptyList()
 
@@ -492,6 +484,19 @@ internal object ExtensionLoader {
             logcat(LogPriority.ERROR, e) { "Failed to load extension ${extensionInfo.packageInfo.packageName}" }
             LoadResult.Error
         }
+    }
+
+    // Each private sequence element parses an APK. Consume it once, including for version checks.
+    internal fun <T : Any> extensionCandidates(
+        shared: Sequence<T>,
+        local: Sequence<T>,
+        name: (T) -> String?,
+    ): List<Pair<T, T?>> {
+        val privateByName = local.groupBy(name)
+        return (shared + privateByName.values.asSequence().map { it.first() })
+            .distinctBy(name)
+            .map { it to privateByName[name(it)]?.singleOrNull() }
+            .toList()
     }
 
     /**

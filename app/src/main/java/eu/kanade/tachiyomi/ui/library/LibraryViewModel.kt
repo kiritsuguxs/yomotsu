@@ -282,28 +282,30 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
             }
             .launchIn(viewModelScope)
 
-        combine(
-            getLibraryItemPreferencesFlow(),
-            getTrackingFiltersFlow(),
-        ) { prefs, trackFilters ->
-            listOf(
-                prefs.filterDownloaded,
-                prefs.filterUnread,
-                prefs.filterStarted,
-                prefs.filterBookmarked,
-                prefs.filterCompleted,
-                prefs.filterIntervalCustom,
-                *trackFilters.values.toTypedArray(),
-            )
-                .any { it != TriState.DISABLED }
-        }
-            .distinctUntilChanged()
-            .onEach {
-                mutableState.update { state ->
-                    state.copy(hasActiveFilters = it)
-                }
+        // Tracker construction and login checks must not block the first composition.
+        viewModelScope.launchIO {
+            combine(
+                getLibraryItemPreferencesFlow(),
+                getTrackingFiltersFlow(),
+            ) { prefs, trackFilters ->
+                listOf(
+                    prefs.filterDownloaded,
+                    prefs.filterUnread,
+                    prefs.filterStarted,
+                    prefs.filterBookmarked,
+                    prefs.filterCompleted,
+                    prefs.filterIntervalCustom,
+                    *trackFilters.values.toTypedArray(),
+                )
+                    .any { it != TriState.DISABLED }
             }
-            .launchIn(viewModelScope)
+                .distinctUntilChanged()
+                .collectLatest {
+                    mutableState.update { state ->
+                        state.copy(hasActiveFilters = it)
+                    }
+                }
+        }
     }
 
     private fun List<LibraryItem>.applyFilters(
