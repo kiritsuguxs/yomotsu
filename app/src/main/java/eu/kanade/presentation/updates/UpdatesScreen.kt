@@ -276,6 +276,7 @@ private fun UpdatesAppBar(
                 } else MaterialTheme.colorScheme.surface,
             )) {
         AppBar(
+            compactHeader = !isMediaFilterVisible,
             title = stringResource(MR.strings.label_recent_updates),
             actions = {
                 AppBarActions(

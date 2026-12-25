@@ -6,7 +6,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -16,20 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,7 +32,6 @@ import androidx.compose.ui.zIndex
 import dev.icerock.moko.resources.StringResource
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -67,6 +60,7 @@ fun TabbedScreen(
 
             Column {
                 SearchToolbar(
+                    compactHeader = topContent != null && !isTopContentVisible,
                     titleContent = { 
                         androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             navigationIcon?.invoke()
@@ -107,16 +101,11 @@ fun TabbedScreen(
                     divider = {},
                 ) {
                     tabs.forEachIndexed { index, tab ->
-                        Tab(
+                        SectionTab(
+                            title = stringResource(tab.titleRes),
+                            count = tab.badgeNumber,
                             selected = state.currentPage == index,
                             onClick = { scope.launch { state.animateScrollToPage(index) } },
-                            selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
-                                .clip(CircleShape)
-                                .background(if (state.currentPage == index) MaterialTheme.colorScheme.primary else Color.Transparent),
-                            text = { TabText(text = stringResource(tab.titleRes), badgeCount = tab.badgeNumber) },
                         )
                     }
                 }
@@ -128,16 +117,11 @@ fun TabbedScreen(
                     divider = {},
                 ) {
                     tabs.forEachIndexed { index, tab ->
-                        Tab(
+                        SectionTab(
+                            title = stringResource(tab.titleRes),
+                            count = tab.badgeNumber,
                             selected = state.currentPage == index,
                             onClick = { scope.launch { state.animateScrollToPage(index) } },
-                            selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-                            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
-                                .clip(CircleShape)
-                                .background(if (state.currentPage == index) MaterialTheme.colorScheme.primary else Color.Transparent),
-                            text = { TabText(text = stringResource(tab.titleRes), badgeCount = tab.badgeNumber) },
                         )
                     }
                 }

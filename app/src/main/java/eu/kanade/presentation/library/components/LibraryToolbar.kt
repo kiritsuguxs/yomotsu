@@ -93,6 +93,7 @@ private fun LibraryRegularToolbar(
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     Column(modifier = Modifier.fillMaxWidth()) {
         SearchToolbar(
+            compactHeader = !isMediaSelectorVisible,
             titleContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

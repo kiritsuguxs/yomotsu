@@ -109,6 +109,7 @@ fun HistoryScreen(
                 } else MaterialTheme.colorScheme.surface,
             )) {
                 SearchToolbar(
+                    compactHeader = !isMediaFilterVisible,
                     titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                     searchQuery = state.searchQuery,
                     onChangeSearchQuery = onSearchQueryChange,
