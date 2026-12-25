@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -268,10 +269,10 @@ class MainActivity : BaseActivity() {
             }
         }
 
-        val startTime = System.currentTimeMillis()
+        // Show the library's loading UI if indexing outlasts the initial frame budget.
+        val splashDeadline = SystemClock.uptimeMillis() + SPLASH_MAX_DURATION
         splashScreen?.setKeepOnScreenCondition {
-            val elapsed = System.currentTimeMillis() - startTime
-            elapsed <= SPLASH_MIN_DURATION || (!ready && elapsed <= SPLASH_MAX_DURATION)
+            !ready && SystemClock.uptimeMillis() < splashDeadline
         }
         setSplashScreenExitAnimation(splashScreen)
 
@@ -627,6 +628,5 @@ class MainActivity : BaseActivity() {
 }
 
 // Splash screen
-private const val SPLASH_MIN_DURATION = 150 // ms
-private const val SPLASH_MAX_DURATION = 4000 // ms
+private const val SPLASH_MAX_DURATION = 350L // ms
 private const val SPLASH_EXIT_ANIM_DURATION = 220L // ms

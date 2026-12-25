@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import mihon.core.common.utils.mutate
@@ -81,7 +82,6 @@ import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 import java.text.CollationKey
 import kotlin.random.Random
-import kotlin.time.Duration.Companion.seconds
 
 class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
 
@@ -124,14 +124,15 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
             }
         }
         viewModelScope.launchIO {
-            // Wait on IO for SourceManager extension discovery so media-type filtering never misclassifies entries on cold start
-            sourceManager.isInitialized.first { it }
-
+            // Start source discovery alongside group repair and the initial database reads.
+            val sourcesReady = sourceManager.isInitialized
             runCatching { mergeGroupRepository.repairGroups() }
                 .onFailure { logcat(LogPriority.ERROR, it) { "Failed to repair merge groups" } }
 
             combine(
-                state.map { it.searchQuery }.distinctUntilChanged().debounce(0.25.seconds),
+                state.map { it.searchQuery }
+                    .distinctUntilChanged()
+                    .debounce { query -> if (query.isNullOrEmpty()) 0L else 250L },
                 combine(getCategories.subscribe(), uiPreferences.lastUsedLibraryMedia.changes()) { categories, media ->
                     categories.filter { category ->
                         if (category.isSystemCategory) return@filter true
@@ -144,7 +145,7 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
                         }
                     }
                 },
-                getFavoritesFlow(uiPreferences.lastUsedLibraryMedia.changes()),
+                getFavoritesFlow(uiPreferences.lastUsedLibraryMedia.changes(), sourcesReady),
                 combine(getTracksPerManga.subscribe(), getTrackingFiltersFlow(), ::Pair),
                 combine(
                     getLibraryItemPreferencesFlow(),
@@ -538,7 +539,7 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
             mergeGroupRepository.getAllMemberships(type).keys.map { it to type }
         }.toMap()
 
-    private fun getFavoritesFlow(mediaFlow: Flow<String>): Flow<List<LibraryItem>> {
+    private fun getFavoritesFlow(mediaFlow: Flow<String>, sourcesReady: Flow<Boolean>): Flow<List<LibraryItem>> {
         val downloadChanges = combine(
             downloadCache.changes,
             animeDownloadCache.changes,
@@ -548,7 +549,10 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
         return combine(
             getLibraryManga.subscribe(),
             mediaFlow,
-            sourceManager.sources,
+            sourceManager.sources.onStart {
+                // Only media classification needs to wait for the first source map.
+                sourcesReady.first { it }
+            },
             getLibraryItemPreferencesFlow(),
             downloadChanges,
         ) { libraryManga, media, _, preferences, _ ->
