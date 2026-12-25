@@ -99,6 +99,11 @@ object SettingsAppearanceScreen : SearchableSettings {
                     },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.glassEnabled,
+                    title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.glass_enabled),
+                    subtitle = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.glass_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.themeCoverBased,
                     title = stringResource(MR.strings.pref_theme_cover_based),
                     subtitle = stringResource(MR.strings.pref_theme_cover_based_summary),

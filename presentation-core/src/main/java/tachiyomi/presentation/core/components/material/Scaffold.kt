@@ -18,6 +18,17 @@
 
 package tachiyomi.presentation.core.components.material
 
+import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.MutableWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
@@ -112,11 +123,18 @@ fun Scaffold(
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    glassHeader: Boolean = false,
+    contentBehindHeader: Boolean = true,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
     val backdrop = LocalScreenBackdrop.current
+    val frosted = glassHeader && LocalGlassEnabled.current
+    // Library and browse reserve space above their content. Avoid capturing an empty strip.
+    val layer = if (frosted && contentBehindHeader && Build.VERSION.SDK_INT >= 31) {
+        rememberGraphicsLayer()
+    } else null
     androidx.compose.material3.Surface(
         modifier = Modifier
             .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
@@ -132,10 +150,50 @@ fun Scaffold(
         backdrop?.invoke()
         ScaffoldLayout(
             fabPosition = floatingActionButtonPosition,
-            topBar = { topBar(topBarScrollBehavior) },
+            topBar = {
+                if (!glassHeader) {
+                    topBar(topBarScrollBehavior)
+                } else {
+                    val colors = MaterialTheme.colorScheme
+                    val shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                    Box(if (frosted) Modifier.clip(shape) else Modifier) {
+                        if (layer != null) {
+                            Canvas(Modifier.matchParentSize().blur(16.dp)) { drawLayer(layer) }
+                        }
+                        if (frosted) {
+                            val tint = Brush.linearGradient(
+                                listOf(
+                                    colors.onSurface.copy(alpha = .09f),
+                                    colors.primary.copy(alpha = .055f),
+                                    colors.onSurface.copy(alpha = .025f),
+                                ),
+                            )
+                            Canvas(Modifier.matchParentSize()) {
+                                drawRect(colors.surface.copy(alpha = if (layer == null) .95f else .72f))
+                                drawRect(tint)
+                            }
+                        }
+                        CompositionLocalProvider(LocalGlassHeader provides frosted) {
+                            topBar(topBarScrollBehavior)
+                        }
+                    }
+                }
+            },
             startBar = startBar,
             bottomBar = bottomBar,
-            content = content,
+            content = { padding ->
+                if (glassHeader && contentBehindHeader) {
+                    // Keep the same composition when the preference changes so scroll and search survive.
+                    Box(if (layer == null) Modifier else Modifier.drawWithContent {
+                        layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(layer)
+                    }) {
+                        content(padding)
+                    }
+                } else {
+                    content(padding)
+                }
+            },
             snackbar = snackbarHost,
             contentWindowInsets = remainingWindowInsets,
             fab = floatingActionButton,
@@ -363,3 +421,6 @@ private val FabSpacing = 16.dp
 private enum class ScaffoldLayoutContent { TopBar, MainContent, Snackbar, Fab, BottomBar, StartBar }
 
 val LocalScreenBackdrop = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
+
+val LocalGlassEnabled = staticCompositionLocalOf { false }
+val LocalGlassHeader = staticCompositionLocalOf { false }

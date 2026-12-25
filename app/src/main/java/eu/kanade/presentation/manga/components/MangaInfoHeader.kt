@@ -1,5 +1,6 @@
 package eu.kanade.presentation.manga.components
 
+import tachiyomi.presentation.core.components.material.LocalGlassEnabled
 import androidx.compose.ui.unit.constrainHeight
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
@@ -230,7 +231,7 @@ fun MangaActionRow(
 
     Box(modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
         // A single blurred cover for the whole row. Keep the gaps and labels sharp.
-        if (cover != null && Build.VERSION.SDK_INT >= 31) {
+        if (LocalGlassEnabled.current && cover != null && Build.VERSION.SDK_INT >= 31) {
             val count = if (onWebViewClicked == null) 3 else 4
             AsyncImage(
                 model = cover,
@@ -809,6 +810,7 @@ private fun RowScope.MangaActionButton(
 ) {
     val progress = animateFloatAsState(if (isActive) 1f else 0f, tween(250), label = "actionSelection")
     val foreground by animateColorAsState(color, tween(200), label = "actionTint")
+    val glass = LocalGlassEnabled.current
     val isPrimary = isActive || color == MaterialTheme.colorScheme.primary
     val fill = if (isPrimary) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -828,7 +830,7 @@ private fun RowScope.MangaActionButton(
         onLongClick = onLongClick,
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
-        border = BorderStroke(
+        border = if (!glass) BorderStroke(1.dp, borderColor) else BorderStroke(
             1.dp,
             Brush.linearGradient(listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = .32f),
                 borderColor.copy(alpha = .08f), borderColor)),
@@ -837,10 +839,12 @@ private fun RowScope.MangaActionButton(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = .085f), Color.Transparent, Color.Black.copy(alpha = .04f)),
-                    ),
+                .then(
+                    if (glass) Modifier.background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = .085f), Color.Transparent, Color.Black.copy(alpha = .04f)),
+                        ),
+                    ) else Modifier,
                 )
                 .padding(vertical = 10.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

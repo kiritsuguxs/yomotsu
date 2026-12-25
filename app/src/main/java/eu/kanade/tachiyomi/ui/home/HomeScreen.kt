@@ -124,7 +124,8 @@ object HomeScreen : Screen() {
         ) { tabNavigator ->
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
-                val glass = Build.VERSION.SDK_INT >= 31 && !isTabletUi()
+                val useGlass = tachiyomi.presentation.core.components.material.LocalGlassEnabled.current
+                val glass = useGlass && Build.VERSION.SDK_INT >= 31 && !isTabletUi()
                 val layer = if (glass) rememberGraphicsLayer() else null
                 var origin by remember { mutableStateOf(Offset.Zero) }
                 Scaffold(
@@ -162,10 +163,10 @@ object HomeScreen : Screen() {
                                     )
                                     Box(
                                         Modifier.fillMaxWidth().height(68.dp).shadow(10.dp, shape).clip(shape)
-                                            .border(1.dp, Brush.verticalGradient(listOf(
+                                            .border(1.dp, Brush.verticalGradient(if (useGlass) listOf(
                                                 colors.onSurface.copy(alpha = .28f),
                                                 colors.primary.copy(alpha = .16f),
-                                            )), shape),
+                                             ) else listOf(colors.outlineVariant, colors.outlineVariant)), shape),
                                     ) {
                                         if (layer != null) {
                                             var at by remember { mutableStateOf(Offset.Zero) }
@@ -178,7 +179,7 @@ object HomeScreen : Screen() {
                                         Row(
                                             modifier = Modifier.fillMaxSize()
                                                 .drawBehind {
-                                                    drawRect(colors.surface.copy(alpha = if (glass) .72f else .94f))
+                                                    drawRect(colors.surface.copy(alpha = if (glass) .72f else if (useGlass) .94f else 1f))
                                                     val cell = size.width / TABS.size
                                                     val index = if (layoutDirection == LayoutDirection.Rtl) {
                                                         TABS.lastIndex - active.value

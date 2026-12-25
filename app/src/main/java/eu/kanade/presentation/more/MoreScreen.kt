@@ -198,6 +198,11 @@ private fun MiniHunterProfileCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val glass = tachiyomi.presentation.core.components.material.LocalGlassEnabled.current
+    val colors = MaterialTheme.colorScheme
+    val titleInk = listOf(summary.title.colorStart, summary.title.colorEnd).map {
+        androidx.compose.ui.graphics.lerp(it, colors.onSurface, .55f)
+    }
     val borderBrush = ProfilePresets.getBorderBrush(summary.avatarBorder, summary.level)
     val borderWidth = if (summary.avatarBorder == "border_none") 0.dp else 2.5.dp
 
@@ -206,10 +211,18 @@ private fun MiniHunterProfileCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (glass) Modifier.background(
+                    Brush.linearGradient(
+                        listOf(colors.onSurface.copy(alpha = .10f), colors.primary.copy(alpha = .055f),
+                            colors.surface.copy(alpha = .72f)),
+                    ),
+                ) else Modifier,
+            )
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            containerColor = if (glass) androidx.compose.ui.graphics.Color.Transparent else colors.surfaceContainer
         ),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
@@ -264,9 +277,7 @@ private fun MiniHunterProfileCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = androidx.compose.ui.text.TextStyle(
-                            brush = Brush.horizontalGradient(
-                                listOf(summary.title.colorStart, summary.title.colorEnd)
-                            )
+                            brush = Brush.horizontalGradient(titleInk)
                         )
                     )
                     // Nível Badge
@@ -294,9 +305,7 @@ private fun MiniHunterProfileCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = androidx.compose.ui.text.TextStyle(
-                        brush = Brush.horizontalGradient(
-                            listOf(summary.title.colorStart, summary.title.colorEnd)
-                        )
+                        brush = Brush.horizontalGradient(titleInk)
                     )
                 )
 

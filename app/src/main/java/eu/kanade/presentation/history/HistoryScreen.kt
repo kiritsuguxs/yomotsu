@@ -100,9 +100,14 @@ fun HistoryScreen(
     }
 
     Scaffold(
+        glassHeader = true,
         modifier = Modifier.nestedScroll(nestedScrollConnection),
         topBar = { scrollBehavior ->
-            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.background(
+                if (tachiyomi.presentation.core.components.material.LocalGlassHeader.current) {
+                    androidx.compose.ui.graphics.Color.Transparent
+                } else MaterialTheme.colorScheme.surface,
+            )) {
                 SearchToolbar(
                     titleContent = { AppBarTitle(stringResource(MR.strings.history)) },
                     searchQuery = state.searchQuery,

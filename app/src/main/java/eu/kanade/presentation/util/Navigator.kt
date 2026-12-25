@@ -2,6 +2,11 @@
 
 package eu.kanade.presentation.util
 
+import eu.kanade.domain.ui.UiPreferences
+import tachiyomi.presentation.core.components.material.LocalGlassEnabled
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -68,6 +73,7 @@ fun ScreenTransition(
     modifier: Modifier = Modifier,
     content: ScreenTransitionContent = { it.Content() },
 ) {
+    val glass = androidx.compose.runtime.remember { Injekt.get<UiPreferences>() }.glassEnabled.collectAsState()
     SharedTransitionLayout(modifier = modifier) {
         val shared = this
         AnimatedContent(
@@ -77,7 +83,10 @@ fun ScreenTransition(
         ) { screen ->
             val visibility = this
             navigator.saveableState("transition", screen) {
-                CompositionLocalProvider(LocalCoverMotion provides CoverMotion(shared, visibility)) {
+                CompositionLocalProvider(
+                    LocalCoverMotion provides CoverMotion(shared, visibility),
+                    LocalGlassEnabled provides glass.value,
+                ) {
                     if (screen == HomeScreen) content(screen) else WithEffects { content(screen) }
                 }
             }

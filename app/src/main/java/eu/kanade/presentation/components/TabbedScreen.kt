@@ -58,6 +58,8 @@ fun TabbedScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     Scaffold(
+        glassHeader = true,
+        contentBehindHeader = false,
         modifier = if (nestedScrollConnection != null) Modifier.nestedScroll(nestedScrollConnection) else Modifier,
         topBar = {
             val tab = tabs[state.currentPage]

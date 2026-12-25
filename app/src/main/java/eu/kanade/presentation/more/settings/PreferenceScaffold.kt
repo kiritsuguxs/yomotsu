@@ -15,6 +15,7 @@ fun PreferenceScaffold(
     itemsProvider: @Composable () -> List<Preference>,
 ) {
     Scaffold(
+        glassHeader = true,
         topBar = {
             AppBar(
                 title = stringResource(titleRes),

@@ -168,6 +168,7 @@ fun UpdateScreen(
     }
 
     Scaffold(
+        glassHeader = true,
         modifier = Modifier.nestedScroll(nestedScrollConnection),
         topBar = { scrollBehavior ->
             UpdatesAppBar(
@@ -269,7 +270,11 @@ private fun UpdatesAppBar(
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier = modifier.background(
+                if (tachiyomi.presentation.core.components.material.LocalGlassHeader.current) {
+                    androidx.compose.ui.graphics.Color.Transparent
+                } else MaterialTheme.colorScheme.surface,
+            )) {
         AppBar(
             title = stringResource(MR.strings.label_recent_updates),
             actions = {

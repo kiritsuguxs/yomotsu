@@ -146,6 +146,8 @@ data object LibraryTab : Tab {
         }
 
         Scaffold(
+            glassHeader = true,
+            contentBehindHeader = false,
             modifier = Modifier.nestedScroll(nestedScrollConnection),
             topBar = { scrollBehavior ->
                 val defaultTitleRes = when (selectedMedia) {

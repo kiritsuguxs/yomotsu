@@ -315,6 +315,7 @@ private fun MangaScreenSmallImpl(
     }
 
     Scaffold(
+        glassHeader = true,
         topBar = {
             val selectedChapterCount: Int = remember(chapters) {
                 chapters.count { it.selected }
@@ -616,6 +617,7 @@ fun MangaScreenLargeImpl(
     }
 
     Scaffold(
+        glassHeader = true,
         topBar = {
             val selectedChapterCount = remember(chapters) {
                 chapters.count { it.selected }
