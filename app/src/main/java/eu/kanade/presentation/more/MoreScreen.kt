@@ -52,6 +52,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import eu.kanade.presentation.more.profile.PresetAvatarDisplay
 import eu.kanade.presentation.more.profile.getLocalizedTitleName
+import eu.kanade.presentation.more.profile.profileInk
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.R
@@ -200,9 +201,7 @@ private fun MiniHunterProfileCard(
     val context = LocalContext.current
     val glass = tachiyomi.presentation.core.components.material.LocalGlassEnabled.current
     val colors = MaterialTheme.colorScheme
-    val titleInk = listOf(summary.title.colorStart, summary.title.colorEnd).map {
-        androidx.compose.ui.graphics.lerp(it, colors.onSurface, .55f)
-    }
+    val titleInk = profileInk(summary.title)
     val borderBrush = ProfilePresets.getBorderBrush(summary.avatarBorder, summary.level)
     val borderWidth = if (summary.avatarBorder == "border_none") 0.dp else 2.5.dp
 
@@ -277,7 +276,7 @@ private fun MiniHunterProfileCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = androidx.compose.ui.text.TextStyle(
-                            brush = Brush.horizontalGradient(titleInk)
+                            brush = titleInk
                         )
                     )
                     // Nível Badge
@@ -305,7 +304,7 @@ private fun MiniHunterProfileCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = androidx.compose.ui.text.TextStyle(
-                        brush = Brush.horizontalGradient(titleInk)
+                        brush = titleInk
                     )
                 )
 

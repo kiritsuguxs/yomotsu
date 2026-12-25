@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -338,7 +339,7 @@ fun UserProfileScreen(
                                             Text(
                                                 text = getLocalizedTitleName(title),
                                                 style = androidx.compose.ui.text.TextStyle(
-                                                    brush = Brush.horizontalGradient(colors = listOf(title.colorStart, title.colorEnd))
+                                                    brush = profileInk(title)
                                                 ),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 14.sp,
@@ -1025,7 +1026,7 @@ fun UserProfileScreen(
                     Row(modifier = Modifier.fillMaxWidth().clickable { showNameDialog = true }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = username,
-                            modifier = Modifier.weight(1f, fill = false).sheen(clock),
+                            modifier = Modifier.weight(1f, fill = false).sheen(clock, strength = .12f),
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                             style = androidx.compose.ui.text.TextStyle(brush = profileInk(equippedTitle))
@@ -1037,7 +1038,12 @@ fun UserProfileScreen(
                         text = getLocalizedTitleName(equippedTitle),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.fillMaxWidth().clickable { showTitleDialog = true }.padding(vertical = 4.dp).sheen(clock),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showTitleDialog = true }
+                            .padding(vertical = 4.dp)
+                            .wrapContentWidth()
+                            .sheen(clock, strength = .12f),
                         textAlign = TextAlign.Center,
                         style = androidx.compose.ui.text.TextStyle(brush = profileInk(equippedTitle))
                     )

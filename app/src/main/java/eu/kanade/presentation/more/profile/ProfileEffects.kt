@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.theme.effectClock
@@ -64,8 +65,31 @@ internal fun profileEvents(level: Int, ids: Set<String>): ProfileEvents {
 
 @Composable
 internal fun profileInk(title: YomotsuTitle): Brush {
-    val ink = MaterialTheme.colorScheme.onSurface
-    return Brush.horizontalGradient(listOf(lerp(title.colorStart, ink, .63f), lerp(title.colorEnd, ink, .48f)))
+    val background = MaterialTheme.colorScheme.background
+    return remember(title.colorStart, title.colorEnd, background) {
+        val dark = background.luminance() < .18f
+        val stops = listOf(title.colorStart, title.colorEnd)
+        val adjustPair = if (dark) stops.all { it.luminance() < .10f } else stops.all { it.luminance() > .28f }
+        Brush.horizontalGradient(
+            stops.map { it.adjustTitleContrast(dark, adjustPair) },
+        )
+    }
+}
+
+// Keep vivid stops intact. Shift RGB together so dark saturated colors retain their hue.
+private fun Color.adjustTitleContrast(dark: Boolean, adjustPair: Boolean): Color {
+    val light = luminance()
+    val shift = when {
+        adjustPair -> if (dark) .32f else -.42f
+        dark && light < .10f -> .34f * (1f - light / .10f)
+        !dark && light > .28f -> -.46f * (light - .28f) / .72f
+        else -> return this
+    }
+    return copy(
+        red = (red + shift).coerceIn(0f, 1f),
+        green = (green + shift).coerceIn(0f, 1f),
+        blue = (blue + shift).coerceIn(0f, 1f),
+    )
 }
 
 internal fun Modifier.aura(clock: State<Float>?, color: Color, levelUp: Boolean): Modifier {
@@ -102,7 +126,7 @@ internal fun Modifier.avatarRing(clock: State<Float>?, brush: Brush, visible: Bo
     }
 }
 
-internal fun Modifier.sheen(clock: State<Float>?): Modifier {
+internal fun Modifier.sheen(clock: State<Float>?, strength: Float = .32f): Modifier {
     if (clock == null) return this
     return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
@@ -111,7 +135,7 @@ internal fun Modifier.sheen(clock: State<Float>?): Modifier {
             val x = size.width * (phase * 1.6f - .3f)
             val w = size.width * .24f
             drawRect(
-                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .32f), Color.Transparent), x - w, x + w),
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = strength), Color.Transparent), x - w, x + w),
                 blendMode = BlendMode.SrcAtop,
             )
         }
