@@ -1,5 +1,13 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package eu.kanade.presentation.util
 
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.runtime.CompositionLocalProvider
+import eu.kanade.presentation.theme.WithEffects
+import eu.kanade.tachiyomi.ui.home.HomeScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -60,16 +68,36 @@ fun ScreenTransition(
     modifier: Modifier = Modifier,
     content: ScreenTransitionContent = { it.Content() },
 ) {
-    AnimatedContent(
-        targetState = navigator.lastItem,
-        transitionSpec = transition,
-        modifier = modifier,
-        label = "transition",
-    ) { screen ->
-        navigator.saveableState("transition", screen) {
-            content(screen)
+    SharedTransitionLayout(modifier = modifier) {
+        val shared = this
+        AnimatedContent(
+            targetState = navigator.lastItem,
+            transitionSpec = transition,
+            label = "transition",
+        ) { screen ->
+            val visibility = this
+            navigator.saveableState("transition", screen) {
+                CompositionLocalProvider(LocalCoverMotion provides CoverMotion(shared, visibility)) {
+                    if (screen == HomeScreen) content(screen) else WithEffects { content(screen) }
+                }
+            }
         }
     }
 
     BackHandler(enabled = navigator.canPop, onBack = navigator::pop)
+}
+
+private class CoverMotion(val shared: SharedTransitionScope, val visibility: AnimatedVisibilityScope)
+private val LocalCoverMotion = staticCompositionLocalOf<CoverMotion?> { null }
+
+@Composable
+internal fun Modifier.coverMotion(id: Long): Modifier {
+    val motion = LocalCoverMotion.current ?: return this
+    return with(motion.shared) {
+        this@coverMotion.sharedBounds(
+            rememberSharedContentState("cover-$id"),
+            motion.visibility,
+            boundsTransform = { _, _ -> androidx.compose.animation.core.tween(300) },
+        )
+    }
 }

@@ -18,6 +18,7 @@
 
 package tachiyomi.presentation.core.components.material
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.layout.MutableWindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -115,6 +116,7 @@ fun Scaffold(
 ) {
     // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
+    val backdrop = LocalScreenBackdrop.current
     androidx.compose.material3.Surface(
         modifier = Modifier
             .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
@@ -127,6 +129,7 @@ fun Scaffold(
         color = containerColor,
         contentColor = contentColor,
     ) {
+        backdrop?.invoke()
         ScaffoldLayout(
             fabPosition = floatingActionButtonPosition,
             topBar = { topBar(topBarScrollBehavior) },
@@ -358,3 +361,5 @@ internal class FabPlacement(
 private val FabSpacing = 16.dp
 
 private enum class ScaffoldLayoutContent { TopBar, MainContent, Snackbar, Fab, BottomBar, StartBar }
+
+val LocalScreenBackdrop = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }

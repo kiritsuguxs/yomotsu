@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import eu.kanade.presentation.theme.EffectPicker
 import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -44,6 +45,9 @@ object SettingsAppearanceScreen : SearchableSettings {
 
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
+            Preference.PreferenceItem.CustomPreference(
+                title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.ambient_title),
+            ) { EffectPicker(uiPreferences) },
             getDisplayGroup(uiPreferences = uiPreferences),
         )
     }

@@ -44,6 +44,9 @@ class UiPreferences(
 
     val imagesInDescription: Preference<Boolean> = preferenceStore.getBoolean("pref_render_images_description", true)
 
+    val ambientEffect = preferenceStore.getInt("ambient_effect", 0)
+    val ambientIntensity = preferenceStore.getInt("ambient_intensity", 2)
+
     val panoramaCover: Preference<Boolean> = preferenceStore.getBoolean("pref_panorama_cover", false)
 
     val themeCoverBased: Preference<Boolean> = preferenceStore.getBoolean("pref_theme_cover_based", true)

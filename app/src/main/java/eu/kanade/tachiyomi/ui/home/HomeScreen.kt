@@ -1,5 +1,28 @@
 package eu.kanade.tachiyomi.ui.home
 
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -26,9 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -68,7 +89,6 @@ import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.material.NavigationBar
 import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -82,7 +102,7 @@ object HomeScreen : Screen() {
     private val showBottomNavEvent = Channel<Boolean>()
 
     @Suppress("ConstPropertyName")
-    private const val TabFadeDuration = 200
+    private const val TabFadeDuration = 220
 
     @Suppress("ConstPropertyName")
     private const val TabNavigatorKey = "HomeTabs"
@@ -104,6 +124,9 @@ object HomeScreen : Screen() {
         ) { tabNavigator ->
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
+                val glass = Build.VERSION.SDK_INT >= 31 && !isTabletUi()
+                val layer = if (glass) rememberGraphicsLayer() else null
+                var origin by remember { mutableStateOf(Offset.Zero) }
                 Scaffold(
                     startBar = {
                         if (isTabletUi()) {
@@ -131,27 +154,42 @@ object HomeScreen : Screen() {
                                         .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Surface(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .shadow(
-                                                elevation = 16.dp,
-                                                shape = RoundedCornerShape(32.dp),
-                                                spotColor = Color.Black.copy(alpha = 0.65f),
-                                            )
-                                            .border(
-                                                width = 1.dp,
-                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                                shape = RoundedCornerShape(32.dp),
-                                            ),
-                                        shape = RoundedCornerShape(32.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
-                                        tonalElevation = 8.dp,
+                                    val shape = RoundedCornerShape(34.dp)
+                                    val colors = MaterialTheme.colorScheme
+                                    val active = animateFloatAsState(
+                                        TABS.indexOfFirst { it == tabNavigator.current }.coerceAtLeast(0).toFloat(),
+                                        tween(220), label = "activeTab",
+                                    )
+                                    Box(
+                                        Modifier.fillMaxWidth().height(68.dp).shadow(10.dp, shape).clip(shape)
+                                            .border(1.dp, Brush.verticalGradient(listOf(
+                                                colors.onSurface.copy(alpha = .28f),
+                                                colors.primary.copy(alpha = .16f),
+                                            )), shape),
                                     ) {
+                                        if (layer != null) {
+                                            var at by remember { mutableStateOf(Offset.Zero) }
+                                            Canvas(Modifier.fillMaxSize().onGloballyPositioned { at = it.positionInRoot() }
+                                                .blur(14.dp)) {
+                                                val delta = origin - at
+                                                translate(delta.x, delta.y) { drawLayer(layer) }
+                                            }
+                                        }
                                         Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(68.dp)
+                                            modifier = Modifier.fillMaxSize()
+                                                .drawBehind {
+                                                    drawRect(colors.surface.copy(alpha = if (glass) .72f else .94f))
+                                                    val cell = size.width / TABS.size
+                                                    val index = if (layoutDirection == LayoutDirection.Rtl) {
+                                                        TABS.lastIndex - active.value
+                                                    } else active.value
+                                                    drawRoundRect(
+                                                        colors.primary.copy(alpha = .20f),
+                                                        Offset((index + .07f) * cell, 4.dp.toPx()),
+                                                        Size(cell * .86f, size.height - 8.dp.toPx()),
+                                                        CornerRadius(28.dp.toPx()),
+                                                    )
+                                                }
                                                 .selectableGroup(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -173,7 +211,13 @@ object HomeScreen : Screen() {
                                 // Keep content clear of the NavigationRail on tablets.
                                 start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
                             )
-                            .consumeWindowInsets(contentPadding),
+                            .consumeWindowInsets(contentPadding)
+                            .then(if (layer == null) Modifier else Modifier
+                                .onGloballyPositioned { origin = it.positionInRoot() }
+                                .drawWithContent {
+                                    layer.record { this@drawWithContent.drawContent() }
+                                    drawLayer(layer)
+                                }),
                     ) {
                         AnimatedContent(
                             targetState = tabNavigator.current,
@@ -184,7 +228,7 @@ object HomeScreen : Screen() {
                             label = "tabContent",
                         ) {
                             tabNavigator.saveableState(key = "currentTab", it) {
-                                it.Content()
+                                eu.kanade.presentation.theme.WithEffects { it.Content() }
                             }
                         }
                     }
@@ -240,6 +284,8 @@ object HomeScreen : Screen() {
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
         NavigationBarItem(
+            colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent,
+                selectedIconColor = MaterialTheme.colorScheme.primary),
             selected = selected,
             onClick = {
                 if (!selected) {

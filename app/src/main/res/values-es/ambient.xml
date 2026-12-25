@@ -1,0 +1,20 @@
+<resources>
+    <string name="ambient_title">Efectos de fondo</string>
+    <string-array name="ambient_names">
+        <item>Desactivado</item>
+        <item>Nieve</item>
+        <item>Sakura</item>
+        <item>Aurora</item>
+        <item>Luciérnagas</item>
+        <item>Lluvia</item>
+        <item>Estrellas fugaces</item>
+        <item>Brasas</item>
+        <item>Fuegos artificiales</item>
+    </string-array>
+    <string name="ambient_strength">Intensidad</string>
+    <string-array name="ambient_levels">
+        <item>Baja</item>
+        <item>Media</item>
+        <item>Alta</item>
+    </string-array>
+</resources>

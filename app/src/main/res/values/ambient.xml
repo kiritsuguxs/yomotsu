@@ -1,0 +1,20 @@
+<resources>
+    <string name="ambient_title">Background effects</string>
+    <string-array name="ambient_names">
+        <item>Off</item>
+        <item>Snow</item>
+        <item>Sakura</item>
+        <item>Aurora</item>
+        <item>Fireflies</item>
+        <item>Rain</item>
+        <item>Shooting stars</item>
+        <item>Embers</item>
+        <item>Fireworks</item>
+    </string-array>
+    <string name="ambient_strength">Intensity</string>
+    <string-array name="ambient_levels">
+        <item>Low</item>
+        <item>Medium</item>
+        <item>High</item>
+    </string-array>
+</resources>

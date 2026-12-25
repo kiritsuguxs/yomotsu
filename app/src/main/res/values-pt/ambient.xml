@@ -1,0 +1,20 @@
+<resources>
+    <string name="ambient_title">Efeitos de fundo</string>
+    <string-array name="ambient_names">
+        <item>Desativado</item>
+        <item>Neve</item>
+        <item>Sakura</item>
+        <item>Aurora</item>
+        <item>Vagalumes</item>
+        <item>Chuva</item>
+        <item>Estrelas cadentes</item>
+        <item>Brasas</item>
+        <item>Fogos</item>
+    </string-array>
+    <string name="ambient_strength">Intensidade</string>
+    <string-array name="ambient_levels">
+        <item>Baixa</item>
+        <item>Média</item>
+        <item>Alta</item>
+    </string-array>
+</resources>
