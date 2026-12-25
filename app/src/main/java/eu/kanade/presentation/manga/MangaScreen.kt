@@ -22,20 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
-import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import eu.kanade.presentation.manga.components.NovelQueueDialog
+import eu.kanade.presentation.manga.components.WorkActionButton
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -388,30 +383,19 @@ private fun MangaScreenSmallImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = remember(chapters) {
+            val isFABVisible = remember(chapters, isAnySelected) {
                 chapters.fastAny { !it.chapter.read } && !isAnySelected
             }
-            SmallExtendedFloatingActionButton(
-                shape = androidx.compose.foundation.shape.CircleShape,
-                text = {
-                    val isReading = remember(state.chapters) {
-                        state.chapters.fastAny { it.chapter.read }
-                    }
-                    Text(
-                        text = if (state.isAnime) {
-                            stringResource(AYMR.strings.action_watch)
-                        } else {
-                            stringResource(if (isReading) MR.strings.action_resume else MR.strings.action_start)
-                        },
-                    )
+            val isReading = remember(state.chapters) { state.chapters.fastAny { it.chapter.read } }
+            WorkActionButton(
+                label = if (state.isAnime) {
+                    stringResource(AYMR.strings.action_watch)
+                } else {
+                    stringResource(if (isReading) MR.strings.action_resume else MR.strings.action_start)
                 },
-                icon = { Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null) },
                 onClick = onContinueReading,
                 expanded = chapterListState.shouldExpandFAB(),
-                modifier = Modifier.animateFloatingActionButton(
-                    visible = isFABVisible,
-                    alignment = Alignment.BottomEnd,
-                ),
+                visible = isFABVisible,
             )
         },
     ) { contentPadding ->
@@ -688,32 +672,19 @@ fun MangaScreenLargeImpl(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            val isFABVisible = remember(chapters) {
+            val isFABVisible = remember(chapters, isAnySelected) {
                 chapters.fastAny { !it.chapter.read } && !isAnySelected
             }
-            SmallExtendedFloatingActionButton(
-                shape = androidx.compose.foundation.shape.CircleShape,
-                text = {
-                    val isReading = remember(state.chapters) {
-                        state.chapters.fastAny { it.chapter.read }
-                    }
-                    Text(
-                        text = if (state.isAnime) {
-                            stringResource(AYMR.strings.action_watch)
-                        } else {
-                            stringResource(
-                                if (isReading) MR.strings.action_resume else MR.strings.action_start,
-                            )
-                        },
-                    )
+            val isReading = remember(state.chapters) { state.chapters.fastAny { it.chapter.read } }
+            WorkActionButton(
+                label = if (state.isAnime) {
+                    stringResource(AYMR.strings.action_watch)
+                } else {
+                    stringResource(if (isReading) MR.strings.action_resume else MR.strings.action_start)
                 },
-                icon = { Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null) },
                 onClick = onContinueReading,
                 expanded = chapterListState.shouldExpandFAB(),
-                modifier = Modifier.animateFloatingActionButton(
-                    visible = isFABVisible,
-                    alignment = Alignment.BottomEnd,
-                ),
+                visible = isFABVisible,
             )
         },
     ) { contentPadding ->

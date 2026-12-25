@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -202,7 +203,11 @@ fun Scaffold(
             },
             snackbar = snackbarHost,
             contentWindowInsets = remainingWindowInsets,
-            fab = floatingActionButton,
+            fab = {
+                CompositionLocalProvider(LocalFabBackdrop provides layer) {
+                    floatingActionButton()
+                }
+            },
         )
     }
 }
@@ -429,4 +434,6 @@ private enum class ScaffoldLayoutContent { TopBar, MainContent, Snackbar, Fab, B
 val LocalScreenBackdrop = staticCompositionLocalOf<(@Composable () -> Unit)?> { null }
 
 val LocalGlassEnabled = staticCompositionLocalOf { false }
+// Only the FAB may sample the recorded body. Never draw this layer into itself.
+val LocalFabBackdrop = staticCompositionLocalOf<GraphicsLayer?> { null }
 val LocalGlassHeader = staticCompositionLocalOf { false }

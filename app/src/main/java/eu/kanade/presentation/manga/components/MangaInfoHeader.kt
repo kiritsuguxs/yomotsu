@@ -20,6 +20,7 @@ import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -780,19 +781,39 @@ private fun TagsChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val glass = LocalGlassEnabled.current
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(50)
+    val interactions = remember { MutableInteractionSource() }
+    val capsule = modifier.glassPress(interactions)
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         SuggestionChip(
-            modifier = modifier,
+            modifier = if (glass) capsule.background(
+                Brush.verticalGradient(
+                    listOf(
+                        colors.onSurface.copy(alpha = .13f),
+                        colors.onSurface.copy(alpha = .065f),
+                        colors.primary.copy(alpha = .08f),
+                    ),
+                ),
+                shape,
+            ) else capsule,
+            interactionSource = interactions,
             onClick = onClick,
             label = { Text(text = text, style = MaterialTheme.typography.bodySmall) },
-            shape = RoundedCornerShape(50),
+            shape = shape,
             colors = SuggestionChipDefaults.suggestionChipColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                containerColor = if (glass) Color.Transparent else colors.surfaceVariant.copy(alpha = .45f),
+                labelColor = colors.onSurfaceVariant,
             ),
-            border = SuggestionChipDefaults.suggestionChipBorder(
+            border = if (glass) BorderStroke(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(colors.onSurface.copy(alpha = .26f), Color.Transparent, colors.primary.copy(alpha = .22f)),
+                ),
+            ) else SuggestionChipDefaults.suggestionChipBorder(
                 enabled = true,
-                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                borderColor = colors.outlineVariant.copy(alpha = .35f),
             ),
         )
     }
@@ -824,9 +845,11 @@ private fun RowScope.MangaActionButton(
         MaterialTheme.colorScheme.onSurface.copy(alpha = .18f)
     }
 
+    val interactions = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f).glassPress(interactions),
+        interactionSource = interactions,
         onLongClick = onLongClick,
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
