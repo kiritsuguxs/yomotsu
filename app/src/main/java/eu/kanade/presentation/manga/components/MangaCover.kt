@@ -61,8 +61,8 @@ enum class MangaCover(val ratio: Float) {
                         Modifier
                     },
                 ),
-            contentScale = ContentScale.Crop,
-            alignment = if (this == Panorama) androidx.compose.ui.BiasAlignment(0f, -.45f) else androidx.compose.ui.Alignment.Center,
+            // Preserve the full jacket in the legacy 16:9 frame, including both title bands.
+            contentScale = if (this == Panorama) ContentScale.FillBounds else ContentScale.Crop,
         )
     }
 }
