@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,16 +62,19 @@ fun PreferenceScreen(
                             PreferenceGroupHeader(title = preference.title)
                         }
                     }
-                    items(preference.preferenceItems) { item ->
-                        PreferenceItem(
-                            item = item,
-                            highlightKey = highlightKey,
-                        )
+                    itemsIndexed(preference.preferenceItems) { index, item ->
+                        val top = if (index == 0) 20.dp else 4.dp
+                        val bottom = if (index == preference.preferenceItems.lastIndex) 20.dp else 4.dp
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
+                                    RoundedCornerShape(top, top, bottom, bottom)),
+                        ) {
+                            PreferenceItem(item = item, highlightKey = highlightKey)
+                        }
                     }
                     item {
-                        if (i < items.lastIndex) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                        }
+                        if (i < items.lastIndex) Spacer(modifier = Modifier.height(12.dp))
                     }
                 }
 

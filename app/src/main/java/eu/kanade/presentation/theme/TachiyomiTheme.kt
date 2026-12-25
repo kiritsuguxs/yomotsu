@@ -105,15 +105,16 @@ private fun BaseTachiyomiTheme(
 ) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
+    val palette = remember(appTheme, isDark, isAmoled) {
+        getThemeColorScheme(context, appTheme, isDark, isAmoled)
+    }
     MaterialExpressiveTheme(
-        colorScheme = remember(appTheme, isDark, isAmoled) {
-            getThemeColorScheme(
-                context = context,
-                appTheme = appTheme,
-                isDark = isDark,
-                isAmoled = isAmoled,
-            )
-        },
+        colorScheme = palette.copy(
+            primary = androidx.compose.animation.animateColorAsState(palette.primary, androidx.compose.animation.core.tween(350)).value,
+            primaryContainer = androidx.compose.animation.animateColorAsState(palette.primaryContainer, androidx.compose.animation.core.tween(350)).value,
+            surface = androidx.compose.animation.animateColorAsState(palette.surface, androidx.compose.animation.core.tween(350)).value,
+            background = androidx.compose.animation.animateColorAsState(palette.background, androidx.compose.animation.core.tween(350)).value,
+        ),
         content = content,
     )
 }

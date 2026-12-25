@@ -138,12 +138,11 @@ fun AppThemePreviewItem(
             .fillMaxWidth()
             .aspectRatio(9f / 16f)
             .border(
-                width = 4.dp,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    DividerDefaults.color
-                },
+                width = 3.dp,
+                color = androidx.compose.animation.animateColorAsState(
+                    if (selected) MaterialTheme.colorScheme.primary else DividerDefaults.color,
+                    androidx.compose.animation.core.tween(220), label = "themeOutline",
+                ).value,
                 shape = RoundedCornerShape(17.dp),
             )
             .padding(4.dp)
@@ -184,32 +183,15 @@ fun AppThemePreviewItem(
             }
         }
 
-        // Cover
-        Box(
-            modifier = Modifier
-                .padding(start = 8.dp, top = 2.dp)
-                .background(
-                    color = DividerDefaults.color,
-                    shape = MaterialTheme.shapes.small,
-                )
-                .fillMaxWidth(0.5f)
-                .aspectRatio(MangaCover.Book.ratio),
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(4.dp)
-                    .size(width = 38.dp, height = 20.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary,
-                                MaterialTheme.colorScheme.tertiary,
-                            ),
-                        ),
-                    ),
-            )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 7.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            val scheme = MaterialTheme.colorScheme
+            listOf(scheme.primary, scheme.secondary, scheme.tertiary).forEach { tint ->
+                Box(Modifier.weight(1f).aspectRatio(MangaCover.Book.ratio)
+                    .clip(RoundedCornerShape(5.dp)).background(Brush.verticalGradient(
+                        listOf(tint.copy(alpha = .9f), tint.copy(alpha = .22f)),
+                    )))
+            }
         }
 
         // Bottom bar
