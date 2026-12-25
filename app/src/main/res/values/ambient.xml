@@ -1,4 +1,5 @@
 <resources>
+    <string name="profile_motion_enabled">Profile animations</string>
     <string name="glass_enabled">Glass effect</string>
     <string name="glass_summary">Translucent headers, navigation and action buttons</string>
     <string name="ambient_title">Background effects</string>

@@ -53,7 +53,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import eu.kanade.presentation.components.SectionTab
+import tachiyomi.presentation.core.components.material.LocalGlassEnabled
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -876,385 +881,370 @@ fun UserProfileScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(MR.strings.label_yomotsu_profile)) },
-                navigationIcon = {
-                    IconButton(onClick = navigateUp) { Icon(Icons.Outlined.ArrowBack, contentDescription = stringResource(MR.strings.action_bar_up_description)) }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        }
-    ) { contentPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-                .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            // BANNER E AVATAR
-            item {
-                Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
-                    // BANNER
-                    Box(modifier = Modifier.fillMaxWidth().height(220.dp).clickable { showBannerDialog = true }) {
-                        if (bannerType == "custom" && bannerUri != null) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(if (bannerUri.startsWith("content://") || bannerUri.startsWith("file://")) Uri.parse(bannerUri) else File(bannerUri))
-                                    .crossfade(true)
-                                    .build(),
-                                contentDescription = "Banner",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            val presetBanner = ProfilePresets.getPresetBanner(bannerPreset)
-                            if (presetBanner.drawableRes != null) {
-                                AsyncImage(
-                                    model = presetBanner.drawableRes,
-                                    contentDescription = presetBanner.name,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
-                                            )
+    val profileList = rememberLazyListState()
+    val clock = profileClock()
+    val events = profileEvents(currentLevel, unlockedAchievements.map { it.id }.toSet())
+    val pending = remember(events) { events.trophies.toMutableSet() }
+    CompositionLocalProvider(LocalProfileClock provides clock) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(MR.strings.label_yomotsu_profile)) },
+                    navigationIcon = {
+                        IconButton(onClick = navigateUp) { Icon(Icons.Outlined.ArrowBack, contentDescription = stringResource(MR.strings.action_bar_up_description)) }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                )
+            }
+        ) { contentPadding ->
+            LazyColumn(
+                state = profileList,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .background(MaterialTheme.colorScheme.background),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
+                // BANNER E AVATAR
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                        // BANNER
+                        val fade = MaterialTheme.colorScheme.background
+                        Box(modifier = Modifier.fillMaxWidth().height(220.dp).clipToBounds().clickable { showBannerDialog = true }) {
+                            Box(Modifier.fillMaxSize().graphicsLayer {
+                                translationY = if (clock != null && profileList.firstVisibleItemIndex == 0) {
+                                    profileList.firstVisibleItemScrollOffset * .26f
+                                } else 0f
+                            }) {
+                                if (bannerType == "custom" && bannerUri != null) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(if (bannerUri.startsWith("content://") || bannerUri.startsWith("file://")) Uri.parse(bannerUri) else File(bannerUri))
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = "Banner",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    val presetBanner = ProfilePresets.getPresetBanner(bannerPreset)
+                                    if (presetBanner.drawableRes != null) {
+                                        AsyncImage(
+                                            model = presetBanner.drawableRes,
+                                            contentDescription = presetBanner.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
                                         )
-                                )
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Brush.horizontalGradient(presetBanner.gradient))
-                                )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
+                                                    )
+                                                )
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Brush.horizontalGradient(presetBanner.gradient))
+                                        )
+                                    }
+                                }
+                            }
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, .48f to Color.Transparent, 1f to fade)))
+                            IconButton(
+                                onClick = { showBannerDialog = true },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = stringResource(MR.strings.profile_edit_banner), tint = Color.White.copy(alpha = 0.7f))
                             }
                         }
-                        IconButton(
-                            onClick = { showBannerDialog = true },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+
+                        // AVATAR COM BORDA PERSONALIZADA
+                        val borderBrush = ProfilePresets.getBorderBrush(avatarBorder, currentLevel)
+
+                        Box(
+                            modifier = Modifier
+                                .size(120.dp)
+                                .align(Alignment.BottomCenter)
+                                .aura(clock, equippedTitle.colorEnd, events.levelUp)
                         ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(MR.strings.profile_edit_banner), tint = Color.White.copy(alpha = 0.7f))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .avatarRing(clock, borderBrush, avatarBorder != "border_none")
+                                    .clickable { showAvatarDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (avatarType == "custom" && avatarUri != null) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(if (avatarUri.startsWith("content://") || avatarUri.startsWith("file://")) Uri.parse(avatarUri) else File(avatarUri))
+                                            .crossfade(true)
+                                            .build(),
+                                        contentDescription = "Avatar",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    val presetAvatar = ProfilePresets.getPresetAvatar(avatarPreset)
+                                    PresetAvatarDisplay(preset = presetAvatar, modifier = Modifier.fillMaxSize())
+                                }
+                            }
+
+                            // Botão de atalho para editar a borda / moldura
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                                    .clickable { showBorderDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Shield,
+                                    contentDescription = stringResource(MR.strings.profile_action_change_border),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
-                    // AVATAR COM BORDA PERSONALIZADA
-                    val borderBrush = ProfilePresets.getBorderBrush(avatarBorder, currentLevel)
-                    val borderWidth = if (avatarBorder == "border_none") 0.dp else 4.dp
-                    Box(
+                // NOME E TÍTULO
+                item {
+                    Row(modifier = Modifier.fillMaxWidth().clickable { showNameDialog = true }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = username,
+                            modifier = Modifier.weight(1f, fill = false).sheen(clock),
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = androidx.compose.ui.text.TextStyle(brush = profileInk(equippedTitle))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(Icons.Outlined.Edit, contentDescription = stringResource(MR.strings.profile_edit_name), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(
+                        text = getLocalizedTitleName(equippedTitle),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.fillMaxWidth().clickable { showTitleDialog = true }.padding(vertical = 4.dp).sheen(clock),
+                        textAlign = TextAlign.Center,
+                        style = androidx.compose.ui.text.TextStyle(brush = profileInk(equippedTitle))
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+
+                // BARRA DE XP
+                item {
+                    val isMaxLevel = currentLevel >= YomotsuLevelManager.MAX_LEVEL
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(stringResource(MR.strings.profile_level, currentLevel), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = if (isMaxLevel) "MAX" else stringResource(MR.strings.profile_level, currentLevel + 1),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val fill = entryFraction()
+                        LinearProgressIndicator(
+                            progress = { fill.value * (if (isMaxLevel) 1f else progress.coerceIn(0f, 1f)) },
+                            modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50)).sheen(clock),
+                            color = equippedTitle.colorEnd,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = if (isMaxLevel) "$totalXp XP (MAX)" else "$totalXp / $nextLevelXp XP",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+
+                // ESTATÍSTICAS COMPLETAS (MANGÁ, ANIME, OFFLINE E TEMPO)
+                item {
+                    Column(
                         modifier = Modifier
-                            .size(120.dp)
-                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .border(borderWidth, borderBrush, CircleShape)
-                                .clickable { showAvatarDialog = true },
-                            contentAlignment = Alignment.Center
+                        // Linha 1: Mangá vs Anime (Progresso de Leitura e Reprodução)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (avatarType == "custom" && avatarUri != null) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(if (avatarUri.startsWith("content://") || avatarUri.startsWith("file://")) Uri.parse(avatarUri) else File(avatarUri))
-                                        .crossfade(true)
-                                        .build(),
-                                    contentDescription = "Avatar",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                val presetAvatar = ProfilePresets.getPresetAvatar(avatarPreset)
-                                PresetAvatarDisplay(preset = presetAvatar, modifier = Modifier.fillMaxSize())
-                            }
+                            val mangaValue = if (totalChapters > 0) "$totalChaptersRead / $totalChapters" else totalChaptersRead.toString()
+                            StatBox(
+                                icon = Icons.Outlined.MenuBook,
+                                value = mangaValue,
+                                label = stringResource(MR.strings.profile_stat_read),
+                                subtitle = "$totalMangas Mangás • $totalNovels Novels",
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            val animeValue = if (totalEpisodes > 0) "$totalEpisodesWatched / $totalEpisodes" else totalEpisodesWatched.toString()
+                            StatBox(
+                                icon = Icons.Outlined.PlayCircleOutline,
+                                value = animeValue,
+                                label = stringResource(MR.strings.profile_stat_episodes_watched),
+                                subtitle = "$totalAnimes " + stringResource(MR.strings.profile_stat_animes_in_library),
+                                modifier = Modifier.weight(1f)
+                            )
                         }
 
-                        // Botão de atalho para editar a borda / moldura
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
-                                .clickable { showBorderDialog = true },
-                            contentAlignment = Alignment.Center
+                        // Linha 2: Tempo Lido vs Tempo Assistido (Dias e Horas do Mihon)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                Icons.Outlined.Shield,
-                                contentDescription = stringResource(MR.strings.profile_action_change_border),
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.primary
+                            StatBox(
+                                icon = Icons.Outlined.Schedule,
+                                value = totalReadDurationMs.milliseconds.toDurationString(context, fallback = "0m"),
+                                label = stringResource(MR.strings.profile_stat_time_read),
+                                subtitle = stringResource(MR.strings.label_read_duration),
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatBox(
+                                icon = Icons.Outlined.Timer,
+                                value = totalWatchDurationMs.milliseconds.toDurationString(context, fallback = "0m"),
+                                label = stringResource(MR.strings.profile_stat_time_watched),
+                                subtitle = stringResource(MR.strings.profile_stat_time_watched_sub),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Linha 3: Armazenamento Offline vs Obras Concluídas
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StatBox(
+                                icon = Icons.Outlined.CloudDownload,
+                                value = totalDownloads.toString(),
+                                label = stringResource(MR.strings.label_downloaded),
+                                subtitle = "M: $mangaDownloads | N: $novelDownloads | A: $animeDownloads",
+                                modifier = Modifier.weight(1f)
+                            )
+                            val totalCompleted = completedMangas + completedNovels + completedAnimes
+                            StatBox(
+                                icon = Icons.Outlined.DoneAll,
+                                value = totalCompleted.toString(),
+                                label = stringResource(MR.strings.label_completed_titles),
+                                subtitle = "M: $completedMangas | N: $completedNovels | A: $completedAnimes",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Linha 4: Rastreamento & Avaliação Média (AniList / Trackers)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val notApplicable = stringResource(MR.strings.not_applicable)
+                            val meanScoreStr = if (trackedTitleCount > 0 && !meanScore.isNaN()) {
+                                "%.2f ★".format(Locale.ENGLISH, meanScore)
+                            } else {
+                                notApplicable
+                            }
+                            val trackerSub = if (trackerCount > 0 && trackerNames.isNotBlank()) {
+                                trackerNames
+                            } else {
+                                stringResource(MR.strings.profile_stat_no_trackers)
+                            }
+
+                            StatBox(
+                                icon = Icons.Outlined.Sync,
+                                value = trackedTitleCount.toString(),
+                                label = stringResource(MR.strings.label_tracked_titles),
+                                subtitle = trackerSub,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatBox(
+                                icon = Icons.Outlined.Star,
+                                value = meanScoreStr,
+                                label = stringResource(MR.strings.label_mean_score),
+                                subtitle = if (meanScore.isNaN()) stringResource(MR.strings.label_tracker_section) else stringResource(MR.strings.profile_stat_mean_score_sub),
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(28.dp))
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
 
-            // NOME E TÍTULO
-            item {
-                Row(modifier = Modifier.fillMaxWidth().clickable { showNameDialog = true }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                // TÍTULO CONQUISTAS E FILTROS DE CATEGORIA
+                item {
+                    val totalAchievements = unlockedAchievements.size + lockedAchievements.size
                     Text(
-                        text = username,
-                        fontSize = 24.sp,
+                        text = stringResource(MR.strings.profile_trophy_room, unlockedAchievements.size, totalAchievements),
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        style = androidx.compose.ui.text.TextStyle(brush = Brush.horizontalGradient(colors = listOf(equippedTitle.colorStart, equippedTitle.colorEnd)))
+                        modifier = Modifier.padding(horizontal = 24.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(Icons.Outlined.Edit, contentDescription = stringResource(MR.strings.profile_edit_name), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(
-                    text = getLocalizedTitleName(equippedTitle),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.fillMaxWidth().clickable { showTitleDialog = true }.padding(vertical = 4.dp),
-                    textAlign = TextAlign.Center,
-                    style = androidx.compose.ui.text.TextStyle(brush = Brush.horizontalGradient(colors = listOf(equippedTitle.colorStart, equippedTitle.colorEnd)))
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-            }
+                    Spacer(modifier = Modifier.height(12.dp))
 
-            // BARRA DE XP
-            item {
-                val isMaxLevel = currentLevel >= YomotsuLevelManager.MAX_LEVEL
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(MR.strings.profile_level, currentLevel), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = if (isMaxLevel) "MAX" else stringResource(MR.strings.profile_level, currentLevel + 1),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { if (isMaxLevel) 1f else progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50)),
-                        color = equippedTitle.colorEnd,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    val filters = listOf(
+                        null to stringResource(MR.strings.profile_category_all),
+                        AchievementCategory.ANIME to stringResource(MR.strings.profile_category_anime),
+                        AchievementCategory.READING to stringResource(MR.strings.profile_category_manga),
+                        AchievementCategory.NOVEL to stringResource(ATMR.strings.novels),
+                        AchievementCategory.COLLECTION to stringResource(MR.strings.profile_category_collection),
+                        AchievementCategory.DOWNLOADS to stringResource(MR.strings.profile_category_downloads),
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (isMaxLevel) "$totalXp XP (MAX)" else "$totalXp / $nextLevelXp XP",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-                Spacer(modifier = Modifier.height(24.dp))
-            }
-
-            // ESTATÍSTICAS COMPLETAS (MANGÁ, ANIME, OFFLINE E TEMPO)
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Linha 1: Mangá vs Anime (Progresso de Leitura e Reprodução)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    androidx.compose.material3.ScrollableTabRow(
+                        selectedTabIndex = filters.indexOfFirst { it.first == selectedCategory }.coerceAtLeast(0),
+                        containerColor = Color.Transparent,
+                        edgePadding = 16.dp,
+                        indicator = {},
+                        divider = {},
                     ) {
-                        val mangaValue = if (totalChapters > 0) "$totalChaptersRead / $totalChapters" else totalChaptersRead.toString()
-                        StatBox(
-                            icon = Icons.Outlined.MenuBook,
-                            value = mangaValue,
-                            label = stringResource(MR.strings.profile_stat_read),
-                            subtitle = "$totalMangas Mangás • $totalNovels Novels",
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        val animeValue = if (totalEpisodes > 0) "$totalEpisodesWatched / $totalEpisodes" else totalEpisodesWatched.toString()
-                        StatBox(
-                            icon = Icons.Outlined.PlayCircleOutline,
-                            value = animeValue,
-                            label = stringResource(MR.strings.profile_stat_episodes_watched),
-                            subtitle = "$totalAnimes " + stringResource(MR.strings.profile_stat_animes_in_library),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Linha 2: Tempo Lido vs Tempo Assistido (Dias e Horas do Mihon)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StatBox(
-                            icon = Icons.Outlined.Schedule,
-                            value = totalReadDurationMs.milliseconds.toDurationString(context, fallback = "0m"),
-                            label = stringResource(MR.strings.profile_stat_time_read),
-                            subtitle = stringResource(MR.strings.label_read_duration),
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatBox(
-                            icon = Icons.Outlined.Timer,
-                            value = totalWatchDurationMs.milliseconds.toDurationString(context, fallback = "0m"),
-                            label = stringResource(MR.strings.profile_stat_time_watched),
-                            subtitle = stringResource(MR.strings.profile_stat_time_watched_sub),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Linha 3: Armazenamento Offline vs Obras Concluídas
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        StatBox(
-                            icon = Icons.Outlined.CloudDownload,
-                            value = totalDownloads.toString(),
-                            label = stringResource(MR.strings.label_downloaded),
-                            subtitle = "M: $mangaDownloads | N: $novelDownloads | A: $animeDownloads",
-                            modifier = Modifier.weight(1f)
-                        )
-                        val totalCompleted = completedMangas + completedNovels + completedAnimes
-                        StatBox(
-                            icon = Icons.Outlined.DoneAll,
-                            value = totalCompleted.toString(),
-                            label = stringResource(MR.strings.label_completed_titles),
-                            subtitle = "M: $completedMangas | N: $completedNovels | A: $completedAnimes",
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // Linha 4: Rastreamento & Avaliação Média (AniList / Trackers)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        val notApplicable = stringResource(MR.strings.not_applicable)
-                        val meanScoreStr = if (trackedTitleCount > 0 && !meanScore.isNaN()) {
-                            "%.2f ★".format(Locale.ENGLISH, meanScore)
-                        } else {
-                            notApplicable
+                        filters.forEach { (category, label) ->
+                            SectionTab(label, null, selectedCategory == category) { selectedCategory = category }
                         }
-                        val trackerSub = if (trackerCount > 0 && trackerNames.isNotBlank()) {
-                            trackerNames
-                        } else {
-                            stringResource(MR.strings.profile_stat_no_trackers)
-                        }
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
 
-                        StatBox(
-                            icon = Icons.Outlined.Sync,
-                            value = trackedTitleCount.toString(),
-                            label = stringResource(MR.strings.label_tracked_titles),
-                            subtitle = trackerSub,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatBox(
-                            icon = Icons.Outlined.Star,
-                            value = meanScoreStr,
-                            label = stringResource(MR.strings.label_mean_score),
-                            subtitle = if (meanScore.isNaN()) stringResource(MR.strings.label_tracker_section) else stringResource(MR.strings.profile_stat_mean_score_sub),
-                            modifier = Modifier.weight(1f)
-                        )
+                // LISTA FILTRADA DE CONQUISTAS
+                val displayUnlocked = if (selectedCategory == null) {
+                    unlockedAchievements
+                } else {
+                    unlockedAchievements.filter { it.category == selectedCategory }
+                }
+                val displayLocked = if (selectedCategory == null) {
+                    lockedAchievements
+                } else {
+                    lockedAchievements.filter { it.category == selectedCategory }
+                }
+
+                // CONQUISTAS DESBLOQUEADAS
+                items(displayUnlocked, key = { it.id }) { achievement ->
+                    val fresh = remember(pending, achievement.id) { clock != null && achievement.id in pending }
+                    androidx.compose.runtime.LaunchedEffect(pending, achievement.id) { pending.remove(achievement.id) }
+                    Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                        AchievementItem(achievement, isUnlocked = true, stats = achievementStats, fresh = fresh)
                     }
                 }
-                Spacer(modifier = Modifier.height(28.dp))
-            }
 
-            // TÍTULO CONQUISTAS E FILTROS DE CATEGORIA
-            item {
-                val totalAchievements = unlockedAchievements.size + lockedAchievements.size
-                Text(
-                    text = stringResource(MR.strings.profile_trophy_room, unlockedAchievements.size, totalAchievements),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == null,
-                            onClick = { selectedCategory = null },
-                            label = { Text(stringResource(MR.strings.profile_category_all)) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
+                // CONQUISTAS BLOQUEADAS
+                items(displayLocked) { achievement ->
+                    Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                        AchievementItem(achievement, isUnlocked = false, stats = achievementStats)
                     }
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == AchievementCategory.ANIME,
-                            onClick = { selectedCategory = AchievementCategory.ANIME },
-                            label = { Text("🍿 " + stringResource(MR.strings.profile_category_anime)) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == AchievementCategory.READING,
-                            onClick = { selectedCategory = AchievementCategory.READING },
-                            label = { Text("📖 " + stringResource(MR.strings.profile_category_manga)) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == AchievementCategory.NOVEL,
-                            onClick = { selectedCategory = AchievementCategory.NOVEL },
-                            label = { Text("📝 " + stringResource(ATMR.strings.novels)) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == AchievementCategory.COLLECTION,
-                            onClick = { selectedCategory = AchievementCategory.COLLECTION },
-                            label = { Text("📚 " + stringResource(MR.strings.profile_category_collection)) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = selectedCategory == AchievementCategory.DOWNLOADS,
-                            onClick = { selectedCategory = AchievementCategory.DOWNLOADS },
-                            label = { Text("📥 " + stringResource(MR.strings.profile_category_downloads)) },
-                            colors = FilterChipDefaults.filterChipColors()
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            // LISTA FILTRADA DE CONQUISTAS
-            val displayUnlocked = if (selectedCategory == null) {
-                unlockedAchievements
-            } else {
-                unlockedAchievements.filter { it.category == selectedCategory }
-            }
-            val displayLocked = if (selectedCategory == null) {
-                lockedAchievements
-            } else {
-                lockedAchievements.filter { it.category == selectedCategory }
-            }
-
-            // CONQUISTAS DESBLOQUEADAS
-            items(displayUnlocked) { achievement ->
-                Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    AchievementItem(achievement, isUnlocked = true, stats = achievementStats)
-                }
-            }
-
-            // CONQUISTAS BLOQUEADAS
-            items(displayLocked) { achievement ->
-                Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    AchievementItem(achievement, isUnlocked = false, stats = achievementStats)
                 }
             }
         }
@@ -1301,6 +1291,10 @@ fun StatBox(
     Card(
         modifier = modifier
             .height(102.dp)
+            .then(if (LocalGlassEnabled.current) Modifier.background(
+                Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .14f), Color.Transparent)),
+                RoundedCornerShape(12.dp),
+            ) else Modifier)
             .border(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
@@ -1319,7 +1313,7 @@ fun StatBox(
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = value,
+                text = countedValue(value),
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
                 maxLines = 1,
@@ -1350,7 +1344,7 @@ fun StatBox(
 }
 
 @Composable
-fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats: AchievementStats) {
+fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats: AchievementStats, fresh: Boolean = false) {
     val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isUnlocked) 0.1f else 0.05f)
     val contentColor = if (isUnlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val icon = if (isUnlocked) achievement.category.icon else Icons.Outlined.Lock
@@ -1360,7 +1354,18 @@ fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats:
     val (currentProgress, targetProgress) = achievement.progress(stats)
     val progressFraction = currentProgress.toFloat() / targetProgress.coerceAtLeast(1)
 
-    val modifier = Modifier.fillMaxWidth()
+    val reveal = if (fresh) entryFraction() else null
+    val modifier = Modifier.fillMaxWidth().then(if (reveal == null) Modifier else Modifier.graphicsLayer {
+        val fraction = reveal.value
+        scaleX = .94f + .06f * fraction
+        scaleY = scaleX
+        alpha = .4f + .6f * fraction
+    }).then(
+        if (isUnlocked) Modifier.background(
+            Brush.horizontalGradient(listOf(achievement.tier.color.copy(alpha = .16f), Color.Transparent)),
+            MaterialTheme.shapes.medium,
+        ) else Modifier,
+    )
 
     if (isUnlocked && achievement.tier.isGradient) {
         // Conquistas Hardcore (Tier Rubi) com borda gradiente neon!

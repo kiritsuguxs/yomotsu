@@ -44,6 +44,7 @@ class UiPreferences(
 
     val imagesInDescription: Preference<Boolean> = preferenceStore.getBoolean("pref_render_images_description", true)
 
+    val profileEffects = preferenceStore.getBoolean("profile_effects", true)
     val glassEnabled = preferenceStore.getBoolean("glass_enabled", true)
     val ambientEffect = preferenceStore.getInt("ambient_effect", 0)
     val ambientIntensity = preferenceStore.getInt("ambient_intensity", 2)

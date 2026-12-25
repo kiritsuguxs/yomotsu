@@ -58,9 +58,8 @@ internal fun WithEffects(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun effectClock(): State<Float> {
+internal fun powerSaving(): Boolean {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     var saving by remember { mutableStateOf(power?.isPowerSaveMode == true) }
     DisposableEffect(context) {
@@ -72,6 +71,12 @@ private fun effectClock(): State<Float> {
         context.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         onDispose { context.unregisterReceiver(receiver) }
     }
+    return saving
+}
+
+@Composable
+internal fun effectClock(saving: Boolean = powerSaving()): State<Float> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val seconds = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(lifecycle, saving) {
         if (!saving) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

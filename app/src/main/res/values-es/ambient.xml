@@ -1,4 +1,5 @@
 <resources>
+    <string name="profile_motion_enabled">Animaciones del perfil</string>
     <string name="glass_enabled">Efecto de cristal</string>
     <string name="glass_summary">Transparencia en encabezados, navegación y botones de acción</string>
     <string name="ambient_title">Efectos de fondo</string>
