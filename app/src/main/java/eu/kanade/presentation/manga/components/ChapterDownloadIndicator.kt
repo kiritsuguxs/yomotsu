@@ -1,5 +1,7 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -56,7 +58,14 @@ fun ChapterDownloadIndicator(
     onClick: (ChapterDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (val downloadState = downloadStateProvider()) {
+    val downloadState = downloadStateProvider()
+    // Initial composition of an already downloaded chapter must not replay the check.
+    val completion = animateFloatAsState(
+        targetValue = if (downloadState == Download.State.DOWNLOADED) 1f else 0f,
+        animationSpec = tween(if (downloadState == Download.State.DOWNLOADED) 300 else 0),
+        label = "chapterDownloadComplete",
+    )
+    when (downloadState) {
         Download.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
             enabled = enabled,
             modifier = modifier,
@@ -71,7 +80,13 @@ fun ChapterDownloadIndicator(
         )
         Download.State.DOWNLOADED -> DownloadedIndicator(
             enabled = enabled,
-            modifier = modifier,
+            modifier = modifier.graphicsLayer {
+                val t = completion.value
+                val scale = .65f + .35f * t + .30f * kotlin.math.sin(t * 3.1415927f)
+                scaleX = scale
+                scaleY = scale
+                alpha = .45f + .55f * t
+            },
             onClick = onClick,
         )
         Download.State.ERROR -> ErrorIndicator(

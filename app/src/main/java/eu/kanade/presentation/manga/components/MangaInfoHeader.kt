@@ -1,5 +1,14 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.ui.unit.constrainHeight
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import eu.kanade.presentation.util.coverMotion
 import androidx.compose.animation.animateContentSize
@@ -58,7 +67,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,7 +82,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -207,6 +214,7 @@ fun MangaActionRow(
     onEditIntervalClicked: (() -> Unit)?,
     onEditCategory: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    cover: Manga? = null,
 ) {
     val defaultActionButtonColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .84f)
 
@@ -220,57 +228,86 @@ fun MangaActionRow(
         }
     }
 
-    Row(
-        modifier = modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        MangaActionButton(
-            title = if (favorite) {
-                stringResource(MR.strings.in_library)
-            } else {
-                stringResource(MR.strings.add_to_library)
-            },
-            icon = if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            color = if (favorite) MaterialTheme.colorScheme.primary else defaultActionButtonColor,
-            onClick = onAddToLibraryClicked,
-            onLongClick = onEditCategory,
-            isActive = favorite,
-        )
-        MangaActionButton(
-            title = when (nextUpdateDays) {
-                null -> stringResource(MR.strings.not_applicable)
-                0 -> stringResource(MR.strings.manga_interval_expected_update_soon)
-                else -> pluralStringResource(
-                    MR.plurals.day,
-                    count = nextUpdateDays,
-                    nextUpdateDays,
-                )
-            },
-            icon = Icons.Default.HourglassEmpty,
-            color = if (isUserIntervalMode) MaterialTheme.colorScheme.primary else defaultActionButtonColor,
-            onClick = { onEditIntervalClicked?.invoke() },
-            isActive = isUserIntervalMode,
-        )
-        MangaActionButton(
-            title = if (trackingCount == 0) {
-                stringResource(MR.strings.action_track)
-            } else {
-                pluralStringResource(MR.plurals.num_trackers, count = trackingCount, trackingCount)
-            },
-            icon = if (trackingCount == 0) Icons.Outlined.Sync else Icons.Outlined.Done,
-            color = if (trackingCount == 0) defaultActionButtonColor else MaterialTheme.colorScheme.primary,
-            onClick = onTrackingClicked,
-            isActive = trackingCount > 0,
-        )
-        if (onWebViewClicked != null) {
-            MangaActionButton(
-                title = stringResource(MR.strings.action_web_view),
-                icon = Icons.Outlined.Public,
-                color = defaultActionButtonColor,
-                onClick = onWebViewClicked,
-                onLongClick = onWebViewLongClicked,
-                isActive = false,
+    Box(modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+        // A single blurred cover for the whole row. Keep the gaps and labels sharp.
+        if (cover != null && Build.VERSION.SDK_INT >= 31) {
+            val count = if (onWebViewClicked == null) 3 else 4
+            AsyncImage(
+                model = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+                    .drawWithCache {
+                        val gap = 8.dp.toPx()
+                        val width = ((size.width - (count - 1) * gap) / count).coerceAtLeast(0f)
+                        val radius = CornerRadius(16.dp.toPx())
+                        val mask = Path().apply {
+                            repeat(count) { index ->
+                                val x = index * (width + gap)
+                                addRoundRect(RoundRect(androidx.compose.ui.geometry.Rect(x, 0f, x + width, size.height), radius))
+                            }
+                        }
+                        onDrawWithContent {
+                            clipPath(mask) { this@onDrawWithContent.drawContent() }
+                        }
+                    }
+                    .alpha(.14f)
+                    .blur(18.dp),
             )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MangaActionButton(
+                title = if (favorite) {
+                    stringResource(MR.strings.in_library)
+                } else {
+                    stringResource(MR.strings.add_to_library)
+                },
+                icon = if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                color = if (favorite) MaterialTheme.colorScheme.primary else defaultActionButtonColor,
+                onClick = onAddToLibraryClicked,
+                onLongClick = onEditCategory,
+                isActive = favorite,
+                favoriteAction = true,
+            )
+            MangaActionButton(
+                title = when (nextUpdateDays) {
+                    null -> stringResource(MR.strings.not_applicable)
+                    0 -> stringResource(MR.strings.manga_interval_expected_update_soon)
+                    else -> pluralStringResource(
+                        MR.plurals.day,
+                        count = nextUpdateDays,
+                        nextUpdateDays,
+                    )
+                },
+                icon = Icons.Default.HourglassEmpty,
+                color = if (isUserIntervalMode) MaterialTheme.colorScheme.primary else defaultActionButtonColor,
+                onClick = { onEditIntervalClicked?.invoke() },
+                isActive = isUserIntervalMode,
+            )
+            MangaActionButton(
+                title = if (trackingCount == 0) {
+                    stringResource(MR.strings.action_track)
+                } else {
+                    pluralStringResource(MR.plurals.num_trackers, count = trackingCount, trackingCount)
+                },
+                icon = if (trackingCount == 0) Icons.Outlined.Sync else Icons.Outlined.Done,
+                color = if (trackingCount == 0) defaultActionButtonColor else MaterialTheme.colorScheme.primary,
+                onClick = onTrackingClicked,
+                isActive = trackingCount > 0,
+            )
+            if (onWebViewClicked != null) {
+                MangaActionButton(
+                    title = stringResource(MR.strings.action_web_view),
+                    icon = Icons.Outlined.Public,
+                    color = defaultActionButtonColor,
+                    onClick = onWebViewClicked,
+                    onLongClick = onWebViewLongClicked,
+                    isActive = false,
+                )
+            }
         }
     }
 }
@@ -657,9 +694,9 @@ private fun MangaSummary(
     val loadImages = remember { preferences.imagesInDescription.get() }
     val animProgress by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
+        animationSpec = tween(250),
         label = "summary",
     )
-    var infoHeight by remember { mutableIntStateOf(0) }
     Layout(
         modifier = modifier.clipToBounds(),
         contents = listOf(
@@ -672,11 +709,7 @@ private fun MangaSummary(
                 )
             },
             {
-                Column(
-                    modifier = Modifier.onSizeChanged { size ->
-                        infoHeight = size.height
-                    },
-                ) {
+                Column {
                     MangaNotesSection(
                         content = notes,
                         expanded = expanded,
@@ -717,7 +750,6 @@ private fun MangaSummary(
         val shrunkHeight = shrunk.single()
             .measure(constraints)
             .height
-        val heightDelta = infoHeight - shrunkHeight
         val scrimHeight = 24.dp.roundToPx()
 
         val actualPlaceable = actual.single()
@@ -725,7 +757,11 @@ private fun MangaSummary(
         val scrimPlaceable = scrim.single()
             .measure(Constraints.fixed(width = constraints.maxWidth, height = scrimHeight))
 
-        val currentHeight = shrunkHeight + ((heightDelta + scrimHeight) * animProgress).roundToInt()
+        val expandedHeight = actualPlaceable.height + scrimHeight
+        val collapsedHeight = minOf(shrunkHeight, expandedHeight)
+        val currentHeight = constraints.constrainHeight(
+            collapsedHeight + ((expandedHeight - collapsedHeight) * animProgress).roundToInt(),
+        )
         layout(constraints.maxWidth, currentHeight) {
             actualPlaceable.place(0, 0)
 
@@ -769,14 +805,17 @@ private fun RowScope.MangaActionButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     isActive: Boolean = false,
+    favoriteAction: Boolean = false,
 ) {
-    val iconScale by animateFloatAsState(if (isActive) 1.12f else 1f, androidx.compose.animation.core.tween(250))
+    val progress = animateFloatAsState(if (isActive) 1f else 0f, tween(250), label = "actionSelection")
+    val foreground by animateColorAsState(color, tween(200), label = "actionTint")
     val isPrimary = isActive || color == MaterialTheme.colorScheme.primary
-    val containerColor = if (isPrimary) {
+    val fill = if (isPrimary) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
     } else {
         MaterialTheme.colorScheme.onSurface.copy(alpha = .075f)
     }
+    val containerColor by animateColorAsState(fill, tween(220), label = "actionGlass")
     val borderColor = if (isPrimary) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     } else {
@@ -787,13 +826,22 @@ private fun RowScope.MangaActionButton(
         onClick = onClick,
         modifier = Modifier.weight(1f),
         onLongClick = onLongClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(listOf(MaterialTheme.colorScheme.onSurface.copy(alpha = .32f),
+                borderColor.copy(alpha = .08f), borderColor)),
+        ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = .085f), Color.Transparent, Color.Black.copy(alpha = .04f)),
+                    ),
+                )
                 .padding(vertical = 10.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -801,13 +849,18 @@ private fun RowScope.MangaActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(20.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                tint = foreground,
+                modifier = Modifier.size(20.dp).graphicsLayer {
+                    val t = progress.value
+                    val pulse = if (favoriteAction && isActive) .28f * kotlin.math.sin(t * 3.1415927f) else 0f
+                    scaleX = 1f + .1f * t + pulse
+                    scaleY = scaleX
+                },
             )
             Spacer(Modifier.height(5.dp))
             Text(
                 text = title,
-                color = color,
+                color = foreground,
                 fontSize = 11.sp,
                 fontWeight = if (isPrimary) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
