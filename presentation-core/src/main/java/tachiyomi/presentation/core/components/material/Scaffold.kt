@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -125,6 +126,7 @@ fun Scaffold(
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     glassHeader: Boolean = false,
     contentBehindHeader: Boolean = true,
+    glassHeaderProgress: (() -> Float)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     // Tachiyomi: Handle consumed window insets
@@ -156,9 +158,13 @@ fun Scaffold(
                 } else {
                     val colors = MaterialTheme.colorScheme
                     val shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
-                    Box(if (frosted) Modifier.clip(shape) else Modifier) {
+                    val frost = if (glassHeaderProgress == null) Modifier else Modifier.graphicsLayer {
+                        alpha = glassHeaderProgress().coerceIn(0f, 1f)
+                        clip = true
+                    }
+                    Box(if (frosted && glassHeaderProgress == null) Modifier.clip(shape) else Modifier) {
                         if (layer != null) {
-                            Canvas(Modifier.matchParentSize().blur(16.dp)) { drawLayer(layer) }
+                            Canvas(frost.matchParentSize().blur(16.dp)) { drawLayer(layer) }
                         }
                         if (frosted) {
                             val tint = Brush.linearGradient(
@@ -168,7 +174,7 @@ fun Scaffold(
                                     colors.onSurface.copy(alpha = .025f),
                                 ),
                             )
-                            Canvas(Modifier.matchParentSize()) {
+                            Canvas(frost.matchParentSize()) {
                                 drawRect(colors.surface.copy(alpha = if (layer == null) .95f else .72f))
                                 drawRect(tint)
                             }

@@ -296,6 +296,7 @@ private fun MangaScreenSmallImpl(
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
 ) {
+    val glassDistance = with(LocalDensity.current) { 96.dp.toPx() }
     val chapterListState = rememberLazyListState()
 
     val (chapters, listItem, isAnySelected) = remember(state) {
@@ -316,6 +317,10 @@ private fun MangaScreenSmallImpl(
 
     Scaffold(
         glassHeader = true,
+        glassHeaderProgress = {
+            if (chapterListState.firstVisibleItemIndex > 0) 1f
+            else chapterListState.firstVisibleItemScrollOffset / glassDistance
+        },
         topBar = {
             val selectedChapterCount: Int = remember(chapters) {
                 chapters.count { it.selected }
@@ -608,6 +613,8 @@ fun MangaScreenLargeImpl(
     }
 
     val insetPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues()
+    val detailsScroll = rememberScrollState()
+    val glassDistance = with(density) { 96.dp.toPx() }
     var topBarHeight by remember { mutableIntStateOf(0) }
 
     val chapterListState = rememberLazyListState()
@@ -618,6 +625,10 @@ fun MangaScreenLargeImpl(
 
     Scaffold(
         glassHeader = true,
+        glassHeaderProgress = {
+            if (chapterListState.firstVisibleItemIndex > 0) 1f
+            else maxOf(detailsScroll.value, chapterListState.firstVisibleItemScrollOffset) / glassDistance
+        },
         topBar = {
             val selectedChapterCount = remember(chapters) {
                 chapters.count { it.selected }
@@ -723,7 +734,7 @@ fun MangaScreenLargeImpl(
                 startContent = {
                     Column(
                         modifier = Modifier
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(detailsScroll)
                             .padding(bottom = contentPadding.calculateBottomPadding()),
                     ) {
                         MangaInfoBox(
