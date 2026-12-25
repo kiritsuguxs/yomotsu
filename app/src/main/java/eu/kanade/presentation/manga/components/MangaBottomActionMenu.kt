@@ -88,8 +88,10 @@ fun MangaBottomActionMenu(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(expandFrom = Alignment.Bottom),
-        exit = shrinkVertically(shrinkTowards = Alignment.Bottom),
+        enter = expandVertically(animationSpec = tween(280), expandFrom = Alignment.Bottom) +
+            fadeIn(animationSpec = tween(180)),
+        exit = shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Bottom) +
+            fadeOut(animationSpec = tween(150)),
     ) {
         val scope = rememberCoroutineScope()
         Surface(
@@ -269,8 +271,10 @@ fun LibraryBottomActionMenu(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(animationSpec = tween(delayMillis = 300)),
-        exit = shrinkVertically(animationSpec = tween()),
+        enter = expandVertically(animationSpec = tween(280), expandFrom = Alignment.Bottom) +
+            fadeIn(animationSpec = tween(180)),
+        exit = shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Bottom) +
+            fadeOut(animationSpec = tween(150)),
     ) {
         val scope = rememberCoroutineScope()
         Surface(
