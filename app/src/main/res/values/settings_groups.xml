@@ -1,0 +1,6 @@
+<resources>
+    <string name="settings_group_personalization">Personalization</string>
+    <string name="settings_group_content">Content</string>
+    <string name="settings_group_services">Services</string>
+    <string name="settings_group_system">System</string>
+</resources>
