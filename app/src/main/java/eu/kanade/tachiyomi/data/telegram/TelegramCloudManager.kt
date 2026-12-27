@@ -335,32 +335,61 @@ class TelegramCloudManager(
     }
 
     /** Creates and stores a per-work topic the first time a work is uploaded to a forum group. */
-    private suspend fun resolveUploadDestination(mangaId: Long, mangaTitle: String): ResolvedTelegramDestination? {
-        val initial = TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle) ?: return null
+    private suspend fun resolveUploadDestination(
+        mangaId: Long,
+        mangaTitle: String,
+        sourceId: Long = 0L,
+    ): ResolvedTelegramDestination? {
+        val initial = TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle, sourceId) ?: return null
         if (initial.topicId != null) return initial
         val botToken = normalizedBotToken()
         if (botToken.isBlank()) return initial
 
         return topicResolutionMutex.withLock {
-            val current = TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle) ?: return@withLock null
+            val current = TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle, sourceId) ?: return@withLock null
             if (current.topicId != null) return@withLock current
 
-            val topicName = mangaTitle.ifBlank { "Obra $mangaId" }.trim().take(128)
+            val savedDestinations = TelegramCloudDestination.loadWorkDestinations(preferences)
+            val baseTopicName = mangaTitle.ifBlank { "Obra $mangaId" }.trim().take(128)
+            val topicOwnedByAnotherWork = savedDestinations.any { dest ->
+                dest.mangaId > 0L &&
+                    dest.mangaId != mangaId &&
+                    dest.topicId != null &&
+                    (dest.chatId.trim().ifBlank { preferences.chatId.get().trim() } == current.chatId.toString()) &&
+                    dest.mangaTitle.trim().equals(baseTopicName, ignoreCase = true)
+            }
+            val topicName = if (topicOwnedByAnotherWork && mangaId > 0L) {
+                val suffix = " (#$mangaId)"
+                baseTopicName.take((128 - suffix.length).coerceAtLeast(1)) + suffix
+            } else {
+                baseTopicName
+            }
+            val boundTopicIds = savedDestinations
+                .filter { dest ->
+                    dest.mangaId > 0L &&
+                        dest.mangaId != mangaId &&
+                        (dest.chatId.trim().ifBlank { preferences.chatId.get().trim() } == current.chatId.toString())
+                }
+                .mapNotNull { it.topicId }
+                .toHashSet()
             val existingTopic = TelegramCloudDestination.loadKnownTopics(preferences).firstOrNull {
-                it.chatId == current.chatId.toString() && it.title.trim().equals(topicName, ignoreCase = true)
+                it.chatId == current.chatId.toString() &&
+                    it.title.trim().equals(topicName, ignoreCase = true) &&
+                    it.topicId !in boundTopicIds
             }
             if (existingTopic != null) {
                 TelegramCloudDestination.upsertWorkDestination(
                     preferences,
                     TelegramWorkDestination(
                         mangaId = mangaId,
+                        sourceId = sourceId,
                         mangaTitle = mangaTitle,
                         chatId = current.chatId.toString(),
                         topicId = existingTopic.topicId,
                         topicTitle = existingTopic.title,
                     ),
                 )
-                return@withLock TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle)
+                return@withLock TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle, sourceId)
             }
 
             val client = Injekt.get<NetworkHelper>().client
@@ -402,13 +431,14 @@ class TelegramCloudManager(
                 preferences,
                 TelegramWorkDestination(
                     mangaId = mangaId,
+                    sourceId = sourceId,
                     mangaTitle = mangaTitle,
                     chatId = current.chatId.toString(),
                     topicId = createdTopic.topicId,
                     topicTitle = createdTopic.title,
                 ),
             )
-            TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle)
+            TelegramCloudDestination.resolveDestination(preferences, mangaId, mangaTitle, sourceId)
         }
     }
 
@@ -1277,7 +1307,7 @@ class TelegramCloudManager(
                 return@withContext
             }
 
-            val destination = resolveUploadDestination(manga.id, manga.title)
+            val destination = resolveUploadDestination(manga.id, manga.title, sourceId = manga.source)
             if (destination == null) {
                 logcat(LogPriority.ERROR) { "Chat ID vazio." }
                 return@withContext
@@ -1990,7 +2020,7 @@ class TelegramCloudManager(
                 return@withContext
             }
 
-            val destination = resolveUploadDestination(manga.id, manga.title)
+            val destination = resolveUploadDestination(manga.id, manga.title, sourceId = manga.source)
             if (destination == null) {
                 showNotification("Nuvem Telegram", "Novel salva no aparelho. Configure o destino no Telegram.", autoDismiss = true)
                 return@withContext

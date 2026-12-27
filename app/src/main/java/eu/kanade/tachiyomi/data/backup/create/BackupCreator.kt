@@ -172,7 +172,10 @@ class BackupCreator(
     private fun backupAppPreferences(options: BackupOptions): List<BackupPreference> {
         if (!options.appSettings) return emptyList()
 
-        return preferenceBackupCreator.createApp(includePrivatePreferences = options.privateSettings)
+        return preferenceBackupCreator.createApp(
+            includePrivatePreferences = options.privateSettings,
+            includeTelegramCloudData = options.telegramCloudData,
+        )
     }
 
     private suspend fun backupExtensionStores(options: BackupOptions): List<BackupExtensionStore> {

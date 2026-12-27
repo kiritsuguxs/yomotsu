@@ -256,9 +256,13 @@ class MangaScreen(
                             chapters = successState.chapters.map { it.chapter },
                             preferTranslated = true,
                         )
-                        result.onSuccess { epubFile ->
-                            context.toast(ATMR.strings.novel_epub_saved)
-                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(context, epubFile)
+                        result.onSuccess { export ->
+                            if (export.savedToFolder) {
+                                context.toast(ATMR.strings.novel_epub_saved)
+                            } else {
+                                context.toast(ATMR.strings.novel_epub_ready_to_share_only)
+                            }
+                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(context, export.file)
                         }.onFailure { err ->
                             context.toast(err.message ?: context.stringResource(ATMR.strings.novel_epub_export_failed))
                         }

@@ -500,6 +500,20 @@ object NovelDownloadManager {
         _downloadingChapters.update { it - chapterId }
     }
 
+    /** Auto-cleanup after reading must never delete LocalNovelSource originals or crash reader scroll. */
+    suspend fun deleteAutoReadChapter(manga: Manga, chapter: Chapter): Boolean {
+        if (manga.source == LocalNovelSource.ID) return false
+        if (!isChapterDownloaded(manga.id, chapter.id)) return false
+        return runCatching {
+            deleteChapter(manga.id, chapter.id)
+            true
+        }.onFailure { error ->
+            logcat(LogPriority.WARN, error) {
+                "Skipping failed auto-delete for novel chapter ${chapter.id}"
+            }
+        }.getOrDefault(false)
+    }
+
     /** Keep translation cache available for export after a confirmed cloud upload. */
     suspend fun removeLocalChapter(mangaId: Long, chapterId: Long) = withContext(Dispatchers.IO) {
         val manga = Injekt.get<GetManga>().await(mangaId)

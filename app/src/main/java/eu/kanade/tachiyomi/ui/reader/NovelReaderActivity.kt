@@ -382,6 +382,9 @@ class NovelReaderActivity : ComponentActivity() {
         val downloadPreferences: tachiyomi.domain.download.service.DownloadPreferences = Injekt.get()
         val mergedChapterProvider: eu.kanade.domain.manga.MergedChapterProvider = Injekt.get()
         val getTracks: tachiyomi.domain.track.interactor.GetTracks = Injekt.get()
+        val getCategories: tachiyomi.domain.category.interactor.GetCategories = Injekt.get()
+        val getIncognitoState: eu.kanade.domain.source.interactor.GetIncognitoState = Injekt.get()
+        val trackPreferences: eu.kanade.domain.track.service.TrackPreferences = Injekt.get()
         val appContext: Application = Injekt.get()
 
         val prefs = getSharedPreferences("novel_reader_prefs", Context.MODE_PRIVATE)
@@ -389,6 +392,7 @@ class NovelReaderActivity : ComponentActivity() {
         setContent {
             val scope = rememberCoroutineScope()
             var manga by remember { mutableStateOf<Manga?>(null) }
+            var incognitoMode by remember { mutableStateOf(getIncognitoState.await(null)) }
             var mangaById by remember { mutableStateOf<Map<Long, Manga>>(emptyMap()) }
             var currentStitch by remember { mutableStateOf<List<tachiyomi.domain.merge.ChapterUnit>>(emptyList()) }
             var allChapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
@@ -723,7 +727,9 @@ class NovelReaderActivity : ComponentActivity() {
             LaunchedEffect(mangaId, initialChapterId) {
                 val initial = withContext(Dispatchers.IO) {
                     val loadedManga = getManga.await(mangaId)
+                    val resolvedIncognito = getIncognitoState.await(loadedManga?.source)
                     manga = loadedManga
+                    incognitoMode = resolvedIncognito
                     val chapters = if (loadedManga != null) {
                         val group = mergedChapterProvider.load(loadedManga)
                         mangaById = group.mangaById
@@ -762,7 +768,9 @@ class NovelReaderActivity : ComponentActivity() {
                     val target = chapters.firstOrNull { it.id == initialChapterId }
                         ?: getChapter.await(initialChapterId)
 
-                    if (target != null) {
+                    val targetManga = target?.let { mangaById[it.mangaId] } ?: loadedManga
+                    val targetIncognito = resolvedIncognito || getIncognitoState.await(targetManga?.source)
+                    if (target != null && NovelSessionPersistencePolicy.shouldPersistHistory(targetIncognito)) {
                         upsertHistory.await(HistoryUpdate(target.id, Date(), 0L))
                     }
                     target
@@ -831,7 +839,10 @@ class NovelReaderActivity : ComponentActivity() {
                     if (parsedRatio != null && (!targetItem.chapter.read && targetItem.chapter.lastPageRead > 0L || recentlySaved)) {
                         restoreRatio = parsedRatio
                         restoreOffsetPx = parsedOffset
-                    } else if (targetItem.chapter.read || targetItem.chapter.lastPageRead <= 0L) {
+                    } else if (
+                        (targetItem.chapter.read || targetItem.chapter.lastPageRead <= 0L) &&
+                        NovelSessionPersistencePolicy.shouldPersistScrollPrefs(incognitoMode)
+                    ) {
                         prefs.edit().remove("pos_$restoreChapterId").apply()
                     }
                 } else if (!targetItem.chapter.read && targetItem.chapter.lastPageRead > 0L) {
@@ -956,6 +967,12 @@ class NovelReaderActivity : ComponentActivity() {
                         return@collectLatest
                     }
 
+                    val chapterManga = mangaById[currentItem.chapter.mangaId] ?: manga
+                    val effectiveIncognito = incognitoMode || getIncognitoState.await(chapterManga?.source)
+                    if (!NovelSessionPersistencePolicy.shouldPersistProgress(effectiveIncognito)) {
+                        return@collectLatest
+                    }
+
                     val userHasScrolled = firstVisibleEntryIdx > 0 || scrollOffset >= 40
                     val finishedBeforeIdx = if (reachedEnd && userHasScrolled && lastChapterIdx > currentChapterIdx) {
                         lastChapterIdx
@@ -989,7 +1006,15 @@ class NovelReaderActivity : ComponentActivity() {
                     // Optimistically flip in-memory read flag before IO suspension so rapid scroll ticks never double-fire trackers
                     newlyFinishedItems.forEach { finished ->
                         finished.chapter = finished.chapter.copy(read = true, lastPageRead = 0L)
-                        prefs.edit().remove("pos_${finished.chapter.id}").apply()
+                        if (NovelSessionPersistencePolicy.shouldPersistScrollPrefs(effectiveIncognito)) {
+                            prefs.edit().remove("pos_${finished.chapter.id}").apply()
+                        }
+                    }
+                    if (newlyFinishedItems.isNotEmpty()) {
+                        val newlyFinishedIds = newlyFinishedItems.mapTo(HashSet()) { it.chapter.id }
+                        allChapters = allChapters.map { ch ->
+                            if (ch.id in newlyFinishedIds) ch.copy(read = true, lastPageRead = 0L) else ch
+                        }
                     }
 
                     val isCurrentAtBottom = reachedEnd &&
@@ -1015,18 +1040,32 @@ class NovelReaderActivity : ComponentActivity() {
                     val previousLastPageRead = currentItem.chapter.lastPageRead
                     if (!currentItem.chapter.read && newlyFinishedItems.none { it.chapter.id == currentItem.chapter.id }) {
                         currentItem.chapter = currentItem.chapter.copy(lastPageRead = progressPercent)
-                        if (progressPercent == 0L) {
-                            prefs.edit().remove("pos_${currentItem.chapter.id}").apply()
-                        } else {
-                            prefs.edit()
-                                .putString("pos_${currentItem.chapter.id}", "$currentRatio|$scrollOffset|${System.currentTimeMillis()}")
-                                .apply()
+                        if (NovelSessionPersistencePolicy.shouldPersistScrollPrefs(effectiveIncognito)) {
+                            if (progressPercent == 0L) {
+                                prefs.edit().remove("pos_${currentItem.chapter.id}").apply()
+                            } else {
+                                prefs.edit()
+                                    .putString("pos_${currentItem.chapter.id}", "$currentRatio|$scrollOffset|${System.currentTimeMillis()}")
+                                    .apply()
+                            }
                         }
                     }
 
                     withContext(Dispatchers.IO) {
+                        val autoUpdateTrack = trackPreferences.autoUpdateTrack.get()
+                        val removeSlots = downloadPreferences.removeAfterReadSlots.get()
+                        val removeBookmarked = downloadPreferences.removeBookmarkedChapters.get()
+                        val excludedCategoryIds = downloadPreferences.removeExcludeCategories.get()
+                            .mapNotNull(String::toLongOrNull)
+                            .toSet()
+
                         newlyFinishedItems.forEach { finished ->
                             val finishedChapter = finished.chapter
+                            val finishedManga = mangaById[finishedChapter.mangaId] ?: manga
+                            val finishedIncognito = effectiveIncognito || getIncognitoState.await(finishedManga?.source)
+                            if (!NovelSessionPersistencePolicy.shouldPersistProgress(finishedIncognito)) {
+                                return@forEach
+                            }
                             updateChapter.await(
                                 ChapterUpdate(
                                     id = finishedChapter.id,
@@ -1040,30 +1079,43 @@ class NovelReaderActivity : ComponentActivity() {
                                     updateChapter.awaitAll(siblingIds.map { ChapterUpdate(id = it, read = true, lastPageRead = 0L) })
                                 }
                             }
-                            val targetTrackIds = if (mangaById.size > 1) {
-                                mangaById.keys.filter { id -> getTracks.await(id).isNotEmpty() }
-                                    .ifEmpty { listOf(mangaId) }
-                            } else {
-                                listOf(mangaId)
-                            }
-                            targetTrackIds.forEach { targetId ->
-                                trackChapter.await(appContext, targetId, finishedChapter.chapterNumber.toDouble())
+                            if (NovelSessionPersistencePolicy.shouldSyncTrack(finishedIncognito, autoUpdateTrack)) {
+                                val trackedMergedIds = if (mangaById.size > 1) {
+                                    mangaById.keys.filter { id -> getTracks.await(id).isNotEmpty() }
+                                } else {
+                                    emptyList()
+                                }
+                                val targetTrackIds = NovelSessionPersistencePolicy.resolveTrackTargetIds(
+                                    primaryMangaId = mangaId,
+                                    mergedMangaIdsWithTracks = trackedMergedIds,
+                                    isMerged = mangaById.size > 1,
+                                )
+                                targetTrackIds.forEach { targetId ->
+                                    trackChapter.await(appContext, targetId, finishedChapter.chapterNumber.toDouble())
+                                }
                             }
 
-                            val removeSlots = downloadPreferences.removeAfterReadSlots.get()
-                            if (removeSlots == 0) {
-                                NovelDownloadManager.deleteChapter(finishedChapter.mangaId, finishedChapter.id)
-                            } else if (removeSlots > 0 && allChapters.isNotEmpty()) {
-                                val finishedIdx = allChapters.indexOfFirst { it.id == finishedChapter.id }
-                                val targetDeleteIdx = finishedIdx - removeSlots
-                                if (finishedIdx != -1 && targetDeleteIdx >= 0) {
-                                    val chapterToDelete = allChapters[targetDeleteIdx]
-                                    NovelDownloadManager.deleteChapter(chapterToDelete.mangaId, chapterToDelete.id)
+                            if (NovelSessionPersistencePolicy.shouldAutoDeleteAfterRead(finishedIncognito)) {
+                                val candidate = eu.kanade.tachiyomi.extension.novel.download.NovelAutoDeletePolicy
+                                    .selectAutoDeletableChapter(
+                                        removeAfterReadSlots = removeSlots,
+                                        finishedChapterId = finishedChapter.id,
+                                        allChapters = allChapters,
+                                        mangaById = mangaById,
+                                        defaultManga = manga,
+                                        removeBookmarkedChapters = removeBookmarked,
+                                        excludedCategoryIds = excludedCategoryIds,
+                                        mangaCategoryIds = { id -> getCategories.await(id).map { it.id } },
+                                        isDownloaded = { mId, cId -> NovelDownloadManager.isChapterDownloaded(mId, cId) },
+                                        finishedChapter = finishedChapter,
+                                    )
+                                if (candidate != null) {
+                                    NovelDownloadManager.deleteAutoReadChapter(candidate.first, candidate.second)
                                 }
                             }
                         }
 
-                        if (newlyFinishedItems.isNotEmpty()) {
+                        if (newlyFinishedItems.isNotEmpty() && NovelSessionPersistencePolicy.shouldCheckAchievements(effectiveIncognito)) {
                             eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(appContext)
                         }
 
@@ -1087,7 +1139,9 @@ class NovelReaderActivity : ComponentActivity() {
                             }
                         }
 
-                        upsertHistory.await(HistoryUpdate(currentItem.chapter.id, Date(), elapsedDeltaMs))
+                        if (NovelSessionPersistencePolicy.shouldPersistHistory(effectiveIncognito)) {
+                            upsertHistory.await(HistoryUpdate(currentItem.chapter.id, Date(), elapsedDeltaMs))
+                        }
 
                         val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
                         if (downloadAheadAmount > 0 && allChapters.isNotEmpty()) {
@@ -1124,6 +1178,11 @@ class NovelReaderActivity : ComponentActivity() {
                     val scrollOffset = lazyListState.firstVisibleItemScrollOffset.coerceAtLeast(0)
                     val firstEntry = renderEntries.getOrNull(firstIdx) ?: return@onDispose
                     val item = firstEntry.chapterState
+                    val exitManga = mangaById[item.chapter.mangaId] ?: manga
+                    val exitIncognito = incognitoMode || getIncognitoState.await(exitManga?.source)
+                    if (!NovelSessionPersistencePolicy.shouldPersistProgress(exitIncognito)) {
+                        return@onDispose
+                    }
                     if (pendingScrollRestoreChapterId != null ||
                         pendingRatioRestore != null ||
                         item.isLoading ||
@@ -1146,12 +1205,14 @@ class NovelReaderActivity : ComponentActivity() {
                         }
                         else -> 0f to 0L
                     }
-                    if (percent == 0L) {
-                        prefs.edit().remove("pos_${item.chapter.id}").apply()
-                    } else {
-                        prefs.edit()
-                            .putString("pos_${item.chapter.id}", "$ratio|$scrollOffset|${System.currentTimeMillis()}")
-                            .apply()
+                    if (NovelSessionPersistencePolicy.shouldPersistScrollPrefs(exitIncognito)) {
+                        if (percent == 0L) {
+                            prefs.edit().remove("pos_${item.chapter.id}").apply()
+                        } else {
+                            prefs.edit()
+                                .putString("pos_${item.chapter.id}", "$ratio|$scrollOffset|${System.currentTimeMillis()}")
+                                .apply()
+                        }
                     }
                     val chapterId = item.chapter.id
                     val isRead = item.chapter.read
@@ -1972,9 +2033,13 @@ class NovelReaderActivity : ComponentActivity() {
                                             preferTranslated = isTranslated,
                                             fallbackChaptersContent = fallbackMap,
                                         )
-                                        result.onSuccess { epubFile ->
-                                            toast(ATMR.strings.novel_epub_saved)
-                                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(this@NovelReaderActivity, epubFile)
+                                        result.onSuccess { export ->
+                                            if (export.savedToFolder) {
+                                                toast(ATMR.strings.novel_epub_saved)
+                                            } else {
+                                                toast(ATMR.strings.novel_epub_ready_to_share_only)
+                                            }
+                                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(this@NovelReaderActivity, export.file)
                                         }.onFailure { err ->
                                             val errorMessage = err.message
                                             if (errorMessage.isNullOrBlank()) {

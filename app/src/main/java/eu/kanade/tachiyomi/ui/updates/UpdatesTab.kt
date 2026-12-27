@@ -85,6 +85,7 @@ data object UpdatesTab : Tab {
             onMultiMarkAsReadClicked = viewModel::markUpdatesRead,
             onMultiDeleteClicked = viewModel::showConfirmDeleteChapters,
             onUpdateSelected = viewModel::toggleSelection,
+            onRetainVisibleSelection = viewModel::retainVisibleSelection,
             onOpenChapter = {
                 scope.launch {
                     val intent = withIOContext {
@@ -114,18 +115,15 @@ data object UpdatesTab : Tab {
         val onDismissDialog = { viewModel.setDialog(null) }
         when (val dialog = state.dialog) {
             is UpdatesViewModel.Dialog.DeleteConfirmation -> {
-                val isAnime = dialog.toDelete.isNotEmpty() && dialog.toDelete.all {
-                    try {
-                        val source = Injekt.get<SourceManager>().get(it.update.sourceId)
-                        source is eu.kanade.tachiyomi.animesource.AnimeSource || source?.javaClass?.name?.contains("anime", ignoreCase = true) == true
-                    } catch (e: Throwable) {
-                        false
-                    }
-                }
+                val counts = UpdatesSelectionHelper.summarizeSelectionByMedia(dialog.toDelete)
+                val isAnime = counts.animeCount > 0 && counts.mangaCount == 0 && counts.novelCount == 0
                 UpdatesDeleteConfirmationDialog(
                     onDismissRequest = onDismissDialog,
                     onConfirm = { viewModel.deleteChapters(dialog.toDelete) },
                     isAnime = isAnime,
+                    mangaCount = counts.mangaCount,
+                    animeCount = counts.animeCount,
+                    novelCount = counts.novelCount,
                 )
             }
             is UpdatesViewModel.Dialog.FilterSheet -> {

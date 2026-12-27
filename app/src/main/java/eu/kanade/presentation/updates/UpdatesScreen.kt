@@ -21,8 +21,10 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
@@ -72,15 +75,16 @@ fun UpdateScreen(
     snackbarHostState: SnackbarHostState,
     lastUpdated: Long,
     onClickCover: (UpdatesItem) -> Unit,
-    onSelectAll: (Boolean) -> Unit,
-    onInvertSelection: () -> Unit,
+    onSelectAll: (Boolean, List<Long>?) -> Unit,
+    onInvertSelection: (List<Long>?) -> Unit,
     onCalendarClicked: () -> Unit,
     onUpdateLibrary: () -> Boolean,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
     onMultiBookmarkClicked: (List<UpdatesItem>, bookmark: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<UpdatesItem>, read: Boolean) -> Unit,
     onMultiDeleteClicked: (List<UpdatesItem>) -> Unit,
-    onUpdateSelected: (UpdatesItem, Boolean, Boolean) -> Unit,
+    onUpdateSelected: (UpdatesItem, Boolean, Boolean, List<Long>?) -> Unit,
+    onRetainVisibleSelection: (Set<Long>) -> Unit = {},
     onOpenChapter: (UpdatesItem) -> Unit,
     onFilterClicked: () -> Unit,
     hasActiveFilters: Boolean,
@@ -88,7 +92,7 @@ fun UpdateScreen(
     onMediaFilterVisibilityChange: (Boolean) -> Unit,
 ) {
     BackHandler(enabled = state.selectionMode) {
-        onSelectAll(false)
+        onSelectAll(false, null)
     }
 
     var selectedMediaFilter by rememberSaveable { mutableStateOf("ALL") }
@@ -108,15 +112,18 @@ fun UpdateScreen(
         }
     }
 
-    val filteredUiModels = remember(state.items, selectedMediaFilter, groupUpdatesByTitle, expandedMangaIds) {
-        val filtered = if (selectedMediaFilter == "ALL") {
+    val mediaFilteredItems = remember(state.items, selectedMediaFilter) {
+        if (selectedMediaFilter == "ALL") {
             state.items
         } else {
             state.items.filter { item ->
-                val mediaType = item.contentType.name
-                mediaType == selectedMediaFilter
+                item.contentType.name == selectedMediaFilter
             }
         }
+    }
+
+    val filteredUiModels = remember(mediaFilteredItems, groupUpdatesByTitle, expandedMangaIds) {
+        val filtered = mediaFilteredItems
 
         if (!groupUpdatesByTitle) {
             filtered
@@ -167,6 +174,26 @@ fun UpdateScreen(
         }
     }
 
+    val visibleDisplayedChapterIds = remember(filteredUiModels) {
+        filteredUiModels.filterIsInstance<UpdatesUiModel.Item>().map { it.item.update.chapterId }
+    }
+    val visibleDisplayedChapterIdSet = remember(visibleDisplayedChapterIds) {
+        visibleDisplayedChapterIds.toSet()
+    }
+    val collapsedHiddenCount = (mediaFilteredItems.size - visibleDisplayedChapterIds.size).coerceAtLeast(0)
+
+    LaunchedEffect(selectedMediaFilter) {
+        if (state.selectionMode) {
+            onSelectAll(false, null)
+        }
+    }
+
+    LaunchedEffect(visibleDisplayedChapterIdSet, state.selectionMode) {
+        if (state.selectionMode) {
+            onRetainVisibleSelection(visibleDisplayedChapterIdSet)
+        }
+    }
+
     Scaffold(
         glassHeader = true,
         modifier = Modifier.nestedScroll(nestedScrollConnection),
@@ -180,9 +207,10 @@ fun UpdateScreen(
                 onSelectMediaFilter = { selectedMediaFilter = it },
                 isMediaFilterVisible = isMediaFilterVisible,
                 actionModeCounter = state.selected.size,
-                onSelectAll = { onSelectAll(true) },
-                onInvertSelection = { onInvertSelection() },
-                onCancelActionMode = { onSelectAll(false) },
+                collapsedHiddenCount = collapsedHiddenCount.takeIf { groupUpdatesByTitle } ?: 0,
+                onSelectAll = { onSelectAll(true, visibleDisplayedChapterIds) },
+                onInvertSelection = { onInvertSelection(visibleDisplayedChapterIds) },
+                onCancelActionMode = { onSelectAll(false, null) },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -234,7 +262,9 @@ fun UpdateScreen(
                         updatesUiItems(
                             uiModels = filteredUiModels,
                             selectionMode = state.selectionMode,
-                            onUpdateSelected = onUpdateSelected,
+                            onUpdateSelected = { item, selected, fromLongPress ->
+                                onUpdateSelected(item, selected, fromLongPress, visibleDisplayedChapterIds)
+                            },
                             onClickCover = onClickCover,
                             onClickUpdate = onOpenChapter,
                             onDownloadChapter = onDownloadChapter,
@@ -264,6 +294,7 @@ private fun UpdatesAppBar(
     isMediaFilterVisible: Boolean,
     // For action mode
     actionModeCounter: Int,
+    collapsedHiddenCount: Int,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onCancelActionMode: () -> Unit,
@@ -320,6 +351,21 @@ private fun UpdatesAppBar(
             },
             scrollBehavior = scrollBehavior,
         )
+        AnimatedVisibility(
+            visible = actionModeCounter > 0 && collapsedHiddenCount > 0,
+            enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(150)),
+            exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150)),
+        ) {
+            Text(
+                text = stringResource(ATMR.strings.updates_collapsed_groups_selection_note, collapsedHiddenCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f))
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
         AnimatedVisibility(
             visible = actionModeCounter == 0 && isMediaFilterVisible,
             enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(150)),

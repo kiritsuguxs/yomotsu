@@ -555,71 +555,30 @@ class UpdatesViewModel(
         item: UpdatesItem,
         selected: Boolean,
         fromLongPress: Boolean = false,
+        visibleChapterIds: List<Long>? = null,
     ) {
         mutableState.update { state ->
-            val newItems = state.items.toMutableList().apply {
-                val selectedIndex = indexOfFirst { it.update.chapterId == item.update.chapterId }
-                if (selectedIndex < 0) return@apply
-
-                val selectedItem = get(selectedIndex)
-                if (selectedItem.selected == selected) return@apply
-
-                val firstSelection = none { it.selected }
-                set(selectedIndex, selectedItem.copy(selected = selected))
-                selectedChapterIds.addOrRemove(item.update.chapterId, selected)
-
-                if (selected && fromLongPress) {
-                    if (firstSelection) {
-                        selectedPositions[0] = selectedIndex
-                        selectedPositions[1] = selectedIndex
-                    } else {
-                        // Try to select the items in-between when possible
-                        val range: IntRange
-                        if (selectedIndex < selectedPositions[0]) {
-                            range = selectedIndex + 1..<selectedPositions[0]
-                            selectedPositions[0] = selectedIndex
-                        } else if (selectedIndex > selectedPositions[1]) {
-                            range = (selectedPositions[1] + 1)..<selectedIndex
-                            selectedPositions[1] = selectedIndex
-                        } else {
-                            // Just select itself
-                            range = IntRange.EMPTY
-                        }
-
-                        range.forEach {
-                            val inbetweenItem = get(it)
-                            if (!inbetweenItem.selected) {
-                                selectedChapterIds.add(inbetweenItem.update.chapterId)
-                                set(it, inbetweenItem.copy(selected = true))
-                            }
-                        }
-                    }
-                } else if (!fromLongPress) {
-                    if (!selected) {
-                        if (selectedIndex == selectedPositions[0]) {
-                            selectedPositions[0] = indexOfFirst { it.selected }
-                        } else if (selectedIndex == selectedPositions[1]) {
-                            selectedPositions[1] = indexOfLast { it.selected }
-                        }
-                    } else {
-                        if (selectedIndex < selectedPositions[0]) {
-                            selectedPositions[0] = selectedIndex
-                        } else if (selectedIndex > selectedPositions[1]) {
-                            selectedPositions[1] = selectedIndex
-                        }
-                    }
-                }
-            }
+            val newItems = UpdatesSelectionHelper.toggleSelection(
+                items = state.items,
+                selectedChapterIds = selectedChapterIds,
+                selectedPositions = selectedPositions,
+                targetChapterId = item.update.chapterId,
+                selected = selected,
+                fromLongPress = fromLongPress,
+                visibleChapterIds = visibleChapterIds,
+            )
             state.copy(items = newItems)
         }
     }
 
-    fun toggleAllSelection(selected: Boolean) {
+    fun toggleAllSelection(selected: Boolean, visibleChapterIds: List<Long>? = null) {
         mutableState.update { state ->
-            val newItems = state.items.map {
-                selectedChapterIds.addOrRemove(it.update.chapterId, selected)
-                it.copy(selected = selected)
-            }
+            val newItems = UpdatesSelectionHelper.toggleAllSelection(
+                items = state.items,
+                selectedChapterIds = selectedChapterIds,
+                selected = selected,
+                visibleChapterIds = visibleChapterIds,
+            )
             state.copy(items = newItems)
         }
 
@@ -627,16 +586,33 @@ class UpdatesViewModel(
         selectedPositions[1] = -1
     }
 
-    fun invertSelection() {
+    fun invertSelection(visibleChapterIds: List<Long>? = null) {
         mutableState.update { state ->
-            val newItems = state.items.map {
-                selectedChapterIds.addOrRemove(it.update.chapterId, !it.selected)
-                it.copy(selected = !it.selected)
-            }
+            val newItems = UpdatesSelectionHelper.invertSelection(
+                items = state.items,
+                selectedChapterIds = selectedChapterIds,
+                visibleChapterIds = visibleChapterIds,
+            )
             state.copy(items = newItems)
         }
         selectedPositions[0] = -1
         selectedPositions[1] = -1
+    }
+
+    fun retainVisibleSelection(visibleChapterIds: Set<Long>) {
+        mutableState.update { state ->
+            if (!state.selectionMode) return@update state
+            val newItems = UpdatesSelectionHelper.retainSelection(
+                items = state.items,
+                selectedChapterIds = selectedChapterIds,
+                allowedChapterIds = visibleChapterIds,
+            )
+            if (newItems.none { it.selected }) {
+                selectedPositions[0] = -1
+                selectedPositions[1] = -1
+            }
+            state.copy(items = newItems)
+        }
     }
 
     fun setDialog(dialog: Dialog?) {

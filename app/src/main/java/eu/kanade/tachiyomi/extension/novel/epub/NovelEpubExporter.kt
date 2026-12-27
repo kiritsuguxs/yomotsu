@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.extension.novel.epub
 
 import android.content.Context
 import android.content.Intent
+import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
@@ -9,6 +10,8 @@ import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -17,10 +20,33 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+
+data class NovelEpubExportResult(
+    val file: File,
+    val savedToFolder: Boolean,
+    val folderSaveError: String? = null,
+)
+
+internal interface EpubFileHandle {
+    fun length(): Long
+    fun openInputStream(): InputStream?
+    fun openOutputStream(): OutputStream?
+    fun renameTo(newName: String): Boolean
+    fun delete(): Boolean
+}
+
+internal interface EpubDirAdapter {
+    fun findFile(name: String): EpubFileHandle?
+    fun createFile(name: String): EpubFileHandle?
+}
 
 object NovelEpubExporter {
 
@@ -107,7 +133,7 @@ object NovelEpubExporter {
         chapters: List<Chapter>,
         preferTranslated: Boolean = translationPreferences.autoTranslateNovels().get(),
         fallbackChaptersContent: Map<Long, String> = emptyMap(),
-    ): Result<File> = withContext(Dispatchers.IO) {
+    ): Result<NovelEpubExportResult> = withContext(Dispatchers.IO) {
         runCatching {
             val availableChapters = collectAvailableChapters(
                 manga = manga,
@@ -263,25 +289,161 @@ $spineItems
                 writeTextEntry(zos, "OEBPS/content.opf", contentOpf)
             }
 
-            // Save ONLY the compact translated .epub into the Yomotsu novels folder
-            runCatching {
-                val source = sourceManager.get(manga.source)
-                if (source != null) {
-                    val mangaDir = NovelDownloadManager.getNovelDir(source, manga.title)
-                    if (mangaDir != null) {
-                        mangaDir.findFile("$safeTitle.html")?.delete()
-                        mangaDir.findFile("$safeTitle.txt")?.delete()
+            if (!epubFile.inputStream().use { validateEpubZip(it, availableChapters.size) }) {
+                throw IOException("O EPUB gerado está incompleto ou inválido.")
+            }
 
-                        val epubName = "$safeTitle.epub"
-                        mangaDir.findFile(epubName)?.delete()
-                        mangaDir.createFile(epubName)?.openOutputStream()?.use { output ->
-                            epubFile.inputStream().use { input -> input.copyTo(output) }
-                        }
-                    }
+            // Save only the validated .epub atomically; keep independent .html/.txt files untouched.
+            val folderSaveResult = runCatching {
+                val source = sourceManager.get(manga.source)
+                    ?: throw IOException("Fonte indisponível para localizar a pasta de novels.")
+                val mangaDir = NovelDownloadManager.getNovelDir(source, manga.title)
+                    ?: throw IOException("Pasta de novels indisponível.")
+                saveValidatedEpubAtomically(
+                    dir = uniFileDirAdapter(context, mangaDir),
+                    targetName = "$safeTitle.epub",
+                    stagedEpub = epubFile,
+                    expectedChapters = availableChapters.size,
+                ).getOrThrow()
+            }.onFailure { error ->
+                logcat(LogPriority.WARN, error) {
+                    "EPUB generated in cache but could not be saved to the Yomotsu Novels folder"
                 }
             }
 
-            epubFile
+            NovelEpubExportResult(
+                file = epubFile,
+                savedToFolder = folderSaveResult.isSuccess,
+                folderSaveError = folderSaveResult.exceptionOrNull()?.message,
+            )
+        }
+    }
+
+    internal fun validateEpubZip(inputStream: InputStream?, expectedChapters: Int): Boolean {
+        if (inputStream == null || expectedChapters <= 0) return false
+        return runCatching {
+            val foundEntries = HashSet<String>()
+            val buffer = ByteArray(8192)
+            ZipInputStream(inputStream.buffered()).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    if (!entry.isDirectory) {
+                        foundEntries.add(entry.name)
+                        while (zis.read(buffer) >= 0) {
+                            // Drain entry to verify ZIP integrity
+                        }
+                    }
+                    zis.closeEntry()
+                }
+            }
+            val required = mutableSetOf(
+                "mimetype",
+                "META-INF/container.xml",
+                "OEBPS/content.opf",
+                "OEBPS/toc.ncx",
+            )
+            for (index in 1..expectedChapters) {
+                required.add("OEBPS/chapter_$index.xhtml")
+            }
+            foundEntries.containsAll(required)
+        }.getOrDefault(false)
+    }
+
+    internal fun saveValidatedEpubAtomically(
+        dir: EpubDirAdapter,
+        targetName: String,
+        stagedEpub: File,
+        expectedChapters: Int,
+    ): Result<Unit> = runCatching {
+        val expectedLength = stagedEpub.length()
+        if (expectedLength <= 0L || !stagedEpub.inputStream().use { validateEpubZip(it, expectedChapters) }) {
+            throw IOException("Staged EPUB failed validation")
+        }
+
+        val suffix = System.nanoTime().toString()
+        val tempName = "$targetName.$suffix.tmp"
+        val backupName = "$targetName.$suffix.bak"
+        val tempFile = dir.createFile(tempName)
+            ?: throw IOException("Could not create temporary EPUB file")
+
+        var backupFile: EpubFileHandle? = null
+        var backupCreated = false
+        var newTargetCreated = false
+        var tempRenamed = false
+        try {
+            copyFileToHandle(stagedEpub, tempFile)
+            if (tempFile.length() != expectedLength || !validateEpubZip(tempFile.openInputStream(), expectedChapters)) {
+                throw IOException("Temporary EPUB copy was incomplete or invalid")
+            }
+
+            val existing = dir.findFile(targetName)
+            if (existing != null) {
+                if (!existing.renameTo(backupName)) {
+                    throw IOException("Could not preserve previous EPUB")
+                }
+                backupCreated = true
+                backupFile = dir.findFile(backupName)
+                    ?: throw IOException("Previous EPUB backup could not be found")
+            }
+
+            tempRenamed = tempFile.renameTo(targetName)
+            val savedFile = if (tempRenamed) {
+                newTargetCreated = true
+                dir.findFile(targetName) ?: throw IOException("Saved EPUB could not be found")
+            } else {
+                val created = dir.createFile(targetName)
+                    ?: throw IOException("Could not create final EPUB")
+                newTargetCreated = true
+                copyFileToHandle(stagedEpub, created)
+                created
+            }
+
+            if (savedFile.length() != expectedLength || !validateEpubZip(savedFile.openInputStream(), expectedChapters)) {
+                throw IOException("Saved EPUB failed validation")
+            }
+
+            backupFile?.delete()
+        } catch (error: Exception) {
+            if (newTargetCreated) dir.findFile(targetName)?.delete()
+            if (backupCreated) {
+                val backup = backupFile ?: dir.findFile(backupName)
+                if (backup?.renameTo(targetName) != true) {
+                    logcat(LogPriority.ERROR, error) { "Could not restore previous EPUB $targetName" }
+                }
+            }
+            throw error
+        } finally {
+            if (!tempRenamed) tempFile.delete()
+        }
+    }
+
+    private fun copyFileToHandle(source: File, target: EpubFileHandle) {
+        val output = target.openOutputStream()
+            ?: throw IOException("Could not open EPUB output stream")
+        output.buffered().use { out ->
+            source.inputStream().buffered().use { input -> input.copyTo(out) }
+            out.flush()
+        }
+    }
+
+    private fun uniFileDirAdapter(context: Context, dir: UniFile): EpubDirAdapter {
+        fun wrap(file: UniFile): EpubFileHandle = object : EpubFileHandle {
+            override fun length(): Long = file.length()
+            override fun openInputStream(): InputStream? = runCatching {
+                context.contentResolver.openInputStream(file.uri)
+            }.getOrNull() ?: runCatching { file.openInputStream() }.getOrNull()
+
+            override fun openOutputStream(): OutputStream? = runCatching {
+                context.contentResolver.openOutputStream(file.uri, "wt")
+            }.getOrNull() ?: runCatching { file.openOutputStream() }.getOrNull()
+
+            override fun renameTo(newName: String): Boolean = file.renameTo(newName)
+            override fun delete(): Boolean = file.delete()
+        }
+
+        return object : EpubDirAdapter {
+            override fun findFile(name: String): EpubFileHandle? = dir.findFile(name)?.let(::wrap)
+            override fun createFile(name: String): EpubFileHandle? = dir.createFile(name)?.let(::wrap)
         }
     }
 

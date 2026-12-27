@@ -15,6 +15,7 @@ import java.util.Locale
 @Serializable
 data class TelegramWorkDestination(
     val mangaId: Long = 0L,
+    val sourceId: Long = 0L,
     val mangaTitle: String = "",
     val chatId: String = "",
     val topicId: Long? = null,
@@ -46,7 +47,8 @@ data class ParsedTelegramTopicLink(
  * Stores and resolves per-work Telegram Cloud destinations (`chatId` + optional `topicId` / forum thread),
  * parses `t.me` topic URLs, caches known topics, and offers Bot API forum topic creation.
  *
- * Hierarchy: work override (matched by `mangaId > 0` or normalized `mangaTitle`) -> global `preferences.chatId`.
+ * Hierarchy: work override (matched strictly by `mangaId > 0` and `sourceId` when present; title-only
+ * legacy entries apply only when unambiguous) -> global `preferences.chatId`.
  * Note: Uploads targeted at a specific `topicId` fail strictly on error without falling back silently
  * to the main group or another topic.
  */
@@ -77,9 +79,18 @@ object TelegramCloudDestination {
     ): List<TelegramWorkDestination> {
         val current = loadWorkDestinations(preferences).toMutableList()
         val norm = normTitle(destination.mangaTitle)
-        current.removeAll {
-            (destination.mangaId > 0L && it.mangaId == destination.mangaId) ||
-                (norm.isNotEmpty() && normTitle(it.mangaTitle) == norm)
+        if (destination.mangaId > 0L) {
+            val hasOtherWorkWithSameTitle = norm.isNotEmpty() && current.any {
+                it.mangaId > 0L && it.mangaId != destination.mangaId && normTitle(it.mangaTitle) == norm
+            }
+            current.removeAll { existing ->
+                existing.mangaId == destination.mangaId ||
+                    (!hasOtherWorkWithSameTitle && existing.mangaId <= 0L && norm.isNotEmpty() && normTitle(existing.mangaTitle) == norm)
+            }
+        } else {
+            current.removeAll { existing ->
+                existing.mangaId <= 0L && norm.isNotEmpty() && normTitle(existing.mangaTitle) == norm
+            }
         }
         val clean = destination.copy(
             chatId = destination.chatId.trim(),
@@ -107,9 +118,12 @@ object TelegramCloudDestination {
         mangaTitle: String = "",
     ): List<TelegramWorkDestination> {
         val norm = normTitle(mangaTitle)
-        val updated = loadWorkDestinations(preferences).filterNot {
-            (mangaId > 0L && it.mangaId == mangaId) ||
-                (norm.isNotEmpty() && normTitle(it.mangaTitle) == norm)
+        val updated = if (mangaId > 0L) {
+            loadWorkDestinations(preferences).filterNot { it.mangaId == mangaId }
+        } else {
+            loadWorkDestinations(preferences).filterNot {
+                it.mangaId <= 0L && norm.isNotEmpty() && normTitle(it.mangaTitle) == norm
+            }
         }
         saveWorkDestinations(preferences, updated)
         return updated
@@ -119,24 +133,54 @@ object TelegramCloudDestination {
         preferences: TelegramPreferences,
         mangaId: Long = 0L,
         mangaTitle: String = "",
+        sourceId: Long = 0L,
     ): TelegramWorkDestination? {
         val all = loadWorkDestinations(preferences)
-        if (mangaId > 0L) {
-            all.firstOrNull { it.mangaId == mangaId }?.let { return it }
-        }
         val norm = normTitle(mangaTitle)
+        if (mangaId > 0L) {
+            all.firstOrNull {
+                it.mangaId == mangaId && (sourceId <= 0L || it.sourceId <= 0L || it.sourceId == sourceId)
+            }?.let { return it }
+            if (norm.isNotEmpty()) {
+                val hasOtherWorkWithSameTitle = all.any {
+                    it.mangaId > 0L && it.mangaId != mangaId && normTitle(it.mangaTitle) == norm
+                }
+                if (!hasOtherWorkWithSameTitle) {
+                    return all.firstOrNull { it.mangaId <= 0L && normTitle(it.mangaTitle) == norm }
+                }
+            }
+            return null
+        }
         if (norm.isNotEmpty()) {
-            all.firstOrNull { normTitle(it.mangaTitle) == norm }?.let { return it }
+            all.firstOrNull { it.mangaId <= 0L && normTitle(it.mangaTitle) == norm }?.let { return it }
+            val matches = all.filter { normTitle(it.mangaTitle) == norm }
+            if (matches.isNotEmpty() && matches.distinctBy { it.chatId.trim() to it.topicId }.size == 1) {
+                return matches.first()
+            }
         }
         return null
+    }
+
+    fun findConflictingWorkDestinations(
+        preferences: TelegramPreferences,
+        mangaTitle: String,
+        excludeMangaId: Long = 0L,
+    ): List<TelegramWorkDestination> {
+        val norm = normTitle(mangaTitle)
+        if (norm.isEmpty()) return emptyList()
+        return loadWorkDestinations(preferences).filter { dest ->
+            normTitle(dest.mangaTitle) == norm &&
+                (excludeMangaId <= 0L || dest.mangaId != excludeMangaId)
+        }
     }
 
     fun resolveDestination(
         preferences: TelegramPreferences,
         mangaId: Long = 0L,
         mangaTitle: String = "",
+        sourceId: Long = 0L,
     ): ResolvedTelegramDestination? {
-        val override = findWorkDestination(preferences, mangaId, mangaTitle)
+        val override = findWorkDestination(preferences, mangaId, mangaTitle, sourceId)
         val globalChat = preferences.chatId.get().trim()
         val chosenChatStr = override?.chatId?.trim()?.takeIf { it.isNotEmpty() } ?: globalChat
         val chatId = chosenChatStr.toLongOrNull()?.takeIf { it != 0L } ?: return null

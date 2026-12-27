@@ -55,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -590,8 +592,23 @@ class TelegramCloudManagerScreen(
         val targetWork = topicTargetWork
         if (targetWork != null) {
             val (targetMangaId, targetMangaTitle) = targetWork
-            val existingDest = remember(targetMangaId, targetMangaTitle, workDestinationsVersion) {
-                TelegramCloudDestination.findWorkDestination(telegramPrefs, targetMangaId, targetMangaTitle)
+            var targetSourceId by remember(targetWork) { mutableStateOf(0L) }
+            LaunchedEffect(targetMangaId) {
+                if (targetMangaId > 0L) {
+                    targetSourceId = withContext(Dispatchers.IO) {
+                        Injekt.get<tachiyomi.domain.manga.interactor.GetManga>().await(targetMangaId)?.source ?: 0L
+                    }
+                }
+            }
+            val existingDest = remember(targetMangaId, targetMangaTitle, targetSourceId, workDestinationsVersion) {
+                TelegramCloudDestination.findWorkDestination(telegramPrefs, targetMangaId, targetMangaTitle, targetSourceId)
+            }
+            val conflictingDests = remember(targetMangaId, targetMangaTitle, workDestinationsVersion) {
+                TelegramCloudDestination.findConflictingWorkDestinations(
+                    preferences = telegramPrefs,
+                    mangaTitle = targetMangaTitle,
+                    excludeMangaId = targetMangaId,
+                )
             }
             val knownTopics = remember(workDestinationsVersion) {
                 TelegramCloudDestination.loadKnownTopics(telegramPrefs)
@@ -616,6 +633,28 @@ class TelegramCloudManagerScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (conflictingDests.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Atenção: existem outras regras com o mesmo título (elas serão mantidas separadas por ID):",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                conflictingDests.forEach { conflict ->
+                                    val cChat = conflict.chatId.ifBlank { "global" }
+                                    val cTopic = conflict.topicId?.let { "#$it" + (conflict.topicTitle?.let { t -> " ($t)" } ?: "") } ?: "sem tópico"
+                                    val cId = if (conflict.mangaId > 0L) "ID #${conflict.mangaId}" else "regra antiga por título"
+                                    Text(
+                                        text = "• $cId → Chat $cChat · $cTopic",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                         OutlinedTextField(
                             value = chatInput,
                             onValueChange = { chatInput = it },
@@ -725,6 +764,7 @@ class TelegramCloudManagerScreen(
                                 telegramPrefs,
                                 TelegramWorkDestination(
                                     mangaId = targetMangaId,
+                                    sourceId = targetSourceId,
                                     mangaTitle = targetMangaTitle,
                                     chatId = chatInput.trim(),
                                     topicId = parsedTopic,

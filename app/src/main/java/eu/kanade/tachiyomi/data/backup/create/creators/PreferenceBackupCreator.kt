@@ -22,9 +22,13 @@ class PreferenceBackupCreator(
     private val preferenceStore: PreferenceStore = Injekt.get(),
 ) {
 
-    fun createApp(includePrivatePreferences: Boolean): List<BackupPreference> {
+    fun createApp(
+        includePrivatePreferences: Boolean,
+        includeTelegramCloudData: Boolean = false,
+    ): List<BackupPreference> {
         return preferenceStore.getAll().toBackupPreferences()
             .withPrivatePreferences(includePrivatePreferences)
+            .withTelegramCloudData(includeTelegramCloudData)
     }
 
     fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
@@ -64,5 +68,12 @@ class PreferenceBackupCreator(
             this
         } else {
             this.filter { !Preference.isPrivate(it.key) }
+        }
+
+    private fun List<BackupPreference>.withTelegramCloudData(include: Boolean) =
+        if (include) {
+            this
+        } else {
+            this.filter { !Preference.isTelegramCloudData(it.key) }
         }
 }

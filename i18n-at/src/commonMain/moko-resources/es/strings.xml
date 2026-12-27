@@ -295,4 +295,11 @@
     <string name="glossary_category_manga_isekai_fantasy">Isekai, fantasía y RPG</string>
     <string name="glossary_category_manga_culture_daily">Cultura japonesa y vida cotidiana</string>
     <string name="glossary_category_manga_shonen_supernatural">Shonen, samuráis y sobrenaturales</string>
+    <string name="novel_epub_ready_to_share_only">EPUB listo para compartir (no se pudo guardar en la carpeta Yomotsu Novels).</string>
+    <string name="updates_collapsed_groups_selection_note">Los grupos contraídos no se incluyen en la selección hasta expandirlos (%1$d ocultos).</string>
+    <string name="updates_delete_media_breakdown_header">Elementos seleccionados por tipo:</string>
+    <string name="updates_media_count_manga">Manga: %1$d</string>
+    <string name="updates_media_count_anime">Anime: %1$d</string>
+    <string name="updates_media_count_novel">Novelas: %1$d</string>
+    <string name="backup_telegram_destinations_history">Destinos e historial de Telegram</string>
 </resources>

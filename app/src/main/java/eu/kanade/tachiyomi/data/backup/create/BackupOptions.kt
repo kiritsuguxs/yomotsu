@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.create
 
 import dev.icerock.moko.resources.StringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 
 data class BackupOptions(
     val libraryEntries: Boolean = true,
@@ -14,6 +15,7 @@ data class BackupOptions(
     val extensionStores: Boolean = true,
     val sourceSettings: Boolean = true,
     val privateSettings: Boolean = false,
+    val telegramCloudData: Boolean = false,
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -27,6 +29,7 @@ data class BackupOptions(
         extensionStores,
         sourceSettings,
         privateSettings,
+        telegramCloudData,
     )
 
     fun canCreate() = libraryEntries || categories || appSettings || extensionStores || sourceSettings
@@ -86,6 +89,12 @@ data class BackupOptions(
                 setter = { options, enabled -> options.copy(sourceSettings = enabled) },
             ),
             Entry(
+                label = ATMR.strings.backup_telegram_destinations_history,
+                getter = BackupOptions::telegramCloudData,
+                setter = { options, enabled -> options.copy(telegramCloudData = enabled) },
+                enabled = { it.appSettings },
+            ),
+            Entry(
                 label = MR.strings.private_settings,
                 getter = BackupOptions::privateSettings,
                 setter = { options, enabled -> options.copy(privateSettings = enabled) },
@@ -104,6 +113,7 @@ data class BackupOptions(
             extensionStores = array.getOrNull(7) ?: false,
             sourceSettings = array.getOrNull(8) ?: false,
             privateSettings = array.getOrNull(9) ?: false,
+            telegramCloudData = array.getOrNull(10) ?: false,
         )
     }
 
