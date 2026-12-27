@@ -121,6 +121,7 @@ fun MangaScreen(
     onEditNotesClicked: () -> Unit,
     onExportEpubClicked: (() -> Unit)? = null,
     onClickTelegramDestination: (() -> Unit)? = null,
+    onClickAutoTranslateRule: (() -> Unit)? = null,
     onClickManageMergeSources: (() -> Unit)? = null,
     onSelectMergeSource: ((Long?) -> Unit)? = null,
     onSplitMergeSource: ((Long) -> Unit)? = null,
@@ -176,6 +177,7 @@ fun MangaScreen(
             onEditNotesClicked = onEditNotesClicked,
             onExportEpubClicked = onExportEpubClicked,
             onClickTelegramDestination = onClickTelegramDestination,
+                onClickAutoTranslateRule = onClickAutoTranslateRule,
             onClickManageMergeSources = onClickManageMergeSources,
             onSelectMergeSource = onSelectMergeSource,
             onSplitMergeSource = onSplitMergeSource,
@@ -219,6 +221,7 @@ fun MangaScreen(
             onEditNotesClicked = onEditNotesClicked,
             onExportEpubClicked = onExportEpubClicked,
             onClickTelegramDestination = onClickTelegramDestination,
+                onClickAutoTranslateRule = onClickAutoTranslateRule,
             onClickManageMergeSources = onClickManageMergeSources,
             onSelectMergeSource = onSelectMergeSource,
             onSplitMergeSource = onSplitMergeSource,
@@ -277,6 +280,7 @@ private fun MangaScreenSmallImpl(
     onEditNotesClicked: () -> Unit,
     onExportEpubClicked: (() -> Unit)? = null,
     onClickTelegramDestination: (() -> Unit)? = null,
+    onClickAutoTranslateRule: (() -> Unit)? = null,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
@@ -349,6 +353,7 @@ private fun MangaScreenSmallImpl(
                 onClickManageMergeSources = onClickManageMergeSources,
                 onClickEditNotes = onEditNotesClicked,
                 onClickTelegramDestination = onClickTelegramDestination,
+                onClickAutoTranslateRule = onClickAutoTranslateRule,
                 showTranslationGlossary = !state.isAnime &&
                     state.source !is eu.kanade.tachiyomi.source.INovelSource &&
                     state.source !is eu.kanade.tachiyomi.novelsource.NovelSource,
@@ -568,6 +573,7 @@ fun MangaScreenLargeImpl(
     onEditNotesClicked: () -> Unit,
     onExportEpubClicked: (() -> Unit)? = null,
     onClickTelegramDestination: (() -> Unit)? = null,
+    onClickAutoTranslateRule: (() -> Unit)? = null,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
@@ -634,6 +640,7 @@ fun MangaScreenLargeImpl(
                 onClickManageMergeSources = onClickManageMergeSources,
                 onClickEditNotes = onEditNotesClicked,
                 onClickTelegramDestination = onClickTelegramDestination,
+                onClickAutoTranslateRule = onClickAutoTranslateRule,
                 showTranslationGlossary = !state.isAnime &&
                     state.source !is eu.kanade.tachiyomi.source.INovelSource &&
                     state.source !is eu.kanade.tachiyomi.novelsource.NovelSource,

@@ -12,10 +12,14 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -204,6 +208,8 @@ fun SourceOptionsDialog(
     onClickPin: () -> Unit,
     onClickDisable: () -> Unit,
     onDismiss: () -> Unit,
+    autoTranslateRule: Int? = null,
+    onSelectAutoTranslateRule: ((Int) -> Unit)? = null,
 ) {
     AlertDialog(
         title = {
@@ -227,6 +233,32 @@ fun SourceOptionsDialog(
                             .fillMaxWidth()
                             .padding(vertical = 16.dp),
                     )
+                }
+                if (autoTranslateRule != null && onSelectAutoTranslateRule != null) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Text(
+                        text = stringResource(tachiyomi.i18n.at.ATMR.strings.auto_translate_source_action),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    val options = listOf(
+                        eu.kanade.translation.AutoTranslateDownloadPolicy.RULE_GLOBAL to stringResource(tachiyomi.i18n.at.ATMR.strings.auto_translate_rule_global),
+                        eu.kanade.translation.AutoTranslateDownloadPolicy.RULE_ALWAYS to stringResource(tachiyomi.i18n.at.ATMR.strings.auto_translate_rule_always),
+                        eu.kanade.translation.AutoTranslateDownloadPolicy.RULE_NEVER to stringResource(tachiyomi.i18n.at.ATMR.strings.auto_translate_rule_never),
+                    )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        options.forEachIndexed { index, (rule, label) ->
+                            SegmentedButton(
+                                selected = autoTranslateRule == rule,
+                                onClick = { onSelectAutoTranslateRule(rule) },
+                                shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        }
+                    }
                 }
             }
         },

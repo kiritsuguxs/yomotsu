@@ -78,6 +78,9 @@ class TranslationManager(
     val queueState
         get() = translator.queueState
 
+    val persistedQueueFlow: kotlinx.coroutines.flow.StateFlow<List<PersistedTranslationJob>>
+        get() = translator.getPersistedJobsFlow()
+
     fun translatorStart() = translator.start()
     fun translatorStop(reason: String? = null) = translator.stop(reason)
     internal fun translatorStopOnSystemInterruption() = translator.stopOnSystemInterruption()
@@ -99,6 +102,60 @@ class TranslationManager(
     fun clearQueue() {
         translator.clearQueue()
         TranslationJob.stop(context)
+    }
+
+    fun clearFinishedPersistedJobs() {
+        translator.clearFinishedPersistedJobs()
+    }
+
+    suspend fun retryCbzExport(chapterId: Long): Result<TranslatedCbzExporter.ExportResult> {
+        val getChapter = Injekt.get<tachiyomi.domain.chapter.interactor.GetChapter>()
+        val getManga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
+        val chapter = getChapter.await(chapterId)
+            ?: return Result.failure(IllegalStateException("Capítulo indisponível"))
+        val manga = getManga.await(chapter.mangaId)
+            ?: return Result.failure(IllegalStateException("Obra indisponível"))
+        return runCatching {
+            Injekt.get<TranslatedCbzExporter>().exportTranslatedCbz(manga, chapter)
+        }.onSuccess {
+            translator.updatePersistedExportStatus(
+                chapterId = chapterId,
+                cbzExported = true,
+                cbzExportFailed = false,
+                clearCbzError = true,
+            )
+        }.onFailure { error ->
+            translator.updatePersistedExportStatus(
+                chapterId = chapterId,
+                cbzExported = false,
+                cbzExportFailed = true,
+                cbzExportError = error.message ?: error::class.simpleName ?: "Falha ao exportar CBZ",
+            )
+        }
+    }
+
+    fun retryPersistedChapter(chapterId: Long) {
+        if (getQueuedTranslationOrNull(chapterId) != null) {
+            resumeQueuedChapter(chapterId)
+            return
+        }
+        editorScope.launch {
+            val getChapter = Injekt.get<tachiyomi.domain.chapter.interactor.GetChapter>()
+            val getManga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
+            val chapter = getChapter.await(chapterId) ?: return@launch
+            val manga = getManga.await(chapter.mangaId) ?: return@launch
+            translator.queueChapter(manga, chapter, TranslationRequestOrigin.USER_ACTION)
+            startTranslation()
+        }
+    }
+
+    fun cancelChapterById(chapterId: Long) {
+        val live = getQueuedTranslationOrNull(chapterId)
+        if (live != null) {
+            removeFromTranslationQueue(live.chapter)
+        } else {
+            translator.cancelChapterById(chapterId)
+        }
     }
 
     fun trimMemory(level: Int) {

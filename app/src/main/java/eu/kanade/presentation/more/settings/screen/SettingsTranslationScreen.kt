@@ -65,6 +65,8 @@ object SettingsTranslationScreen : SearchableSettings {
         val translationPreferences = remember { Injekt.get<TranslationPreferences>() }
         val translationManager = remember { Injekt.get<TranslationManager>() }
         val translationQueue by translationManager.queueState.collectFlowAsState(initial = emptyList())
+        val persistedQueue by translationManager.persistedQueueFlow.collectFlowAsState(initial = emptyList())
+        val navigator = cafe.adriel.voyager.navigator.LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val modelPackRevision by OcrModelManager.modelPackChanges.collectFlowAsState(initial = 0L)
         val installedOptionalOcr = remember(context, modelPackRevision) {
@@ -142,17 +144,26 @@ object SettingsTranslationScreen : SearchableSettings {
                 translationPreferences = translationPreferences,
                 onLlmModelPicker = { provider, pref -> llmModelPickerTarget = provider to pref },
             ),
-            getAutoTranslationGroup(translationPreferences),
+            getAutoTranslationGroup(
+                translationPreferences = translationPreferences,
+                onOpenRules = { navigator.push(SettingsAutoTranslateRulesScreen) },
+            ),
             getTranslatedCbzGroup(translationPreferences),
             getOcrEngineGroup(translationPreferences, installedOptionalOcr),
             getTextCleanupGroup(translationPreferences, hasAotInpaintModel, hasBubblePopModel),
-            getTranslatioAdvancedGroup(translationPreferences, translationQueue),
+            getTranslatioAdvancedGroup(
+                translationPreferences = translationPreferences,
+                translationQueue = translationQueue,
+                persistedQueue = persistedQueue,
+                onOpenQueue = { navigator.push(eu.kanade.tachiyomi.ui.translation.TranslationQueueScreen) },
+            ),
         )
     }
 
     @Composable
     private fun getAutoTranslationGroup(
         translationPreferences: TranslationPreferences,
+        onOpenRules: () -> Unit,
     ): Preference.PreferenceGroup {
         val sourceLanguages = linkedMapOf(
             "en" to stringResource(ATMR.strings.language_english),
@@ -187,6 +198,11 @@ object SettingsTranslationScreen : SearchableSettings {
                         8 to "8",
                         10 to "10",
                     ).toImmutableMap(),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(ATMR.strings.auto_translate_rules_title),
+                    subtitle = stringResource(ATMR.strings.auto_translate_rules_summary),
+                    onClick = onOpenRules,
                 ),
             ),
         )
@@ -507,17 +523,39 @@ object SettingsTranslationScreen : SearchableSettings {
     private fun getTranslatioAdvancedGroup(
         translationPreferences: TranslationPreferences,
         translationQueue: List<Translation>,
+        persistedQueue: List<eu.kanade.translation.PersistedTranslationJob>,
+        onOpenQueue: () -> Unit,
     ): Preference.PreferenceGroup {
-        val waiting = translationQueue.count {
+        val liveIds = translationQueue.mapTo(mutableSetOf()) { it.chapter.id }
+        val activeLive = translationQueue.count {
             it.status == Translation.State.QUEUE || it.status == Translation.State.TRANSLATING
         }
-        val completed = translationQueue.count { it.status == Translation.State.TRANSLATED }
+        val completedLive = translationQueue.count { it.status == Translation.State.TRANSLATED }
+        val failedLive = translationQueue.count { it.status == Translation.State.ERROR }
+        val extraPersisted = persistedQueue.filter { it.chapterId !in liveIds }
+        val activePersisted = extraPersisted.count {
+            it.state != eu.kanade.translation.PersistedTranslationState.COMPLETED &&
+                it.state != eu.kanade.translation.PersistedTranslationState.FAILED &&
+                it.state != eu.kanade.translation.PersistedTranslationState.CANCELLED
+        }
+        val completedPersisted = extraPersisted.count {
+            it.state == eu.kanade.translation.PersistedTranslationState.COMPLETED
+        }
+        val failedPersisted = extraPersisted.count {
+            it.state == eu.kanade.translation.PersistedTranslationState.FAILED || it.cbzExportFailed
+        } + persistedQueue.count { it.chapterId in liveIds && it.cbzExportFailed }
         return Preference.PreferenceGroup(
             title = stringResource(ATMR.strings.pref_group_advanced),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(ATMR.strings.pref_translation_queue),
-                    subtitle = stringResource(ATMR.strings.pref_translation_queue_summary, waiting, completed),
+                    subtitle = stringResource(
+                        ATMR.strings.translation_queue_summary_extended,
+                        activeLive + activePersisted,
+                        completedLive + completedPersisted,
+                        failedLive + failedPersisted,
+                    ),
+                    onClick = onOpenQueue,
                 ),
                 Preference.PreferenceItem.EditTextPreference(
                     preference = translationPreferences.translationEngineTemperature(),

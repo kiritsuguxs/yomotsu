@@ -228,7 +228,35 @@ class ChapterTranslator(
 
     fun getPersistedQueueJobs(): List<PersistedTranslationJob> = queueStore.loadAll()
 
+    fun getPersistedJobsFlow(): kotlinx.coroutines.flow.StateFlow<List<PersistedTranslationJob>> = queueStore.jobsFlow
+
     fun getPersistedJobOrNull(chapterId: Long): PersistedTranslationJob? = queueStore.findJob(chapterId)
+
+    fun updatePersistedExportStatus(
+        chapterId: Long,
+        cbzExported: Boolean? = null,
+        cbzExportFailed: Boolean? = null,
+        cbzExportError: String? = null,
+        clearCbzError: Boolean = false,
+        telegramUploaded: Boolean? = null,
+    ) = queueStore.updateExportStatus(
+        chapterId = chapterId,
+        cbzExported = cbzExported,
+        cbzExportFailed = cbzExportFailed,
+        cbzExportError = cbzExportError,
+        clearCbzError = clearCbzError,
+        telegramUploaded = telegramUploaded,
+    )
+
+    fun clearFinishedPersistedJobs() = queueStore.clearCompletedAndFailed()
+
+    fun cancelChapterById(chapterId: Long) {
+        queueStore.updateProgress(
+            chapterId = chapterId,
+            state = PersistedTranslationState.CANCELLED,
+            resumeAtMs = null,
+        )
+    }
 
     fun start(): Boolean {
         if (isRunning || queueState.value.isEmpty()) return false
@@ -1204,8 +1232,21 @@ class ChapterTranslator(
                         translation.manga,
                         translation.chapter,
                     )
+                }.onSuccess {
+                    queueStore.updateExportStatus(
+                        chapterId = translation.chapter.id,
+                        cbzExported = true,
+                        cbzExportFailed = false,
+                        clearCbzError = true,
+                    )
                 }.onFailure { error ->
                     logcat(LogPriority.WARN, error) { "Could not auto-export translated CBZ; saved translation remains available" }
+                    queueStore.updateExportStatus(
+                        chapterId = translation.chapter.id,
+                        cbzExported = false,
+                        cbzExportFailed = true,
+                        cbzExportError = error.message ?: error::class.simpleName ?: "Falha na exportação CBZ",
+                    )
                     runCatching {
                         notifier.onCbzExportError(translation.manga, translation.chapter.name, error)
                     }.onFailure { notificationError ->

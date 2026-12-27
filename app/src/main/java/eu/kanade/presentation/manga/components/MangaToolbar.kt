@@ -46,6 +46,7 @@ fun MangaToolbar(
     onClickManageMergeSources: (() -> Unit)? = null,
     onClickEditNotes: () -> Unit,
     showTranslationGlossary: Boolean,
+    onClickAutoTranslateRule: (() -> Unit)? = null,
     onClickExportEpub: (() -> Unit)? = null,
     isAnime: Boolean = false,
     mangaDescription: String = "",
@@ -193,6 +194,14 @@ fun MangaToolbar(
                                         ),
                                     )
                                 },
+                            ),
+                        )
+                    }
+                    if (onClickAutoTranslateRule != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(ATMR.strings.auto_translate_work_action),
+                                onClick = onClickAutoTranslateRule,
                             ),
                         )
                     }

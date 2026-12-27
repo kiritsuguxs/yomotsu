@@ -3,7 +3,11 @@ package eu.kanade.tachiyomi.ui.manga
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -14,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -177,6 +182,8 @@ class MangaScreen(
             }
         }
 
+        var showAutoTranslateRuleDialog by remember { mutableStateOf(false) }
+
         TachiyomiTheme(seedColor = seedColor) {
             MangaScreen(
                 state = successState,
@@ -243,6 +250,9 @@ class MangaScreen(
                     ),
                 )
             }.takeIf { !isAnime },
+            onClickAutoTranslateRule = {
+                showAutoTranslateRuleDialog = true
+            }.takeIf { !isAnime && !isNovel },
             onClickManageMergeSources = viewModel::showManageSourcesDialog.takeIf { successState.isMerged },
             onSelectMergeSource = viewModel::selectMergeSource.takeIf { successState.isMerged },
             onSplitMergeSource = { sourceId: Long -> viewModel.splitMergeSources(listOf(sourceId)) }.takeIf { successState.isMerged },
@@ -280,6 +290,71 @@ class MangaScreen(
             onAllChapterSelected = viewModel::toggleAllSelection,
             onInvertSelection = viewModel::invertSelection,
         )
+
+        if (showAutoTranslateRuleDialog && !isAnime && !isNovel) {
+            val translationPrefs = remember { Injekt.get<tachiyomi.domain.translation.TranslationPreferences>() }
+            val targetIds = remember(successState.manga.id, successState.mergeSources) {
+                if (successState.isMerged) {
+                    (successState.mergeSources.map { it.id } + successState.manga.id).distinct()
+                } else {
+                    listOf(successState.manga.id)
+                }
+            }
+            var currentRule by remember(successState.manga.id) {
+                mutableStateOf(translationPrefs.autoTranslateMangaRule(successState.manga.id).get())
+            }
+            val options = listOf(
+                eu.kanade.translation.AutoTranslateDownloadPolicy.RULE_GLOBAL to tachiyomi.presentation.core.i18n.stringResource(ATMR.strings.auto_translate_rule_global),
+                eu.kanade.translation.AutoTranslateDownloadPolicy.RULE_ALWAYS to tachiyomi.presentation.core.i18n.stringResource(ATMR.strings.auto_translate_rule_always),
+                eu.kanade.translation.AutoTranslateDownloadPolicy.RULE_NEVER to tachiyomi.presentation.core.i18n.stringResource(ATMR.strings.auto_translate_rule_never),
+            )
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showAutoTranslateRuleDialog = false },
+                title = {
+                    androidx.compose.material3.Text(
+                        tachiyomi.presentation.core.i18n.stringResource(ATMR.strings.auto_translate_work_action),
+                    )
+                },
+                text = {
+                    androidx.compose.foundation.layout.Column(
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (successState.isMerged) {
+                            androidx.compose.material3.Text(
+                                text = tachiyomi.presentation.core.i18n.stringResource(ATMR.strings.auto_translate_work_merged_note),
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            options.forEachIndexed { index, (rule, label) ->
+                                SegmentedButton(
+                                    selected = currentRule == rule,
+                                    onClick = {
+                                        currentRule = rule
+                                        targetIds.forEach { id ->
+                                            translationPrefs.autoTranslateMangaRule(id).set(rule)
+                                        }
+                                    },
+                                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                                ) {
+                                    androidx.compose.material3.Text(label, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { showAutoTranslateRuleDialog = false }) {
+                        androidx.compose.material3.Text(
+                            tachiyomi.presentation.core.i18n.stringResource(tachiyomi.i18n.MR.strings.action_close),
+                        )
+                    }
+                },
+            )
+        }
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
 

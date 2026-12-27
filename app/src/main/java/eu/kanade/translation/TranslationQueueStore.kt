@@ -1,5 +1,8 @@
 package eu.kanade.translation
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -40,6 +43,10 @@ data class PersistedTranslationJob(
     val resumeAtMs: Long? = null,
     val completedStagePages: Int = 0,
     val errorMessage: String? = null,
+    val cbzExported: Boolean = false,
+    val cbzExportFailed: Boolean = false,
+    val cbzExportError: String? = null,
+    val telegramUploaded: Boolean = false,
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
@@ -56,6 +63,8 @@ class TranslationQueueStore(private val queueFile: File) {
         prettyPrint = false
     }
     private var cachedJobs: MutableList<PersistedTranslationJob>? = null
+    private val _jobsFlow = MutableStateFlow(loadAll())
+    val jobsFlow: StateFlow<List<PersistedTranslationJob>> = _jobsFlow.asStateFlow()
 
     private fun ensureLoadedLocked(): MutableList<PersistedTranslationJob> {
         cachedJobs?.let { return it }
@@ -139,6 +148,43 @@ class TranslationQueueStore(private val queueFile: File) {
         }
     }
 
+    fun updateExportStatus(
+        chapterId: Long,
+        cbzExported: Boolean? = null,
+        cbzExportFailed: Boolean? = null,
+        cbzExportError: String? = null,
+        clearCbzError: Boolean = false,
+        telegramUploaded: Boolean? = null,
+    ) = synchronized(lock) {
+        val list = ensureLoadedLocked()
+        val idx = list.indexOfFirst { it.chapterId == chapterId }
+        if (idx < 0) return@synchronized
+        val current = list[idx]
+        val nextExported = cbzExported ?: current.cbzExported
+        val nextFailed = cbzExportFailed ?: current.cbzExportFailed
+        val nextError = when {
+            clearCbzError -> null
+            cbzExportError != null -> cbzExportError
+            else -> current.cbzExportError
+        }
+        val nextTelegram = telegramUploaded ?: current.telegramUploaded
+        if (nextExported == current.cbzExported &&
+            nextFailed == current.cbzExportFailed &&
+            nextError == current.cbzExportError &&
+            nextTelegram == current.telegramUploaded
+        ) {
+            return@synchronized
+        }
+        list[idx] = current.copy(
+            cbzExported = nextExported,
+            cbzExportFailed = nextFailed,
+            cbzExportError = nextError,
+            telegramUploaded = nextTelegram,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        writeAtomic(list)
+    }
+
     fun markPageCompleted(chapterId: Long, pageIndex: Int, totalPages: Int) = synchronized(lock) {
         val list = ensureLoadedLocked()
         val idx = list.indexOfFirst { it.chapterId == chapterId }
@@ -173,6 +219,18 @@ class TranslationQueueStore(private val queueFile: File) {
         }
     }
 
+    fun clearCompletedAndFailed() = synchronized(lock) {
+        val list = ensureLoadedLocked()
+        val finished = setOf(
+            PersistedTranslationState.COMPLETED,
+            PersistedTranslationState.FAILED,
+            PersistedTranslationState.CANCELLED,
+        )
+        if (list.removeAll { it.state in finished }) {
+            writeAtomic(list)
+        }
+    }
+
     private companion object {
         const val PAGE_CHECKPOINT_BATCH_SIZE = 4
     }
@@ -203,5 +261,6 @@ class TranslationQueueStore(private val queueFile: File) {
             tmp.copyTo(queueFile, overwrite = true)
             tmp.delete()
         }
+        _jobsFlow.value = list.toList()
     }
 }

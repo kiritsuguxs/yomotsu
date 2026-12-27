@@ -6,6 +6,7 @@ import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -17,8 +18,11 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
+import tachiyomi.domain.translation.TranslationPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @Composable
 fun Screen.sourcesTab(query: String? = null): TabContent = sourceListTab(
@@ -68,6 +72,12 @@ internal fun sourceListTab(
 
             state.dialog?.let { dialog ->
                 val source = dialog.source
+                val translationPrefs = remember { Injekt.get<TranslationPreferences>() }
+                val isManga = media == SourceMedia.MANGA
+                val rulePref = remember(source.id, isManga) {
+                    if (isManga) translationPrefs.autoTranslateSourceRule(source.id) else null
+                }
+                val currentRule = rulePref?.changes()?.collectAsState(initial = rulePref.get())?.value
                 SourceOptionsDialog(
                     source = source,
                     onClickPin = {
@@ -79,6 +89,10 @@ internal fun sourceListTab(
                         viewModel.closeDialog()
                     },
                     onDismiss = viewModel::closeDialog,
+                    autoTranslateRule = currentRule,
+                    onSelectAutoTranslateRule = rulePref?.let { pref ->
+                        { newRule -> pref.set(newRule) }
+                    },
                 )
             }
         },
