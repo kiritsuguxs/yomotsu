@@ -925,6 +925,17 @@ class TranslationManager(
     }
 
     private fun removeFromTranslationQueue(chapter: Chapter) {
+        val currentQueue = queueState.value
+        val targetWasTranslating = currentQueue.any {
+            it.chapter.id == chapter.id && it.status == Translation.State.TRANSLATING
+        }
+        if (!targetWasTranslating) {
+            translator.removeFromQueue(chapter)
+            return
+        }
+        val otherTranslatingIds = currentQueue
+            .filter { it.chapter.id != chapter.id && it.status == Translation.State.TRANSLATING }
+            .map { it.chapter.id }
         val wasRunning = translator.isRunning
         if (wasRunning) {
             translator.pause()
@@ -933,7 +944,10 @@ class TranslationManager(
         if (wasRunning) {
             if (queueState.value.isEmpty()) {
                 translator.stop()
-            } else if (queueState.value.isNotEmpty()) {
+            } else {
+                otherTranslatingIds.forEach { neighborId ->
+                    translator.resumeChapterNow(neighborId)
+                }
                 translator.start()
             }
         }

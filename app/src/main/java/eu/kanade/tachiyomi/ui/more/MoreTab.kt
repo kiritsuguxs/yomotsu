@@ -168,18 +168,26 @@ class MoreViewModel(
                 val s = sourceManager.get(item.manga.source)
                 s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true
             }
+            val novelList = distinctLibraryManga.filter { item ->
+                val s = sourceManager.get(item.manga.source)
+                s is eu.kanade.tachiyomi.source.INovelSource
+            }
             val mangaList = distinctLibraryManga.filter { item ->
                 val s = sourceManager.get(item.manga.source)
-                !(s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true)
+                !(s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true) &&
+                    s !is eu.kanade.tachiyomi.source.INovelSource
             }
 
-            val readChapterCount = mangaList.sumOf { it.readCount }.toInt()
+            val readChapterCount = mangaList.sumOf { it.readCount }.toInt() + novelList.sumOf { it.readCount }.toInt()
             val downloadCount = downloadManager.getDownloadCount()
+            val novelDownloadCount = novelList.sumOf {
+                eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.getDownloadCount(it.manga.id)
+            }
             val watchedEpisodesCount = animeList.sumOf { it.readCount }.toInt()
             val animeDownloadCount = animeDownloadManager.getDownloadCount()
 
             val totalXp = (readChapterCount * YomotsuLevelManager.XP_PER_CHAPTER_READ.toLong()) +
-                          (downloadCount * YomotsuLevelManager.XP_PER_CHAPTER_DOWNLOAD.toLong()) +
+                          ((downloadCount + novelDownloadCount) * YomotsuLevelManager.XP_PER_CHAPTER_DOWNLOAD.toLong()) +
                           (watchedEpisodesCount * YomotsuLevelManager.XP_PER_EPISODE_WATCHED.toLong()) +
                           (animeDownloadCount * YomotsuLevelManager.XP_PER_EPISODE_DOWNLOAD.toLong())
 

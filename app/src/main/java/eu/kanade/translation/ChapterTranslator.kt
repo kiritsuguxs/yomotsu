@@ -454,11 +454,11 @@ class ChapterTranslator(
             if (queueState.value.any { it.chapter.id == job.chapterId }) return@forEach
             val manga = getManga.await(job.mangaId)
             val chapter = getChapter.await(job.chapterId)
-            val source = sourceManager.get(job.sourceId)
-            if (manga == null || chapter == null || source == null) {
+            if (manga == null || chapter == null) {
                 queueStore.remove(job.chapterId)
                 return@forEach
             }
+            val source = sourceManager.get(job.sourceId) ?: return@forEach
             if (provider.findTranslationFile(chapter.name, chapter.scanlator, manga.title, source) != null) {
                 queueStore.remove(job.chapterId)
                 OcrChapterCheckpointStore.clear(context, job.chapterId)

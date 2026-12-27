@@ -902,8 +902,8 @@ class MangaViewModel(
             val chapterManga = mergedMangasById[chapter.mangaId] ?: manga
             val activeAnimeDownload = if (isAnime) animeDownloadManager.getQueuedDownloadOrNull(chapter.id) else null
             val activeDownload = if (!isAnime) queuedDownloads[chapter.id] else null
-            val isNovelDownloaded = NovelDownloadManager.isChapterDownloaded(chapter.mangaId, chapter.id)
-            val isNovelDownloading = NovelDownloadManager.isChapterDownloading(chapter.id)
+            val isNovelDownloaded = if (isNovel) NovelDownloadManager.isChapterDownloaded(chapter.mangaId, chapter.id) else false
+            val isNovelDownloading = if (isNovel) NovelDownloadManager.isChapterDownloading(chapter.id) else false
             val isAnimeDownloaded = if (isAnime) animeDownloadManager.isChapterDownloaded(chapter.name, chapter.scanlator, chapterManga.title, chapterManga.source) else false
             val downloaded = if (isLocal || isNovelDownloaded || isAnimeDownloaded) {
                 true
