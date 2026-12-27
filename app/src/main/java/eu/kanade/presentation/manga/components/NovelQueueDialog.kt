@@ -2,6 +2,7 @@ package eu.kanade.presentation.manga.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,26 +20,37 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
+import eu.kanade.tachiyomi.ui.download.NovelDownloadQueueScreen
 import eu.kanade.tachiyomi.ui.manga.ChapterList
+import tachiyomi.i18n.at.ATMR
+import tachiyomi.presentation.core.i18n.stringResource as mokoStringResource
 
 @Composable
 internal fun NovelQueueDialog(
     chapters: List<ChapterList.Item>,
     onRetry: (List<ChapterList.Item>) -> Unit,
     onDismiss: () -> Unit,
+    mangaId: Long? = chapters.firstOrNull()?.chapter?.mangaId,
 ) {
+    val navigator = LocalNavigator.current
     val manager = NovelDownloadManager
     val failures by manager.failedDownloads.collectAsState()
     val warnings by manager.chapterWarnings.collectAsState()
     val active by manager.downloadingChapters.collectAsState()
-    val paused by manager.downloadsPaused.collectAsState()
+    val pending by manager.pendingDownloads.collectAsState()
+    val pausedAll by manager.downloadsPaused.collectAsState()
+    val pausedMangaIds by manager.pausedMangaIds.collectAsState()
+    val isWorkPaused = mangaId != null && mangaId in pausedMangaIds
     val failed = remember(chapters, failures) { chapters.filter { it.chapter.id in failures } }
     val saved = remember(chapters, warnings, failures) {
         chapters.filter { it.chapter.id in warnings && it.chapter.id !in failures }
     }
-    val running = remember(chapters, active) { chapters.count { it.chapter.id in active } }
+    val running = remember(chapters, active, pending) {
+        chapters.count { it.chapter.id in active || it.chapter.id in pending }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.novel_dl_queue)) },
@@ -49,18 +61,46 @@ internal fun NovelQueueDialog(
             ) {
                 item {
                     val label = when {
-                        paused -> stringResource(R.string.novel_dl_paused)
+                        pausedAll -> stringResource(R.string.novel_dl_paused)
+                        isWorkPaused -> mokoStringResource(ATMR.strings.novel_dl_work_paused)
                         running == 0 && failed.isEmpty() && saved.isEmpty() -> stringResource(R.string.novel_dl_empty)
                         else -> stringResource(R.string.novel_dl_running, running)
                     }
                     Text(label)
                 }
+                if (mangaId != null) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TextButton(
+                                onClick = { manager.setMangaPaused(mangaId, !isWorkPaused) },
+                            ) {
+                                Text(
+                                    mokoStringResource(
+                                        if (isWorkPaused) ATMR.strings.novel_dl_resume_work else ATMR.strings.novel_dl_pause_work,
+                                    ),
+                                )
+                            }
+                            TextButton(
+                                onClick = { manager.setPaused(!pausedAll) },
+                            ) {
+                                Text(
+                                    mokoStringResource(
+                                        if (pausedAll) ATMR.strings.novel_dl_resume_all else ATMR.strings.novel_dl_pause_all,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
                 if (failed.isNotEmpty()) {
                     item {
                         QueueHeading(stringResource(R.string.novel_dl_failures, failed.size))
-                        if (!paused) {
+                        if (!pausedAll && !isWorkPaused) {
                             TextButton(onClick = {
-                                onRetry(failed)
+                                manager.retryFailedChapters(failed.map { it.chapter.id })
                                 onDismiss()
                             }) { Text(stringResource(R.string.novel_dl_retry, failed.size)) }
                         }
@@ -74,8 +114,23 @@ internal fun NovelQueueDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { manager.setPaused(!paused) }) {
-                Text(stringResource(if (paused) R.string.novel_dl_resume else R.string.novel_dl_pause))
+            if (navigator != null) {
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        navigator.push(NovelDownloadQueueScreen)
+                    },
+                ) {
+                    Text(mokoStringResource(ATMR.strings.novel_dl_queue_open))
+                }
+            } else {
+                TextButton(onClick = { manager.setPaused(!pausedAll) }) {
+                    Text(
+                        mokoStringResource(
+                            if (pausedAll) ATMR.strings.novel_dl_resume_all else ATMR.strings.novel_dl_pause_all,
+                        ),
+                    )
+                }
             }
         },
         dismissButton = {

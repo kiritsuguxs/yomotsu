@@ -67,6 +67,22 @@ class HistoryRepositoryImpl(
         }
     }
 
+    override suspend fun deleteHistoryByMangaIds(mangaIds: Collection<Long>): Boolean {
+        val ids = mangaIds.distinct()
+        if (ids.isEmpty()) return true
+        return try {
+            database.historyQueries.transaction {
+                ids.chunked(500).forEach { chunk ->
+                    database.historyQueries.removeHistoryByMangaIds(chunk)
+                }
+            }
+            true
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, throwable = e)
+            false
+        }
+    }
+
     override suspend fun upsertHistory(historyUpdate: HistoryUpdate) {
         try {
             database.historyQueries.upsert(

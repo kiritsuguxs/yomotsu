@@ -85,6 +85,7 @@ data object HistoryTab : Tab {
             onClickCover = { navigator.push(MangaScreen(it)) },
             onClickResume = viewModel::getNextChapterForManga,
             onDialogChange = viewModel::setDialog,
+            onOpenDeleteAllDialog = viewModel::openDeleteAllDialog,
             onClickFavorite = viewModel::addFavorite,
             isMediaFilterVisible = isMediaFilterVisible,
             onMediaFilterVisibilityChange = { isMediaFilterVisible = it },
@@ -116,8 +117,16 @@ data object HistoryTab : Tab {
             }
             is HistoryViewModel.Dialog.DeleteAll -> {
                 HistoryDeleteAllDialog(
+                    mediaFilter = dialog.mediaFilter,
+                    matchingCount = dialog.matchingCount,
+                    totalCount = dialog.totalCount,
                     onDismissRequest = onDismissRequest,
                     onDelete = viewModel::removeAllHistory,
+                    onDeleteFiltered = if (dialog.mediaFilter != "ALL") {
+                        { viewModel.removeHistoryForMedia(dialog.matchingMangaIds) }
+                    } else {
+                        null
+                    },
                 )
             }
             is HistoryViewModel.Dialog.DuplicateManga -> {

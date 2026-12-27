@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -63,21 +64,66 @@ fun HistoryDeleteDialog(
 fun HistoryDeleteAllDialog(
     onDismissRequest: () -> Unit,
     onDelete: () -> Unit,
+    mediaFilter: String = "ALL",
+    matchingCount: Int = 0,
+    totalCount: Int = 0,
+    onDeleteFiltered: (() -> Unit)? = null,
 ) {
+    val isFiltered = mediaFilter != "ALL" && onDeleteFiltered != null
+    val mediaLabel = when (mediaFilter) {
+        "ANIME" -> stringResource(ATMR.strings.history_media_anime)
+        "NOVEL" -> stringResource(ATMR.strings.history_media_novel)
+        "MANGA" -> stringResource(ATMR.strings.history_media_manga)
+        else -> mediaFilter
+    }
     AlertDialog(
         title = {
             Text(text = stringResource(MR.strings.action_remove_everything))
         },
         text = {
-            Text(text = stringResource(MR.strings.clear_history_confirmation))
+            if (isFiltered) {
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                    Text(
+                        text = stringResource(
+                            ATMR.strings.history_clear_filtered_confirmation,
+                            mediaLabel,
+                        ),
+                    )
+                    TextButton(
+                        onClick = {
+                            onDelete()
+                            onDismissRequest()
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(ATMR.strings.history_clear_all_global, totalCount),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            } else {
+                Text(text = stringResource(MR.strings.clear_history_confirmation))
+            }
         },
         onDismissRequest = onDismissRequest,
         confirmButton = {
-            TextButton(onClick = {
-                onDelete()
-                onDismissRequest()
-            }) {
-                Text(text = stringResource(MR.strings.action_ok))
+            if (isFiltered) {
+                TextButton(
+                    enabled = matchingCount > 0,
+                    onClick = {
+                        onDeleteFiltered?.invoke()
+                        onDismissRequest()
+                    },
+                ) {
+                    Text(text = stringResource(ATMR.strings.history_clear_only_media, matchingCount))
+                }
+            } else {
+                TextButton(onClick = {
+                    onDelete()
+                    onDismissRequest()
+                }) {
+                    Text(text = stringResource(MR.strings.action_ok))
+                }
             }
         },
         dismissButton = {

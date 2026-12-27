@@ -63,7 +63,28 @@ object NovelDownloadManager {
     private val downloadSemaphore by lazy { Semaphore(if (lowMemoryDevice) 2 else MAX_CONCURRENT_DOWNLOADS) }
     private val translationSemaphore by lazy { Semaphore(if (lowMemoryDevice) 1 else MAX_CONCURRENT_DOWNLOADS) }
     private val baseDir by lazy { File(app.filesDir, "novel_downloads").apply { mkdirs() } }
-    private val pending by lazy { app.getSharedPreferences("novel-pending", 0) }
+    private val queueStore by lazy {
+        val store = NovelQueueStore(File(app.filesDir, "novel_queue.json"))
+        val legacyPrefs = app.getSharedPreferences("novel-pending", 0)
+        val legacyEntries = legacyPrefs.all.mapNotNull { (key, value) ->
+            val chapterId = key.toLongOrNull() ?: return@mapNotNull null
+            val mangaId = (value as? Long) ?: return@mapNotNull null
+            chapterId to mangaId
+        }
+        val legacyPaused = legacyPrefs.getBoolean("paused", false)
+        val migrated = store.migrateLegacyIfNeeded(paused = legacyPaused, entries = legacyEntries)
+        if (migrated && legacyPrefs.all.isNotEmpty()) {
+            legacyPrefs.edit().clear().apply()
+        }
+        store
+    }
+    val queueSnapshot: StateFlow<NovelQueueSnapshot> get() = queueStore.snapshot
+    private val _pendingDownloads = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    val pendingDownloads: StateFlow<Map<Long, Long>> = _pendingDownloads.asStateFlow()
+    private val _pausedMangaIds = MutableStateFlow<Set<Long>>(emptySet())
+    val pausedMangaIds: StateFlow<Set<Long>> = _pausedMangaIds.asStateFlow()
+    private val _persistedFailures = MutableStateFlow<Map<Long, NovelQueueFailure>>(emptyMap())
+    val persistedFailures: StateFlow<Map<Long, NovelQueueFailure>> = _persistedFailures.asStateFlow()
     private val failures = MutableStateFlow<Map<Long, String>>(emptyMap())
     val failedDownloads = failures.asStateFlow()
     private val warnings = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -75,9 +96,10 @@ object NovelDownloadManager {
         }
     }
 
-    private val paused = MutableStateFlow(pending.getBoolean("paused", false))
+    private val paused = MutableStateFlow(false)
     val downloadsPaused = paused.asStateFlow()
     private val activeJobs = ConcurrentHashMap<Long, Job>()
+    private val activeJobMangaIds = ConcurrentHashMap<Long, Long>()
     private val backgroundTranslationJobs = ConcurrentHashMap<Long, Job>()
     private val fileStateLock = Any()
 
@@ -87,7 +109,20 @@ object NovelDownloadManager {
     private val _downloadingChapters = MutableStateFlow<Set<Long>>(emptySet())
     val downloadingChapters: StateFlow<Set<Long>> = _downloadingChapters.asStateFlow()
 
+    private fun syncQueueFlows() {
+        val snap = queueStore.load()
+        paused.value = snap.pausedAll
+        _pausedMangaIds.value = snap.pausedMangaIds
+        _pendingDownloads.value = snap.pending.associate { it.chapterId to it.mangaId }
+        val failureMap = snap.failures.associateBy { it.chapterId }
+        _persistedFailures.value = failureMap
+        failures.value = failureMap.mapValues { it.value.reason }
+    }
+
+    fun isWorkPaused(mangaId: Long): Boolean = paused.value || mangaId in _pausedMangaIds.value
+
     init {
+        syncQueueFlows()
         scope.launch {
             synchronized(fileStateLock) {
                 cleanupStaleTempFiles()
@@ -97,47 +132,112 @@ object NovelDownloadManager {
         }
     }
 
-    private suspend fun restorePending() {
+    private suspend fun restorePending(
+        onlyMangaId: Long? = null,
+        onlyChapterIds: Set<Long>? = null,
+    ) {
         if (paused.value) return
         val getManga = Injekt.get<GetManga>()
         val getChapter = Injekt.get<GetChapter>()
-        pending.all.forEach { (key, value) ->
+        val pendingItems = queueStore.load().pending.filter { item ->
+            (onlyMangaId == null || item.mangaId == onlyMangaId) &&
+                (onlyChapterIds == null || item.chapterId in onlyChapterIds)
+        }
+        pendingItems.forEach { item ->
             if (paused.value) return
-            val id = key.toLongOrNull() ?: return@forEach
-            val mangaId = value as? Long ?: return@forEach
+            val id = item.chapterId
+            val mangaId = item.mangaId
+            if (isWorkPaused(mangaId)) return@forEach
             try {
                 val manga = getManga.await(mangaId)
                 val chapter = getChapter.await(id)
-                if (!pending.contains(key) || paused.value || activeJobs.containsKey(id)) return@forEach
+                if (!queueStore.isPending(id) || isWorkPaused(mangaId) || activeJobs.containsKey(id)) return@forEach
                 if (manga == null || chapter == null || chapter.mangaId != mangaId || isChapterDownloaded(mangaId, id)) {
-                    pending.edit().remove(key).apply()
-                } else if (!paused.value) {
-                    // Never reinsert a pending key removed by cancelDownload during recovery.
+                    queueStore.removePending(id)
+                    syncQueueFlows()
+                } else if (!isWorkPaused(mangaId)) {
+                    // Never reinsert a pending item removed by cancelDownload during recovery.
                     scheduleDownloads(manga, listOf(chapter))
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!pending.contains(key)) return@forEach
-                failures.update { it + (id to app.getString(R.string.novel_dl_restore)) }
+                if (!queueStore.isPending(id)) return@forEach
+                queueStore.markFailure(id, mangaId, failedStep = "restore", reason = app.getString(R.string.novel_dl_restore))
+                syncQueueFlows()
             }
         }
     }
 
     fun setPaused(value: Boolean) {
         if (paused.value == value) return
-        paused.value = value
-        pending.edit().putBoolean("paused", value).apply()
-        if (value) activeJobs.values.forEach { it.cancel() }
-        else scope.launch {
-            activeJobs.values.toList().forEach { it.join() }
-            restorePending()
+        queueStore.setPausedAll(value)
+        syncQueueFlows()
+        if (value) {
+            activeJobs.values.forEach { it.cancel() }
+        } else {
+            scope.launch {
+                activeJobs.values.toList().forEach { it.join() }
+                restorePending()
+            }
         }
     }
 
+    fun setMangaPaused(mangaId: Long, value: Boolean) {
+        if ((mangaId in _pausedMangaIds.value) == value) return
+        queueStore.setMangaPaused(mangaId, value)
+        syncQueueFlows()
+        if (value) {
+            activeJobMangaIds.entries
+                .filter { it.value == mangaId }
+                .map { it.key }
+                .forEach { chapterId -> activeJobs[chapterId]?.cancel() }
+        } else if (!paused.value) {
+            scope.launch {
+                val workJobs = activeJobMangaIds.entries
+                    .filter { it.value == mangaId }
+                    .mapNotNull { activeJobs[it.key] }
+                workJobs.forEach { it.join() }
+                restorePending(onlyMangaId = mangaId)
+            }
+        }
+    }
+
+    fun retryFailedChapters(chapterIds: Collection<Long>) {
+        if (chapterIds.isEmpty()) return
+        val moved = queueStore.retryFailures(chapterIds)
+        syncQueueFlows()
+        if (moved.isEmpty()) return
+        val movedIds = moved.mapTo(mutableSetOf()) { it.chapterId }
+        scope.launch {
+            restorePending(onlyChapterIds = movedIds)
+        }
+    }
+
+    fun clearFailed(chapterId: Long) {
+        queueStore.clearFailure(chapterId)
+        syncQueueFlows()
+    }
+
+    fun cancelMangaDownloads(mangaId: Long) {
+        val removed = queueStore.cancelManga(mangaId)
+        val activeForManga = activeJobMangaIds.entries
+            .filter { it.value == mangaId }
+            .map { it.key }
+            .toSet()
+        val allIds = removed + activeForManga
+        allIds.forEach { chapterId ->
+            setWarning(chapterId, null)
+            activeJobs.remove(chapterId)?.cancel()
+            activeJobMangaIds.remove(chapterId)
+        }
+        _downloadingChapters.update { it - allIds }
+        syncQueueFlows()
+    }
+
     private fun forget(id: Long) {
-        pending.edit().remove(id.toString()).apply()
-        failures.update { it - id }
+        queueStore.cancel(id)
+        syncQueueFlows()
         setWarning(id, null)
     }
 
@@ -364,7 +464,8 @@ object NovelDownloadManager {
 
     suspend fun downloadChapter(manga: Manga, chapter: Chapter): Boolean = withContext(Dispatchers.IO) {
         val owner = currentCoroutineContext()[Job]
-        owner?.let { activeJobs.putIfAbsent(chapter.id, it) }
+        val registeredOwner = owner != null && activeJobs.putIfAbsent(chapter.id, owner) == null
+        activeJobMangaIds.putIfAbsent(chapter.id, manga.id)
         _downloadingChapters.update { it + chapter.id }
         try {
             val source = sourceManager.get(manga.source) as? INovelSource
@@ -425,7 +526,8 @@ object NovelDownloadManager {
                 uploadNovelChapterInBackground(manga, chapter, file, translatedText)
             }
 
-            failures.update { it - chapter.id }
+            queueStore.markSuccess(chapter.id)
+            syncQueueFlows()
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -436,44 +538,58 @@ object NovelDownloadManager {
                 is IllegalStateException -> e.message?.take(100) ?: app.getString(R.string.novel_dl_unavailable)
                 else -> app.getString(R.string.novel_dl_extension, e.javaClass.simpleName)
             }
-            failures.update { it + (chapter.id to reason) }
+            queueStore.markFailure(
+                chapterId = chapter.id,
+                mangaId = manga.id,
+                failedStep = "download",
+                reason = reason,
+            )
+            syncQueueFlows()
             logcat(LogPriority.ERROR, e) { "Failed to download novel chapter ${chapter.name}" }
             false
         } finally {
-            if (owner != null && activeJobs.remove(chapter.id, owner)) {
+            if (registeredOwner && owner != null && activeJobs.remove(chapter.id, owner)) {
+                activeJobMangaIds.remove(chapter.id)
                 _downloadingChapters.update { it - chapter.id }
             }
         }
     }
 
     fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
-        val edit = pending.edit()
-        chapters.forEach { edit.putLong(it.id.toString(), manga.id) }
-        edit.apply()
+        queueStore.enqueue(manga.id, chapters.map { it.id })
+        syncQueueFlows()
         scheduleDownloads(manga, chapters)
     }
 
     private fun scheduleDownloads(manga: Manga, chapters: List<Chapter>) {
-        if (paused.value) return
+        if (isWorkPaused(manga.id)) return
         chapters.forEach { chapter ->
             val id = chapter.id
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 downloadSemaphore.withPermit {
                     currentCoroutineContext().ensureActive()
-                    if (paused.value || !pending.contains(id.toString())) return@withPermit
-                    downloadChapter(manga, chapter)
+                    if (isWorkPaused(manga.id) || !queueStore.isPending(id)) return@withPermit
+                    val success = downloadChapter(manga, chapter)
                     currentCoroutineContext().ensureActive()
-                    pending.edit().remove(id.toString()).apply()
+                    if (success) {
+                        queueStore.markSuccess(id)
+                        syncQueueFlows()
+                    }
                 }
             }
             if (activeJobs.putIfAbsent(id, job) != null) {
                 job.cancel()
                 return@forEach
             }
-            failures.update { it - id }
+            activeJobMangaIds[id] = manga.id
+            queueStore.clearFailure(id)
+            syncQueueFlows()
             _downloadingChapters.update { it + id }
             job.invokeOnCompletion {
-                if (activeJobs.remove(id, job)) _downloadingChapters.update { it - id }
+                if (activeJobs.remove(id, job)) {
+                    activeJobMangaIds.remove(id)
+                    _downloadingChapters.update { it - id }
+                }
             }
             job.start()
         }
@@ -481,6 +597,7 @@ object NovelDownloadManager {
 
     fun cancelDownload(chapterId: Long) {
         forget(chapterId)
+        activeJobMangaIds.remove(chapterId)
         activeJobs.remove(chapterId)?.cancel()
         _downloadingChapters.update { it - chapterId }
     }

@@ -22,9 +22,11 @@ import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.animedownload.AnimeDownloadManager
+import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
 import eu.kanade.tachiyomi.ui.animedownload.AnimeDownloadQueueScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
+import eu.kanade.tachiyomi.ui.download.NovelDownloadQueueScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +81,7 @@ data object MoreTab : Tab {
         val viewModel = viewModel<MoreViewModel>()
         val downloadQueueState by viewModel.downloadQueueState.collectAsState()
         val animeDownloadQueueState by viewModel.animeDownloadQueueState.collectAsState()
+        val novelDownloadQueueState by viewModel.novelDownloadQueueState.collectAsState()
         val profileSummary by viewModel.profileSummary.collectAsState()
 
         androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -89,12 +92,14 @@ data object MoreTab : Tab {
             profileSummaryProvider = { profileSummary },
             downloadQueueStateProvider = { downloadQueueState },
             animeDownloadQueueStateProvider = { animeDownloadQueueState },
+            novelDownloadQueueStateProvider = { novelDownloadQueueState },
             downloadedOnly = viewModel.downloadedOnly,
             onDownloadedOnlyChange = { viewModel.downloadedOnly = it },
             incognitoMode = viewModel.incognitoMode,
             onIncognitoModeChange = { viewModel.incognitoMode = it },
             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
             onClickAnimeDownloadQueue = { navigator.push(AnimeDownloadQueueScreen) },
+            onClickNovelDownloadQueue = { navigator.push(NovelDownloadQueueScreen) },
             onClickCategories = { navigator.push(CategoryScreen()) },
             onClickStats = { navigator.push(eu.kanade.tachiyomi.ui.profile.YomotsuProfileScreen()) },
             onClickDataAndStorage = { navigator.push(SettingsScreen(SettingsScreen.Destination.DataAndStorage)) },
@@ -121,6 +126,10 @@ class MoreViewModel(
 
     private var _animeDownloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)
     val animeDownloadQueueState: StateFlow<DownloadQueueState> = _animeDownloadQueueState.asStateFlow()
+
+    private var _novelDownloadQueueState: MutableStateFlow<NovelQueueSummaryState> =
+        MutableStateFlow(NovelQueueSummaryState())
+    val novelDownloadQueueState: StateFlow<NovelQueueSummaryState> = _novelDownloadQueueState.asStateFlow()
 
     private var _profileSummary: MutableStateFlow<HunterProfileSummary?> = MutableStateFlow(null)
     val profileSummary: StateFlow<HunterProfileSummary?> = _profileSummary.asStateFlow()
@@ -156,6 +165,16 @@ class MoreViewModel(
                         else -> DownloadQueueState.Downloading(downloadQueueSize)
                     }
                 }
+        }
+        viewModelScope.launchIO {
+            NovelDownloadManager.queueSnapshot.collectLatest { snapshot ->
+                _novelDownloadQueueState.value = NovelQueueSummaryState(
+                    pending = snapshot.pending.size,
+                    failed = snapshot.failures.size,
+                    pausedAll = snapshot.pausedAll,
+                    pausedWorkCount = snapshot.pausedMangaIds.size,
+                )
+            }
         }
     }
 
@@ -224,4 +243,13 @@ sealed interface DownloadQueueState {
     data object Stopped : DownloadQueueState
     data class Paused(val pending: Int) : DownloadQueueState
     data class Downloading(val pending: Int) : DownloadQueueState
+}
+
+data class NovelQueueSummaryState(
+    val pending: Int = 0,
+    val failed: Int = 0,
+    val pausedAll: Boolean = false,
+    val pausedWorkCount: Int = 0,
+) {
+    val hasActivity: Boolean get() = pending > 0 || failed > 0
 }

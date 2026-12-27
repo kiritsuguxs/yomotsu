@@ -59,7 +59,9 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.profile.ProfilePresets
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
 import eu.kanade.tachiyomi.ui.more.HunterProfileSummary
+import eu.kanade.tachiyomi.ui.more.NovelQueueSummaryState
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
@@ -77,6 +79,8 @@ fun MoreScreen(
     onClickDownloadQueue: () -> Unit,
     animeDownloadQueueStateProvider: () -> DownloadQueueState,
     onClickAnimeDownloadQueue: () -> Unit,
+    novelDownloadQueueStateProvider: () -> NovelQueueSummaryState = { NovelQueueSummaryState() },
+    onClickNovelDownloadQueue: () -> Unit = {},
     onClickCategories: () -> Unit,
     onClickStats: () -> Unit,
     onClickDataAndStorage: () -> Unit,
@@ -124,6 +128,7 @@ fun MoreScreen(
             item {
                 val downloadQueueState = downloadQueueStateProvider()
                 val animeQueueState = animeDownloadQueueStateProvider()
+                val novelQueueState = novelDownloadQueueStateProvider()
                 val combinedPending =
                     (when (downloadQueueState) {
                         is DownloadQueueState.Downloading -> downloadQueueState.pending
@@ -133,34 +138,73 @@ fun MoreScreen(
                         is DownloadQueueState.Downloading -> animeQueueState.pending
                         is DownloadQueueState.Paused -> animeQueueState.pending
                         DownloadQueueState.Stopped -> 0
-                    })
+                    }) + novelQueueState.pending
                 val isAnyPaused = downloadQueueState is DownloadQueueState.Paused ||
-                    animeQueueState is DownloadQueueState.Paused
+                    animeQueueState is DownloadQueueState.Paused ||
+                    novelQueueState.pausedAll ||
+                    novelQueueState.pausedWorkCount > 0
                 val hasAnyActive = downloadQueueState != DownloadQueueState.Stopped ||
-                    animeQueueState != DownloadQueueState.Stopped
+                    animeQueueState != DownloadQueueState.Stopped ||
+                    novelQueueState.hasActivity
+                val openNovelFirst = downloadQueueState == DownloadQueueState.Stopped &&
+                    animeQueueState == DownloadQueueState.Stopped &&
+                    novelQueueState.hasActivity
                 val openAnimeFirst = downloadQueueState == DownloadQueueState.Stopped &&
                     animeQueueState != DownloadQueueState.Stopped
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.label_download_queue),
-                    subtitle = when {
-                        !hasAnyActive -> null
-                        isAnyPaused && combinedPending == 0 -> stringResource(MR.strings.paused)
-                        isAnyPaused -> "${stringResource(MR.strings.paused)} • ${
-                            pluralStringResource(
-                                MR.plurals.download_queue_summary,
-                                count = combinedPending,
-                                combinedPending,
-                            )
-                        }"
-                        else -> pluralStringResource(
+                val baseSummary = when {
+                    !hasAnyActive -> null
+                    isAnyPaused && combinedPending == 0 -> stringResource(MR.strings.paused)
+                    isAnyPaused -> "${stringResource(MR.strings.paused)} • ${
+                        pluralStringResource(
                             MR.plurals.download_queue_summary,
                             count = combinedPending,
                             combinedPending,
                         )
-                    },
+                    }"
+                    combinedPending > 0 -> pluralStringResource(
+                        MR.plurals.download_queue_summary,
+                        count = combinedPending,
+                        combinedPending,
+                    )
+                    else -> null
+                }
+                val novelFailedSuffix = if (novelQueueState.failed > 0) {
+                    stringResource(ATMR.strings.download_queue_novel_failed_suffix, novelQueueState.failed)
+                } else {
+                    null
+                }
+                val subtitle = listOfNotNull(baseSummary, novelFailedSuffix)
+                    .joinToString(" • ")
+                    .ifBlank { null }
+                TextPreferenceWidget(
+                    title = stringResource(MR.strings.label_download_queue),
+                    subtitle = subtitle,
                     icon = Icons.Outlined.GetApp,
-                    onPreferenceClick = if (openAnimeFirst) onClickAnimeDownloadQueue else onClickDownloadQueue,
+                    onPreferenceClick = when {
+                        openNovelFirst -> onClickNovelDownloadQueue
+                        openAnimeFirst -> onClickAnimeDownloadQueue
+                        else -> onClickDownloadQueue
+                    },
                 )
+            }
+            item {
+                val novelQueueState = novelDownloadQueueStateProvider()
+                if (novelQueueState.hasActivity || novelQueueState.pausedAll || novelQueueState.pausedWorkCount > 0) {
+                    val novelSubtitle = when {
+                        novelQueueState.pausedAll -> stringResource(ATMR.strings.novel_dl_all_paused)
+                        else -> stringResource(
+                            ATMR.strings.novel_dl_queue_summary,
+                            novelQueueState.pending,
+                            novelQueueState.failed,
+                        )
+                    }
+                    TextPreferenceWidget(
+                        title = stringResource(ATMR.strings.novel_dl_queue_title),
+                        subtitle = novelSubtitle,
+                        icon = Icons.Outlined.GetApp,
+                        onPreferenceClick = onClickNovelDownloadQueue,
+                    )
+                }
             }
             item {
                 TextPreferenceWidget(

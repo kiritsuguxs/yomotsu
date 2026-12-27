@@ -371,7 +371,8 @@ private fun MangaScreenSmallImpl(
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
                 allItems = state.chapters,
-                novel = state.source is eu.kanade.tachiyomi.source.INovelSource,
+                novel = state.source is eu.kanade.tachiyomi.source.INovelSource || state.source is eu.kanade.tachiyomi.novelsource.NovelSource,
+                mangaId = state.manga.id,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -657,7 +658,8 @@ fun MangaScreenLargeImpl(
             SharedMangaBottomActionMenu(
                 selected = selectedChapters,
                 allItems = state.chapters,
-                novel = state.source is eu.kanade.tachiyomi.source.INovelSource,
+                novel = state.source is eu.kanade.tachiyomi.source.INovelSource || state.source is eu.kanade.tachiyomi.novelsource.NovelSource,
+                mangaId = state.manga.id,
                 onMultiBookmarkClicked = onMultiBookmarkClicked,
                 onMultiMarkAsReadClicked = onMultiMarkAsReadClicked,
                 onMarkPreviousAsReadClicked = onMarkPreviousAsReadClicked,
@@ -814,6 +816,7 @@ fun MangaScreenLargeImpl(
 private fun SharedMangaBottomActionMenu(
     allItems: List<ChapterList.Item>,
     novel: Boolean,
+    mangaId: Long? = null,
     selected: List<ChapterList.Item>,
     onMultiBookmarkClicked: (List<Chapter>, bookmarked: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<Chapter>, markAsRead: Boolean) -> Unit,
@@ -830,6 +833,7 @@ private fun SharedMangaBottomActionMenu(
     if (showQueue && novel && selected.isNotEmpty() && onDownloadChapter != null) {
         NovelQueueDialog(
             chapters = allItems,
+            mangaId = mangaId,
             onRetry = { onDownloadChapter(it, ChapterDownloadAction.START) },
             onDismiss = { showQueue = false },
         )

@@ -11,6 +11,10 @@ class RemoveHistory(
         return repository.deleteAllHistory()
     }
 
+    suspend fun awaitByMangaIds(mangaIds: Collection<Long>): Boolean {
+        return repository.deleteHistoryByMangaIds(mangaIds)
+    }
+
     suspend fun await(history: HistoryWithRelations) {
         repository.resetHistory(history.id)
     }

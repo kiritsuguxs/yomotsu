@@ -56,6 +56,12 @@ WHERE _id IN (
 removeAllHistory:
 DELETE FROM history;
 
+removeHistoryByMangaIds:
+DELETE FROM history
+WHERE chapter_id IN (
+    SELECT _id FROM chapters WHERE manga_id IN :mangaIds
+);
+
 removeResettedHistory:
 DELETE FROM history
 WHERE last_read = 0;

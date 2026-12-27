@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -168,6 +169,42 @@ class HistoryViewModel(
         }
     }
 
+    fun openDeleteAllDialog(mediaFilter: String) {
+        viewModelScope.launchIO {
+            if (mediaFilter == "ALL") {
+                mutableState.update { it.copy(dialog = Dialog.DeleteAll()) }
+                return@launchIO
+            }
+            val allEntries = getHistory.subscribe("").first()
+            val storedTypes = Injekt.get<tachiyomi.domain.manga.repository.EntryMediaTypeRepository>().all()
+            val plan = buildHistoryClearPlan(allEntries, mediaFilter) { entry ->
+                eu.kanade.domain.manga.resolveEntryContentType(
+                    sourceManager.get(entry.coverData.sourceId),
+                    storedTypes[entry.mangaId],
+                )
+            }
+            mutableState.update {
+                it.copy(
+                    dialog = Dialog.DeleteAll(
+                        mediaFilter = plan.mediaFilter,
+                        matchingCount = plan.matchingCount,
+                        totalCount = plan.totalCount,
+                        matchingMangaIds = plan.matchingMangaIds,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun removeHistoryForMedia(mangaIds: Set<Long>) {
+        if (mangaIds.isEmpty()) return
+        viewModelScope.launchIO {
+            val result = removeHistory.awaitByMangaIds(mangaIds)
+            if (!result) return@launchIO
+            _events.send(Event.HistoryCleared)
+        }
+    }
+
     fun updateSearchQuery(query: String?) {
         mutableState.update { it.copy(searchQuery = query) }
     }
@@ -296,7 +333,12 @@ class HistoryViewModel(
     )
 
     sealed interface Dialog {
-        data object DeleteAll : Dialog
+        data class DeleteAll(
+            val mediaFilter: String = "ALL",
+            val matchingCount: Int = 0,
+            val totalCount: Int = 0,
+            val matchingMangaIds: Set<Long> = emptySet(),
+        ) : Dialog
         data class Delete(val history: HistoryWithRelations) : Dialog
         data class DuplicateManga(val manga: Manga, val duplicates: List<MangaWithChapterCount>) : Dialog
         data class ChangeCategory(

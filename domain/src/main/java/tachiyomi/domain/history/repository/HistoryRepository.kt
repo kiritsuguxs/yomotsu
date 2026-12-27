@@ -21,5 +21,7 @@ interface HistoryRepository {
 
     suspend fun deleteAllHistory(): Boolean
 
+    suspend fun deleteHistoryByMangaIds(mangaIds: Collection<Long>): Boolean
+
     suspend fun upsertHistory(historyUpdate: HistoryUpdate)
 }

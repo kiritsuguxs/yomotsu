@@ -61,6 +61,7 @@ fun HistoryScreen(
     onClickResume: (mangaId: Long, chapterId: Long) -> Unit,
     onClickFavorite: (mangaId: Long) -> Unit,
     onDialogChange: (HistoryViewModel.Dialog?) -> Unit,
+    onOpenDeleteAllDialog: (String) -> Unit = { onDialogChange(HistoryViewModel.Dialog.DeleteAll()) },
     isMediaFilterVisible: Boolean = true,
     onMediaFilterVisibilityChange: (Boolean) -> Unit = {},
 ) {
@@ -120,7 +121,7 @@ fun HistoryScreen(
                                     title = stringResource(MR.strings.pref_clear_history),
                                     icon = Icons.Outlined.DeleteSweep,
                                     onClick = {
-                                        onDialogChange(HistoryViewModel.Dialog.DeleteAll)
+                                        onOpenDeleteAllDialog(selectedMediaFilter)
                                     },
                                 ),
                             ),
