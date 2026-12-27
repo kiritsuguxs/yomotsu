@@ -91,14 +91,13 @@ data object UpdatesTab : Tab {
                     val intent = withIOContext {
                         val manga = Injekt.get<GetManga>().await(it.update.mangaId)
                         val source = manga?.let { m -> Injekt.get<SourceManager>().get(m.source) }
-                        when (source) {
-                            is eu.kanade.tachiyomi.animesource.AnimeSource ->
-                                eu.kanade.tachiyomi.ui.player.PlayerActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
-                            is eu.kanade.tachiyomi.source.INovelSource ->
-                                eu.kanade.tachiyomi.ui.reader.NovelReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
-                            else ->
-                                ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
-                        }
+                        eu.kanade.domain.manga.createReaderIntent(
+                            context = context,
+                            mangaId = it.update.mangaId,
+                            chapterId = it.update.chapterId,
+                            source = source,
+                            storedType = it.contentType,
+                        )
                     }
                     withUIContext {
                         context.startActivity(intent)

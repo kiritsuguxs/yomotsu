@@ -180,14 +180,15 @@ data object HistoryTab : Tab {
         if (chapter != null) {
             val manga = Injekt.get<GetManga>().await(chapter.mangaId)
             val source = manga?.let { m -> Injekt.get<SourceManager>().get(m.source) }
-            val intent = when (source) {
-                is eu.kanade.tachiyomi.animesource.AnimeSource ->
-                    eu.kanade.tachiyomi.ui.player.PlayerActivity.newIntent(context, chapter.mangaId, chapter.id)
-                is eu.kanade.tachiyomi.source.INovelSource ->
-                    eu.kanade.tachiyomi.ui.reader.NovelReaderActivity.newIntent(context, chapter.mangaId, chapter.id)
-                else ->
-                    ReaderActivity.newIntent(context, chapter.mangaId, chapter.id)
-            }
+            val storedType = Injekt.get<tachiyomi.domain.manga.repository.EntryMediaTypeRepository>()
+                .get(chapter.mangaId)
+            val intent = eu.kanade.domain.manga.createReaderIntent(
+                context = context,
+                mangaId = chapter.mangaId,
+                chapterId = chapter.id,
+                source = source,
+                storedType = storedType,
+            )
             context.startActivity(intent)
         } else {
             snackbarHostState.showSnackbar(context.stringResource(MR.strings.no_next_chapter))

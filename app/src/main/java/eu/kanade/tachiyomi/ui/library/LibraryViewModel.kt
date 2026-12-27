@@ -896,17 +896,13 @@ class LibraryViewModel : StateViewModel<LibraryViewModel.State>(State()) {
             if (deleteChapters) {
                 targetMangas.forEach { manga ->
                     val rawSource = sourceManager.get(manga.source)
-                    if (rawSource is eu.kanade.tachiyomi.source.INovelSource) {
-                        eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.deleteManga(manga.id)
-                    } else {
-                        val source = rawSource as? HttpSource
-                        if (source != null) {
-                            if (source is eu.kanade.tachiyomi.animesource.AnimeSource) {
-                                animeDownloadManager.deleteManga(manga, source)
-                            } else {
-                                downloadManager.deleteManga(manga, source)
-                            }
-                        }
+                    when {
+                        rawSource is eu.kanade.tachiyomi.source.INovelSource ->
+                            eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.deleteManga(manga.id)
+                        rawSource is eu.kanade.tachiyomi.animesource.AnimeSource ->
+                            animeDownloadManager.deleteManga(manga, rawSource)
+                        rawSource is HttpSource ->
+                            downloadManager.deleteManga(manga, rawSource)
                     }
                 }
             }

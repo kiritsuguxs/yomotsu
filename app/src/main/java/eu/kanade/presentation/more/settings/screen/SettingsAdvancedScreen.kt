@@ -175,6 +175,8 @@ object SettingsAdvancedScreen : SearchableSettings {
                     subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
                     onClick = {
                         Injekt.get<DownloadCache>().invalidateCache()
+                        Injekt.get<eu.kanade.tachiyomi.data.animedownload.AnimeDownloadCache>().invalidateCache()
+                        eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.refreshDownloadedCache()
                         context.toast(MR.strings.download_cache_invalidated)
                     },
                 ),

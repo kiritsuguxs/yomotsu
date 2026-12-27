@@ -78,7 +78,7 @@ fun UpdateScreen(
     onSelectAll: (Boolean, List<Long>?) -> Unit,
     onInvertSelection: (List<Long>?) -> Unit,
     onCalendarClicked: () -> Unit,
-    onUpdateLibrary: () -> Boolean,
+    onUpdateLibrary: (String) -> Boolean,
     onDownloadChapter: (List<UpdatesItem>, ChapterDownloadAction) -> Unit,
     onMultiBookmarkClicked: (List<UpdatesItem>, bookmark: Boolean) -> Unit,
     onMultiMarkAsReadClicked: (List<UpdatesItem>, read: Boolean) -> Unit,
@@ -200,7 +200,7 @@ fun UpdateScreen(
         topBar = { scrollBehavior ->
             UpdatesAppBar(
                 onCalendarClicked = { onCalendarClicked() },
-                onUpdateLibrary = { onUpdateLibrary() },
+                onUpdateLibrary = { onUpdateLibrary(selectedMediaFilter) },
                 onFilterClicked = { onFilterClicked() },
                 hasFilters = hasActiveFilters,
                 selectedMediaFilter = selectedMediaFilter,
@@ -242,7 +242,7 @@ fun UpdateScreen(
                 PullRefresh(
                     refreshing = isRefreshing,
                     onRefresh = {
-                        val started = onUpdateLibrary()
+                        val started = onUpdateLibrary(selectedMediaFilter)
                         if (!started) return@PullRefresh
                         scope.launch {
                             // Fake refresh status but hide it after a second as it's a long running task

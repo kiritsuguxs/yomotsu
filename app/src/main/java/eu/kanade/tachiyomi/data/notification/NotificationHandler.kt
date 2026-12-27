@@ -18,6 +18,9 @@ object NotificationHandler {
      *
      * @param context context of application
      */
+    const val EXTRA_DOWNLOAD_MEDIA = "download_media"
+    const val DOWNLOAD_MEDIA_ANIME = "ANIME"
+
     internal fun openDownloadManagerPendingActivity(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -26,6 +29,20 @@ object NotificationHandler {
         return PendingIntent.getActivity(
             context,
             0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    internal fun openAnimeDownloadManagerPendingActivity(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            action = Constants.SHORTCUT_DOWNLOADS
+            putExtra(EXTRA_DOWNLOAD_MEDIA, DOWNLOAD_MEDIA_ANIME)
+        }
+        return PendingIntent.getActivity(
+            context,
+            1,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

@@ -88,7 +88,7 @@ internal class AnimeDownloadNotifier(private val context: Context) {
                 setSmallIcon(android.R.drawable.stat_sys_download)
                 clearActions()
                 // Open download manager when clicked
-                setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
+                setContentIntent(NotificationHandler.openAnimeDownloadManagerPendingActivity(context))
                 isDownloading = true
                 // Pause action
                 addAction(
@@ -145,7 +145,7 @@ internal class AnimeDownloadNotifier(private val context: Context) {
             setOngoing(false)
             clearActions()
             // Open download manager when clicked
-            setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
+            setContentIntent(NotificationHandler.openAnimeDownloadManagerPendingActivity(context))
             // Resume action
             addAction(
                 R.drawable.ic_play_arrow_24dp,
@@ -193,7 +193,7 @@ internal class AnimeDownloadNotifier(private val context: Context) {
             setSmallIcon(R.drawable.ic_warning_white_24dp)
             setAutoCancel(true)
             clearActions()
-            setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
+            setContentIntent(NotificationHandler.openAnimeDownloadManagerPendingActivity(context))
             if (mangaId != null) {
                 addAction(
                     R.drawable.ic_book_24dp,
@@ -229,7 +229,7 @@ internal class AnimeDownloadNotifier(private val context: Context) {
             setContentText(error ?: context.stringResource(MR.strings.download_notifier_unknown_error))
             setSmallIcon(R.drawable.ic_warning_white_24dp)
             clearActions()
-            setContentIntent(NotificationHandler.openDownloadManagerPendingActivity(context))
+            setContentIntent(NotificationHandler.openAnimeDownloadManagerPendingActivity(context))
             if (mangaId != null) {
                 addAction(
                     R.drawable.ic_book_24dp,

@@ -123,31 +123,43 @@ fun MoreScreen(
 
             item {
                 val downloadQueueState = downloadQueueStateProvider()
+                val animeQueueState = animeDownloadQueueStateProvider()
+                val combinedPending =
+                    (when (downloadQueueState) {
+                        is DownloadQueueState.Downloading -> downloadQueueState.pending
+                        is DownloadQueueState.Paused -> downloadQueueState.pending
+                        DownloadQueueState.Stopped -> 0
+                    }) + (when (animeQueueState) {
+                        is DownloadQueueState.Downloading -> animeQueueState.pending
+                        is DownloadQueueState.Paused -> animeQueueState.pending
+                        DownloadQueueState.Stopped -> 0
+                    })
+                val isAnyPaused = downloadQueueState is DownloadQueueState.Paused ||
+                    animeQueueState is DownloadQueueState.Paused
+                val hasAnyActive = downloadQueueState != DownloadQueueState.Stopped ||
+                    animeQueueState != DownloadQueueState.Stopped
+                val openAnimeFirst = downloadQueueState == DownloadQueueState.Stopped &&
+                    animeQueueState != DownloadQueueState.Stopped
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.label_download_queue),
-                    subtitle = when (downloadQueueState) {
-                        DownloadQueueState.Stopped -> null
-                        is DownloadQueueState.Paused -> {
-                            val pending = downloadQueueState.pending
-                            if (pending == 0) {
-                                stringResource(MR.strings.paused)
-                            } else {
-                                "${stringResource(MR.strings.paused)} • ${
-                                    pluralStringResource(
-                                        MR.plurals.download_queue_summary,
-                                        count = pending,
-                                        pending,
-                                    )
-                                }"
-                            }
-                        }
-                        is DownloadQueueState.Downloading -> {
-                            val pending = downloadQueueState.pending
-                            pluralStringResource(MR.plurals.download_queue_summary, count = pending, pending)
-                        }
+                    subtitle = when {
+                        !hasAnyActive -> null
+                        isAnyPaused && combinedPending == 0 -> stringResource(MR.strings.paused)
+                        isAnyPaused -> "${stringResource(MR.strings.paused)} • ${
+                            pluralStringResource(
+                                MR.plurals.download_queue_summary,
+                                count = combinedPending,
+                                combinedPending,
+                            )
+                        }"
+                        else -> pluralStringResource(
+                            MR.plurals.download_queue_summary,
+                            count = combinedPending,
+                            combinedPending,
+                        )
                     },
                     icon = Icons.Outlined.GetApp,
-                    onPreferenceClick = onClickDownloadQueue,
+                    onPreferenceClick = if (openAnimeFirst) onClickAnimeDownloadQueue else onClickDownloadQueue,
                 )
             }
             item {

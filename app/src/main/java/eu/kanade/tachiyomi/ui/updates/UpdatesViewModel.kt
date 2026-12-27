@@ -317,8 +317,11 @@ class UpdatesViewModel(
             }
     }
 
-    fun updateLibrary(): Boolean {
-        val started = LibraryUpdateJob.startNow(Injekt.get<Application>())
+    fun updateLibrary(mediaFilter: String = "ALL"): Boolean {
+        val started = LibraryUpdateJob.startNow(
+            context = Injekt.get<Application>(),
+            mediaType = mediaFilter.takeIf { it != "ALL" },
+        )
         viewModelScope.launch {
             _events.send(Event.LibraryUpdateTriggered(started))
         }

@@ -562,8 +562,10 @@ class MainActivity : BaseActivity() {
             Constants.SHORTCUT_SOURCES -> HomeScreen.Tab.Browse(false)
             Constants.SHORTCUT_EXTENSIONS -> HomeScreen.Tab.Browse(true)
             Constants.SHORTCUT_DOWNLOADS -> {
+                val isAnime = intent.getStringExtra(eu.kanade.tachiyomi.data.notification.NotificationHandler.EXTRA_DOWNLOAD_MEDIA) ==
+                    eu.kanade.tachiyomi.data.notification.NotificationHandler.DOWNLOAD_MEDIA_ANIME
                 navigator.popUntilRoot()
-                HomeScreen.Tab.More(toDownloads = true)
+                HomeScreen.Tab.More(toDownloads = true, toAnimeDownloads = isAnime)
             }
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popUntilRoot()

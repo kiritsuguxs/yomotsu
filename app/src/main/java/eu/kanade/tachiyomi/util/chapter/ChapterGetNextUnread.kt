@@ -19,11 +19,10 @@ fun List<Chapter>.getNextUnread(
 ): Chapter? {
     val sourceManager: SourceManager = Injekt.get()
     val isNovel = sourceManager.get(manga.source) is eu.kanade.tachiyomi.source.INovelSource
-    if (isNovel) {
-        return this.sortedBy { it.sourceOrder }.find { !it.read }
-    }
     return applyFilters(manga, downloadManager, mangaById).let { chapters ->
-        if (manga.sortDescending()) {
+        if (isNovel) {
+            chapters.sortedBy { it.sourceOrder }.find { !it.read }
+        } else if (manga.sortDescending()) {
             chapters.findLast { !it.read }
         } else {
             chapters.find { !it.read }
@@ -37,11 +36,10 @@ fun List<Chapter>.getNextUnread(
 fun List<ChapterList.Item>.getNextUnread(manga: Manga): Chapter? {
     val sourceManager: SourceManager = Injekt.get()
     val isNovel = sourceManager.get(manga.source) is eu.kanade.tachiyomi.source.INovelSource
-    if (isNovel) {
-        return this.sortedBy { it.chapter.sourceOrder }.find { !it.chapter.read }?.chapter
-    }
     return applyFilters(manga).let { chapters ->
-        if (manga.sortDescending()) {
+        if (isNovel) {
+            chapters.sortedBy { it.chapter.sourceOrder }.find { !it.chapter.read }
+        } else if (manga.sortDescending()) {
             chapters.findLast { !it.chapter.read }
         } else {
             chapters.find { !it.chapter.read }

@@ -270,7 +270,11 @@ object HomeScreen : Screen() {
                             navigator.push(MangaScreen(it.mangaIdToOpen))
                         }
                         if (it is Tab.More && it.toDownloads) {
-                            navigator.push(DownloadQueueScreen)
+                            if (it.toAnimeDownloads) {
+                                navigator.push(eu.kanade.tachiyomi.ui.animedownload.AnimeDownloadQueueScreen)
+                            } else {
+                                navigator.push(DownloadQueueScreen)
+                            }
                         }
                     }
                 }
@@ -410,6 +414,6 @@ object HomeScreen : Screen() {
         data object Updates : Tab
         data object History : Tab
         data class Browse(val toExtensions: Boolean = false) : Tab
-        data class More(val toDownloads: Boolean) : Tab
+        data class More(val toDownloads: Boolean, val toAnimeDownloads: Boolean = false) : Tab
     }
 }
