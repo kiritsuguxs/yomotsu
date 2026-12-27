@@ -400,6 +400,7 @@ class NovelReaderActivity : ComponentActivity() {
             var isTranslated by remember { mutableStateOf(translationPreferences.autoTranslateNovels().get()) }
             var isTtsPlaying by remember { mutableStateOf(false) }
             var showSettingsDialog by remember { mutableStateOf(false) }
+            var showEpubExportDialog by remember { mutableStateOf(false) }
             var showAudioDialog by remember { mutableStateOf(false) }
             var selectedVoice by remember {
                 mutableStateOf(NovelTtsVoice.fromId(prefs.getString("novel_tts_voice", NovelTtsVoice.EDGE_FRANCISCA.id)))
@@ -547,12 +548,16 @@ class NovelReaderActivity : ComponentActivity() {
                         val cleanText = formatNovelText(rawText, sourceBaseUrl)
                         val origBlocks = splitNovelBlocks(cleanText)
                         val seriesTitle = m?.title.orEmpty()
+                        val workKey = m?.let {
+                            eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(it.source, it.id)
+                        }.orEmpty()
 
                         // Check cached translation BEFORE clearing isLoading so translated chapters never flash original text or reset scroll
                         val cached = NovelTranslator.getCached(
                             chapterId = state.chapter.id,
                             seriesTitle = seriesTitle,
                             originalText = cleanText,
+                            workKey = workKey,
                         )
                         if (cached != null) {
                             val cleanTranslated = formatNovelText(cached, sourceBaseUrl)
@@ -576,6 +581,7 @@ class NovelReaderActivity : ComponentActivity() {
                                     chapterId = state.chapter.id,
                                     text = cleanText,
                                     seriesTitle = seriesTitle,
+                                    workKey = workKey,
                                 )
                                 val cleanTranslated = formatNovelText(translated, sourceBaseUrl)
                                 val transBlocks = splitNovelBlocks(cleanTranslated)
@@ -1539,6 +1545,9 @@ class NovelReaderActivity : ComponentActivity() {
                                             if (item.translatedBlocks.isEmpty() && item.originalText != null && !item.isTranslating) {
                                                 val itemManga = mangaById[item.chapter.mangaId] ?: manga
                                                 val seriesTitle = itemManga?.title.orEmpty()
+                                                val workKey = itemManga?.let {
+                                                    eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(it.source, it.id)
+                                                }.orEmpty()
                                                 val novelSource = itemManga?.let { sourceManager.get(it.source) as? INovelSource }
                                                 val baseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
                                                 val orig = item.originalText!!
@@ -1547,6 +1556,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                         chapterId = item.chapter.id,
                                                         seriesTitle = seriesTitle,
                                                         originalText = orig,
+                                                        workKey = workKey,
                                                     )
                                                     if (cached != null) {
                                                         val cleanTranslated = formatNovelText(cached, baseUrl)
@@ -1564,6 +1574,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                                 chapterId = item.chapter.id,
                                                                 text = orig,
                                                                 seriesTitle = seriesTitle,
+                                                                workKey = workKey,
                                                             )
                                                             val cleanTranslated = formatNovelText(translated, baseUrl)
                                                             val transBlocks = splitNovelBlocks(cleanTranslated)
@@ -2014,41 +2025,8 @@ class NovelReaderActivity : ComponentActivity() {
                             Spacer(modifier = Modifier.height(8.dp))
                             androidx.compose.material3.OutlinedButton(
                                 onClick = {
-                                    val currentManga = manga ?: return@OutlinedButton
                                     showSettingsDialog = false
-                                    toast(ATMR.strings.novel_epub_generating)
-                                    val fallbackMap = loadedChapters.mapNotNull { item ->
-                                        val content = if (isTranslated && !item.translatedText.isNullOrBlank()) {
-                                            item.translatedText
-                                        } else {
-                                            item.originalText
-                                        }
-                                        if (!content.isNullOrBlank()) item.chapter.id to content else null
-                                    }.toMap()
-                                    scope.launch {
-                                        val result = eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.exportNovelToEpub(
-                                            context = this@NovelReaderActivity,
-                                            manga = currentManga,
-                                            chapters = allChapters,
-                                            preferTranslated = isTranslated,
-                                            fallbackChaptersContent = fallbackMap,
-                                        )
-                                        result.onSuccess { export ->
-                                            if (export.savedToFolder) {
-                                                toast(ATMR.strings.novel_epub_saved)
-                                            } else {
-                                                toast(ATMR.strings.novel_epub_ready_to_share_only)
-                                            }
-                                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(this@NovelReaderActivity, export.file)
-                                        }.onFailure { err ->
-                                            val errorMessage = err.message
-                                            if (errorMessage.isNullOrBlank()) {
-                                                toast(ATMR.strings.novel_epub_export_failed)
-                                            } else {
-                                                toast(errorMessage)
-                                            }
-                                        }
-                                    }
+                                    showEpubExportDialog = true
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -2065,6 +2043,52 @@ class NovelReaderActivity : ComponentActivity() {
                         }
                     },
                 )
+            }
+
+            if (showEpubExportDialog) {
+                val currentManga = manga
+                if (currentManga != null) {
+                    val fallbackMap = loadedChapters.mapNotNull { item ->
+                        item.originalText?.takeIf { it.isNotBlank() }?.let { item.chapter.id to it }
+                    }.toMap()
+                    eu.kanade.presentation.manga.components.NovelEpubExportDialog(
+                        manga = currentManga,
+                        chapters = allChapters,
+                        initialPreferTranslated = isTranslated,
+                        fallbackChaptersContent = fallbackMap,
+                        onDismiss = { showEpubExportDialog = false },
+                        onConfirm = { options ->
+                            showEpubExportDialog = false
+                            toast(ATMR.strings.novel_epub_generating)
+                            scope.launch {
+                                val result = eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.exportNovelToEpub(
+                                    context = this@NovelReaderActivity,
+                                    manga = currentManga,
+                                    chapters = allChapters,
+                                    preferTranslated = options.preferTranslated,
+                                    fallbackChaptersContent = fallbackMap,
+                                )
+                                result.onSuccess { export ->
+                                    if (export.savedToFolder) {
+                                        toast(ATMR.strings.novel_epub_saved)
+                                    } else {
+                                        toast(ATMR.strings.novel_epub_ready_to_share_only)
+                                    }
+                                    eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(this@NovelReaderActivity, export.file)
+                                }.onFailure { err ->
+                                    val errorMessage = err.message
+                                    if (errorMessage.isNullOrBlank()) {
+                                        toast(ATMR.strings.novel_epub_export_failed)
+                                    } else {
+                                        toast(errorMessage)
+                                    }
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    showEpubExportDialog = false
+                }
             }
 
             // TTS Voice and Audio Configuration Bottom Sheet

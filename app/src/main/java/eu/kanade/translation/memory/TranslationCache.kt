@@ -39,6 +39,19 @@ object TranslationCache {
     private val cache = ConcurrentHashMap<String, LinkedHashMap<String, CachedTranslation>>()
     private val scopeIndexLock = Any()
 
+    internal fun clearInMemoryCache() {
+        cache.clear()
+    }
+
+    private fun effectiveMemoryContext(
+        context: ComicTranslationContext,
+        toLang: TextTranslatorLanguage,
+    ): ComicTranslationContext = if (context.workKey.isNotBlank() && context.targetLanguage.isBlank()) {
+        context.copy(targetLanguage = toLang.code)
+    } else {
+        context
+    }
+
     fun get(
         context: ComicTranslationContext,
         fromLang: TextRecognizerLanguage,
@@ -46,15 +59,16 @@ object TranslationCache {
         source: String,
         preferenceStore: PreferenceStore = Injekt.get(),
     ): String? {
-        val scope = scope(context, fromLang.code, toLang.code) ?: return null
+        val memoryContext = effectiveMemoryContext(context, toLang)
+        val scope = scope(memoryContext, fromLang.code, toLang.code) ?: return null
         val sourceKey = normalizeSource(source)
         if (sourceKey.isEmpty()) return null
 
-        TranslationMemory.registerContext(context, preferenceStore)
+        TranslationMemory.registerContext(memoryContext, preferenceStore)
         val memory = memoryFor(scope.first, preferenceStore)
         if (memory.isNotEmpty()) registerScope(scope.second, preferenceStore)
         val entry = synchronized(memory) { memory[sourceKey] } ?: return null
-        val currentRevision = TranslationMemory.revision(context, preferenceStore)
+        val currentRevision = TranslationMemory.revision(memoryContext, preferenceStore)
         return normalizeTranslationText(entry.target).takeIf {
             it.isNotBlank() && entry.intelligenceRevision == currentRevision
         }
@@ -68,18 +82,19 @@ object TranslationCache {
         target: String,
         preferenceStore: PreferenceStore = Injekt.get(),
     ) {
-        val scope = scope(context, fromLang.code, toLang.code) ?: return
+        val memoryContext = effectiveMemoryContext(context, toLang)
+        val scope = scope(memoryContext, fromLang.code, toLang.code) ?: return
         val sourceKey = normalizeSource(source)
         val targetText = normalizeTranslationText(target)
         if (sourceKey.isEmpty() || targetText.isEmpty()) return
         if (sourceKey.equals(targetText, ignoreCase = true)) return
 
-        TranslationMemory.registerContext(context, preferenceStore)
+        TranslationMemory.registerContext(memoryContext, preferenceStore)
         registerScope(scope.second, preferenceStore)
         val memory = memoryFor(scope.first, preferenceStore)
         val cachedTranslation = CachedTranslation(
             target = targetText,
-            intelligenceRevision = TranslationMemory.revision(context, preferenceStore),
+            intelligenceRevision = TranslationMemory.revision(memoryContext, preferenceStore),
         )
         synchronized(memory) {
             memory.remove(sourceKey)
@@ -99,7 +114,8 @@ object TranslationCache {
         source: String,
         preferenceStore: PreferenceStore = Injekt.get(),
     ) {
-        val scope = scope(context, fromLang.code, toLang.code) ?: return
+        val memoryContext = effectiveMemoryContext(context, toLang)
+        val scope = scope(memoryContext, fromLang.code, toLang.code) ?: return
         val sourceKey = normalizeSource(source)
         if (sourceKey.isEmpty()) return
 
@@ -115,7 +131,7 @@ object TranslationCache {
         context: ComicTranslationContext,
         preferenceStore: PreferenceStore = Injekt.get(),
     ): List<TranslationCacheSnapshotEntry> {
-        val mangaKey = TranslationMemory.normalizeMangaKey(context.mangaTitle)
+        val mangaKey = TranslationMemory.scopeKey(context)
         if (mangaKey.isEmpty()) return emptyList()
         val currentRevision = TranslationMemory.revision(context, preferenceStore)
 
@@ -151,7 +167,7 @@ object TranslationCache {
         merge: Boolean,
         preferenceStore: PreferenceStore = Injekt.get(),
     ) {
-        val mangaKey = TranslationMemory.normalizeMangaKey(context.mangaTitle)
+        val mangaKey = TranslationMemory.scopeKey(context)
         if (mangaKey.isEmpty()) return
 
         TranslationMemory.registerContext(context, preferenceStore)
@@ -254,7 +270,7 @@ object TranslationCache {
         sourceLanguage: String,
         targetLanguage: String,
     ): Pair<String, TranslationCacheScope>? {
-        val mangaKey = TranslationMemory.normalizeMangaKey(context.mangaTitle)
+        val mangaKey = TranslationMemory.scopeKey(context)
         if (mangaKey.isEmpty()) return null
         val value = TranslationCacheScope(
             mangaKey = mangaKey,

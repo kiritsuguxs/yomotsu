@@ -357,95 +357,105 @@ class TranslationManager(
         mangaTitle: String,
         source: Source,
         pageKey: String,
-    ): TranslationPageEditor = TranslationPageEditor(
-        saveTranslation = { blockIndex, translation, onResult ->
-            saveBlockTranslation(
-                chapterName = chapterName,
-                scanlator = scanlator,
-                mangaTitle = mangaTitle,
-                source = source,
-                pageKey = pageKey,
-                blockIndex = blockIndex,
-                translation = translation,
-                onResult = onResult,
-            )
-        },
-        retranslate = { blockIndex, onResult ->
-            retranslateBlock(
-                chapterName = chapterName,
-                scanlator = scanlator,
-                mangaTitle = mangaTitle,
-                source = source,
-                pageKey = pageKey,
-                blockIndex = blockIndex,
-                onResult = onResult,
-            )
-        },
-        addManualTranslation = { position, sourceText, translation, onResult ->
-            addManualTranslation(
-                chapterName = chapterName,
-                scanlator = scanlator,
-                mangaTitle = mangaTitle,
-                source = source,
-                pageKey = pageKey,
-                position = position,
-                sourceText = sourceText,
-                translation = translation,
-                onResult = onResult,
-            )
-        },
-        deleteTranslation = { blockIndex, onResult ->
-            deleteBlockTranslation(
-                chapterName = chapterName,
-                scanlator = scanlator,
-                mangaTitle = mangaTitle,
-                source = source,
-                pageKey = pageKey,
-                blockIndex = blockIndex,
-                onResult = onResult,
-            )
-        },
-        updateBlockCustomization = {
-                blockIndex,
-                translation,
-                backgroundColor,
-                foregroundColor,
-                widthScale,
-                heightScale,
-                offsetX,
-                offsetY,
-                onResult,
-            ->
-            updateBlockCustomization(
-                chapterName = chapterName,
-                scanlator = scanlator,
-                mangaTitle = mangaTitle,
-                source = source,
-                pageKey = pageKey,
-                blockIndex = blockIndex,
-                translation = translation,
-                backgroundColor = backgroundColor,
-                foregroundColor = foregroundColor,
-                widthScale = widthScale,
-                heightScale = heightScale,
-                offsetX = offsetX,
-                offsetY = offsetY,
-                onResult = onResult,
-            )
-        },
-        splitAndRetranslate = { blockIndex, splitAfterSourceIndex, onResult ->
-            splitAndRetranslateBlock(
-                chapterName = chapterName,
-                scanlator = scanlator,
-                mangaTitle = mangaTitle,
-                source = source,
-                pageKey = pageKey,
-                blockIndex = blockIndex,
-                splitAfterSourceIndex = splitAfterSourceIndex,
-                onResult = onResult,
-            )
-        },
-    )
+        mangaId: Long = 0L,
+    ): TranslationPageEditor {
+        val workKey = if (mangaId != 0L) ComicTranslationContext.workKeyFor(source.id, mangaId) else ""
+        return TranslationPageEditor(
+            saveTranslation = { blockIndex, translation, onResult ->
+                saveBlockTranslation(
+                    chapterName = chapterName,
+                    scanlator = scanlator,
+                    mangaTitle = mangaTitle,
+                    source = source,
+                    pageKey = pageKey,
+                    blockIndex = blockIndex,
+                    translation = translation,
+                    workKey = workKey,
+                    onResult = onResult,
+                )
+            },
+            retranslate = { blockIndex, onResult ->
+                retranslateBlock(
+                    chapterName = chapterName,
+                    scanlator = scanlator,
+                    mangaTitle = mangaTitle,
+                    source = source,
+                    pageKey = pageKey,
+                    blockIndex = blockIndex,
+                    workKey = workKey,
+                    onResult = onResult,
+                )
+            },
+            addManualTranslation = { position, sourceText, translation, onResult ->
+                addManualTranslation(
+                    chapterName = chapterName,
+                    scanlator = scanlator,
+                    mangaTitle = mangaTitle,
+                    source = source,
+                    pageKey = pageKey,
+                    position = position,
+                    sourceText = sourceText,
+                    translation = translation,
+                    workKey = workKey,
+                    onResult = onResult,
+                )
+            },
+            deleteTranslation = { blockIndex, onResult ->
+                deleteBlockTranslation(
+                    chapterName = chapterName,
+                    scanlator = scanlator,
+                    mangaTitle = mangaTitle,
+                    source = source,
+                    pageKey = pageKey,
+                    blockIndex = blockIndex,
+                    workKey = workKey,
+                    onResult = onResult,
+                )
+            },
+            updateBlockCustomization = {
+                    blockIndex,
+                    translation,
+                    backgroundColor,
+                    foregroundColor,
+                    widthScale,
+                    heightScale,
+                    offsetX,
+                    offsetY,
+                    onResult,
+                ->
+                updateBlockCustomization(
+                    chapterName = chapterName,
+                    scanlator = scanlator,
+                    mangaTitle = mangaTitle,
+                    source = source,
+                    pageKey = pageKey,
+                    blockIndex = blockIndex,
+                    translation = translation,
+                    backgroundColor = backgroundColor,
+                    foregroundColor = foregroundColor,
+                    widthScale = widthScale,
+                    heightScale = heightScale,
+                    offsetX = offsetX,
+                    offsetY = offsetY,
+                    workKey = workKey,
+                    onResult = onResult,
+                )
+            },
+            splitAndRetranslate = { blockIndex, splitAfterSourceIndex, onResult ->
+                splitAndRetranslateBlock(
+                    chapterName = chapterName,
+                    scanlator = scanlator,
+                    mangaTitle = mangaTitle,
+                    source = source,
+                    pageKey = pageKey,
+                    blockIndex = blockIndex,
+                    splitAfterSourceIndex = splitAfterSourceIndex,
+                    workKey = workKey,
+                    onResult = onResult,
+                )
+            },
+        )
+    }
 
     private fun addManualTranslation(
         chapterName: String,
@@ -456,6 +466,7 @@ class TranslationManager(
         position: ManualTranslationPosition,
         sourceText: String,
         translation: String,
+        workKey: String = "",
         onResult: (Result<AddedManualTranslation>) -> Unit,
     ) {
         editorScope.launch {
@@ -510,6 +521,7 @@ class TranslationManager(
                         chapterName = chapterName,
                         sourceText = cleanSourceText,
                         translation = cleanTranslation,
+                        workKey = workKey,
                     )
                 }
                 added
@@ -576,6 +588,7 @@ class TranslationManager(
         pageKey: String,
         blockIndex: Int,
         translation: String,
+        workKey: String = "",
         onResult: (Result<String>) -> Unit,
     ) {
         editorScope.launch {
@@ -600,6 +613,7 @@ class TranslationManager(
                     chapterName = chapterName,
                     sourceText = sourceText,
                     translation = cleanTranslation,
+                    workKey = workKey,
                 )
                 cleanTranslation
             }
@@ -614,6 +628,7 @@ class TranslationManager(
         source: Source,
         pageKey: String,
         blockIndex: Int,
+        workKey: String = "",
         onResult: (Result<String>) -> Unit,
     ) {
         editorScope.launch {
@@ -633,7 +648,12 @@ class TranslationManager(
                     sourceLangCode = source.lang,
                 )
                 val toLang = TextTranslatorLanguage.fromPref(translationPreferences.translateToLanguage())
-                val comicContext = ComicTranslationContext(mangaTitle, chapterName)
+                val comicContext = ComicTranslationContext(
+                    mangaTitle = mangaTitle,
+                    chapterName = chapterName,
+                    targetLanguage = toLang.code,
+                    workKey = workKey,
+                )
                 // Retranslate means the user wants a fresh engine result. Remove
                 // only the learned complete-line correction; explicit glossary
                 // names/titles/techniques remain authoritative.
@@ -678,6 +698,7 @@ class TranslationManager(
         pageKey: String,
         blockIndex: Int,
         splitAfterSourceIndex: Int,
+        workKey: String = "",
         onResult: (Result<List<TranslationBlock>>) -> Unit,
     ) {
         editorScope.launch {
@@ -700,7 +721,12 @@ class TranslationManager(
                     sourceLangCode = source.lang,
                 )
                 val toLang = TextTranslatorLanguage.fromPref(translationPreferences.translateToLanguage())
-                val comicContext = ComicTranslationContext(mangaTitle, chapterName)
+                val comicContext = ComicTranslationContext(
+                    mangaTitle = mangaTitle,
+                    chapterName = chapterName,
+                    targetLanguage = toLang.code,
+                    workKey = workKey,
+                )
                 TranslationMemory.forgetCorrection(comicContext, originalBlock.text)
                 TranslationCache.remove(comicContext, fromLang, toLang, originalBlock.text)
                 separatedBlocks.forEach { block ->
@@ -750,6 +776,7 @@ class TranslationManager(
         source: Source,
         pageKey: String,
         blockIndex: Int,
+        workKey: String = "",
         onResult: (Result<Unit>) -> Unit,
     ) {
         editorScope.launch {
@@ -765,7 +792,13 @@ class TranslationManager(
                             // Keep OCR text and geometry so the existing editor can translate
                             // this same balloon again after its translated text is cleared.
                             block.translation = ""
-                            val comicContext = ComicTranslationContext(mangaTitle, chapterName)
+                            val toLang = TextTranslatorLanguage.fromPref(translationPreferences.translateToLanguage())
+                            val comicContext = ComicTranslationContext(
+                                mangaTitle = mangaTitle,
+                                chapterName = chapterName,
+                                targetLanguage = toLang.code,
+                                workKey = workKey,
+                            )
                             TranslationMemory.forgetCorrection(comicContext, block.text)
                         } else {
                             // A manual block without source text has nothing to retranslate.
@@ -793,6 +826,7 @@ class TranslationManager(
         heightScale: Float,
         offsetX: Float = 0f,
         offsetY: Float = 0f,
+        workKey: String = "",
         onResult: (Result<String>) -> Unit,
     ) {
         editorScope.launch {
@@ -825,6 +859,7 @@ class TranslationManager(
                     chapterName = chapterName,
                     sourceText = sourceText,
                     translation = cleanTranslation,
+                    workKey = workKey,
                 )
                 cleanTranslation
             }
@@ -837,10 +872,16 @@ class TranslationManager(
         chapterName: String,
         sourceText: String,
         translation: String,
+        workKey: String = "",
     ) {
         val fromLang = TextRecognizerLanguage.fromPref(translationPreferences.translateFromLanguage())
         val toLang = TextTranslatorLanguage.fromPref(translationPreferences.translateToLanguage())
-        val comicContext = ComicTranslationContext(mangaTitle, chapterName)
+        val comicContext = ComicTranslationContext(
+            mangaTitle = mangaTitle,
+            chapterName = chapterName,
+            targetLanguage = toLang.code,
+            workKey = workKey,
+        )
         TranslationMemory.rememberCorrection(
             context = comicContext,
             source = sourceText,

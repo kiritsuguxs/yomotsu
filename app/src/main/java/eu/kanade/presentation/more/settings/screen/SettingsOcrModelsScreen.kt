@@ -218,6 +218,7 @@ object SettingsOcrModelsScreen : Screen {
                         onDownload = { manager.downloadPack(pack.id) },
                         onPause = { manager.pauseOrCancel(pack.id) },
                         onRemove = { manager.removePack(pack.id) },
+                        onDiscardPartial = { manager.discardPartialDownload(pack.id) },
                     )
                 }
                 item {
@@ -330,6 +331,7 @@ internal fun ModelPackCard(
     onDownload: () -> Unit,
     onPause: () -> Unit,
     onRemove: () -> Unit,
+    onDiscardPartial: () -> Unit = {},
 ) {
     Card(
         shape = RoundedCornerShape(12.dp),
@@ -409,11 +411,21 @@ internal fun ModelPackCard(
                                 },
                             )
                         }
+                        if (pack.installedBytes > 0L) {
+                            OutlinedButton(onClick = onDiscardPartial) {
+                                Text(stringResource(ATMR.strings.ocr_models_action_discard_partial, formattedInstalled))
+                            }
+                        }
                     }
                     ModelPackState.DOWNLOADING -> {
                         OutlinedButton(onClick = onPause) {
                             Icon(Icons.Outlined.Pause, contentDescription = null)
                             Text(stringResource(ATMR.strings.ocr_models_action_pause))
+                        }
+                        if (pack.installedBytes > 0L) {
+                            OutlinedButton(onClick = onDiscardPartial) {
+                                Text(stringResource(ATMR.strings.ocr_models_action_discard_partial, formattedInstalled))
+                            }
                         }
                     }
                     ModelPackState.INSTALLED -> {
@@ -481,6 +493,7 @@ object SettingsTextCleanupModelsScreen : Screen {
                         formattedInstalled = Formatter.formatShortFileSize(context, pack.installedBytes),
                         onDownload = { manager.downloadPack(pack.id) },
                         onPause = { manager.pauseOrCancel(pack.id) },
+                        onDiscardPartial = { manager.discardPartialDownload(pack.id) },
                         onRemove = { manager.removePack(pack.id) },
                     )
                 }

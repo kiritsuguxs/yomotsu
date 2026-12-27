@@ -102,6 +102,7 @@ internal class DownloadPageLoader(
         mangaTitle = manga.title,
         source = source,
         pageKey = fileName,
+        mangaId = manga.id,
     )
 
     override suspend fun loadPage(page: ReaderPage) {

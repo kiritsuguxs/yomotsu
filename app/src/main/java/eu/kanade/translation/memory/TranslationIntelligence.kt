@@ -20,6 +20,8 @@ data class MangaTranslationIntelligenceSnapshot(
     val mangaTitle: String,
     val memory: List<TranslationMemoryEntry> = emptyList(),
     val cache: List<TranslationCacheSnapshotEntry> = emptyList(),
+    val workKey: String = "",
+    val targetLanguage: String = "",
 )
 
 @Serializable
@@ -54,7 +56,12 @@ object TranslationIntelligenceStore {
     ): TranslationIntelligenceSnapshot {
         val mangas = TranslationMemory.registeredScopes(preferenceStore)
             .mapNotNull { scope ->
-                val context = ComicTranslationContext(scope.mangaTitle, chapterName = "")
+                val context = ComicTranslationContext(
+                    mangaTitle = scope.mangaTitle,
+                    chapterName = "",
+                    targetLanguage = scope.targetLanguage,
+                    workKey = scope.workKey,
+                )
                 val memory = TranslationMemory.entries(context, preferenceStore)
                 val cache = TranslationCache.snapshotEntries(context, preferenceStore)
                 if (memory.isEmpty() && cache.isEmpty()) return@mapNotNull null
@@ -62,6 +69,8 @@ object TranslationIntelligenceStore {
                     mangaTitle = scope.mangaTitle,
                     memory = memory,
                     cache = cache,
+                    workKey = scope.workKey,
+                    targetLanguage = scope.targetLanguage,
                 )
             }
         return TranslationIntelligenceSnapshot(mangas = mangas)
@@ -83,9 +92,23 @@ object TranslationIntelligenceStore {
 
         snapshot.mangas
             .filter { it.mangaTitle.isNotBlank() }
-            .distinctBy { TranslationMemory.normalizeMangaKey(it.mangaTitle) }
+            .distinctBy {
+                TranslationMemory.scopeKey(
+                    ComicTranslationContext(
+                        mangaTitle = it.mangaTitle,
+                        chapterName = "",
+                        targetLanguage = it.targetLanguage,
+                        workKey = it.workKey,
+                    ),
+                )
+            }
             .forEach { manga ->
-                val context = ComicTranslationContext(manga.mangaTitle.trim(), chapterName = "")
+                val context = ComicTranslationContext(
+                    mangaTitle = manga.mangaTitle.trim(),
+                    chapterName = "",
+                    targetLanguage = manga.targetLanguage,
+                    workKey = manga.workKey,
+                )
                 TranslationMemory.replaceEntries(context, manga.memory, merge, preferenceStore)
                 TranslationCache.replaceEntries(context, manga.cache, merge, preferenceStore)
                 mangaCount++

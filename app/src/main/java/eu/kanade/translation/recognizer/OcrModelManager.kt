@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,7 @@ class OcrModelManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
     private val activeConnections = ConcurrentHashMap<String, HttpURLConnection>()
+    private val discardingPacks = ConcurrentHashMap.newKeySet<String>()
 
     private data class PackSpec(
         val id: String,
@@ -199,12 +201,11 @@ class OcrModelManager(private val context: Context) {
                 val isDownloading = activeJobs[spec.id]?.isActive == true
                 val allPresent = installedBytes == expectedTotal && expectedTotal > 0L
                 val localBytes = (installedBytes + partBytes).coerceAtMost(expectedTotal)
-                val state = when {
-                    isDownloading -> ModelPackState.DOWNLOADING
-                    allPresent -> ModelPackState.INSTALLED
-                    partBytes > 0L -> ModelPackState.PAUSED
-                    else -> ModelPackState.NOT_INSTALLED
-                }
+                val state = resolvePackState(
+                    isDownloading = isDownloading,
+                    allPresent = allPresent,
+                    localBytes = localBytes,
+                )
                 OcrModelPackInfo(
                     id = spec.id,
                     title = spec.title,
@@ -222,7 +223,7 @@ class OcrModelManager(private val context: Context) {
 
     fun downloadPack(packId: String) {
         val spec = specs.firstOrNull { it.id == packId && !it.bundled } ?: return
-        if (activeJobs.containsKey(packId)) return
+        if (activeJobs.containsKey(packId) || packId in discardingPacks) return
         val dir = File(appContext.filesDir, spec.relativeDir).apply { mkdirs() }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var terminalError: String? = null
@@ -263,7 +264,8 @@ class OcrModelManager(private val context: Context) {
                 refreshStatus()
                 terminalError?.let { error ->
                     val hasPartial = spec.assets.any { asset ->
-                        File(dir, "${asset.name}.part").let { it.isFile && it.length() > 0L }
+                        File(dir, "${asset.name}.part").let { it.isFile && it.length() > 0L } ||
+                            File(dir, asset.name).let { it.isFile && it.length() == asset.size }
                     }
                     updatePackState(
                         packId,
@@ -290,20 +292,50 @@ class OcrModelManager(private val context: Context) {
         refreshStatus()
     }
 
+    fun discardPartialDownload(packId: String) {
+        removePack(packId)
+    }
+
     fun removePack(packId: String) {
-        if (activeJobs.containsKey(packId)) {
-            pauseOrCancel(packId)
+        val spec = specs.firstOrNull { it.id == packId && !it.bundled } ?: return
+        if (!discardingPacks.add(packId)) return
+        val dir = File(appContext.filesDir, spec.relativeDir)
+        val runningJob = activeJobs[packId]
+        activeConnections.remove(packId)?.disconnect()
+        if (runningJob == null) {
+            try {
+                deletePackDirectoryFiles(dir, spec)
+                refreshStatus()
+                _modelPackChanges.update { it + 1 }
+            } finally {
+                discardingPacks.remove(packId)
+            }
             return
         }
-        val spec = specs.firstOrNull { it.id == packId && !it.bundled } ?: return
-        val dir = File(appContext.filesDir, spec.relativeDir)
-        if (dir.exists()) {
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile) file.delete()
+        scope.launch {
+            try {
+                runningJob.cancelAndJoin()
+                activeConnections.remove(packId)?.disconnect()
+                deletePackDirectoryFiles(dir, spec)
+            } finally {
+                discardingPacks.remove(packId)
+                refreshStatus()
+                _modelPackChanges.update { it + 1 }
             }
         }
-        refreshStatus()
-        _modelPackChanges.update { it + 1 }
+    }
+
+    private fun deletePackDirectoryFiles(dir: File, spec: PackSpec) {
+        if (!dir.exists()) return
+        if (spec.id == PACK_DBNET_V3) {
+            spec.assets.forEach { asset ->
+                DbnetModelStore.withAssetLock(dir, asset.name) {
+                    File(dir, asset.name).takeIf { it.isFile }?.delete()
+                    File(dir, "${asset.name}.part").takeIf { it.isFile }?.delete()
+                }
+            }
+        }
+        deleteFilesInDirectory(dir)
     }
 
     fun totalOptionalStorageBytes(): Long = _packs.value
@@ -576,5 +608,23 @@ class OcrModelManager(private val context: Context) {
                 f.isFile && f.length() == asset.size
             }
         }
+    }
+}
+
+internal fun resolvePackState(
+    isDownloading: Boolean,
+    allPresent: Boolean,
+    localBytes: Long,
+): ModelPackState = when {
+    isDownloading -> ModelPackState.DOWNLOADING
+    allPresent -> ModelPackState.INSTALLED
+    localBytes > 0L -> ModelPackState.PAUSED
+    else -> ModelPackState.NOT_INSTALLED
+}
+
+internal fun deleteFilesInDirectory(dir: File) {
+    if (!dir.exists()) return
+    dir.listFiles()?.forEach { file ->
+        if (file.isFile) file.delete()
     }
 }

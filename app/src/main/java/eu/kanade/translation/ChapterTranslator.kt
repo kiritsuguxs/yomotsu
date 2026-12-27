@@ -1046,6 +1046,8 @@ class ChapterTranslator(
                                 ComicTranslationContext(
                                     mangaTitle = translation.manga.title,
                                     chapterName = translation.chapter.name,
+                                    targetLanguage = translation.toLang.code,
+                                    workKey = ComicTranslationContext.workKeyFor(translation.manga.source, translation.manga.id),
                                     onProgress = { completedTranslatedPages, translatedTotalPages, completedBatches, totalBatches ->
                                         val safeTotal = totalPageCount.coerceAtLeast(1)
                                         val mappedPages = if (translatedTotalPages > 0 && translatedTotalPages < totalPageCount) {

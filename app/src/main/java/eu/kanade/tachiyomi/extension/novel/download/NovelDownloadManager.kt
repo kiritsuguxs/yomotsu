@@ -415,6 +415,7 @@ object NovelDownloadManager {
                         chapterId = chapter.id,
                         text = cleanText,
                         seriesTitle = manga.title,
+                        workKey = eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(manga.source, manga.id),
                     )
                 }
                 currentCoroutineContext().ensureActive()
@@ -487,6 +488,7 @@ object NovelDownloadManager {
                     chapterId = chapter.id,
                     seriesTitle = manga.title,
                     originalText = cleanText,
+                    workKey = eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(manga.source, manga.id),
                 )
             }.getOrNull()
 

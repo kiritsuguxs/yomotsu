@@ -44,14 +44,19 @@ class ReliableTextTranslator(
         pages: MutableMap<String, PageTranslation>,
         context: ComicTranslationContext,
     ) {
+        val effectiveContext = if (context.workKey.isNotBlank() && context.targetLanguage.isBlank()) {
+            context.copy(targetLanguage = toLang.code)
+        } else {
+            context
+        }
         val allBlocks = pages.values.flatMap(PageTranslation::blocks)
         val onlyMangaTitleBlocks = allBlocks.all { block ->
-            TranslationGlossary.exactTranslation(block.text, emptyList(), context.mangaTitle) != null
+            TranslationGlossary.exactTranslation(block.text, emptyList(), effectiveContext.mangaTitle) != null
         }
-        val glossaryEntries = if (onlyMangaTitleBlocks || context.mangaTitle.isBlank()) {
+        val glossaryEntries = if (onlyMangaTitleBlocks || effectiveContext.mangaTitle.isBlank()) {
             emptyList()
         } else {
-            TranslationMemory.entries(context)
+            TranslationMemory.entries(effectiveContext)
         }
         val providerPages = mutableMapOf<String, PageTranslation>()
         pages.forEach { (pageKey, page) ->
@@ -79,7 +84,7 @@ class ReliableTextTranslator(
         if (providerPages.isEmpty()) return
 
         var primaryFailure: Throwable? = try {
-            delegate.translate(providerPages, context)
+            delegate.translate(providerPages, effectiveContext)
             null
         } catch (error: CancellationException) {
             throw error
@@ -94,9 +99,9 @@ class ReliableTextTranslator(
         val shouldRetryPrimary = primaryFailure == null ||
             (primaryFailure as? TranslationProviderException)?.retryable == true
         if (shouldRetryPrimary) {
-            clearFailedBlocks(failed, context)
+            clearFailedBlocks(failed, effectiveContext)
             val retryPages = pagesFor(failed, providerPages)
-            val retryFailure = translateWithFactory(retryFactory, retryPages, context.copy(onProgress = null))
+            val retryFailure = translateWithFactory(retryFactory, retryPages, effectiveContext.copy(onProgress = null))
             normalizeTranslations(retryPages)
             failed = collectFailedBlocks(providerPages)
             if (failed.isEmpty()) return
@@ -106,9 +111,9 @@ class ReliableTextTranslator(
         }
 
         if (failed.isNotEmpty() && fallbackFactory != null) {
-            clearFailedBlocks(failed, context)
+            clearFailedBlocks(failed, effectiveContext)
             val fallbackPages = pagesFor(failed, providerPages)
-            val fallbackFailure = translateWithFactory(fallbackFactory, fallbackPages, context.copy(onProgress = null))
+            val fallbackFailure = translateWithFactory(fallbackFactory, fallbackPages, effectiveContext.copy(onProgress = null))
             normalizeTranslations(fallbackPages)
             failed = collectFailedBlocks(providerPages)
             if (failed.isEmpty()) return

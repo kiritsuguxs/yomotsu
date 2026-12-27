@@ -62,13 +62,19 @@ object NovelTranslator {
         targetLang: String = "",
         engine: TextTranslators = currentEngine(),
         seriesTitle: String = "",
+        workKey: String = "",
     ): String {
         val resolvedTargetLang = targetLang.ifBlank { resolveTargetLanguageCode("pt") }
         val glossaryHash = runCatching {
-            if (seriesTitle.isBlank()) {
+            if (seriesTitle.isBlank() && workKey.isBlank()) {
                 0
             } else {
-                val ctx = ComicTranslationContext(mangaTitle = seriesTitle, chapterName = "")
+                val ctx = ComicTranslationContext(
+                    mangaTitle = seriesTitle,
+                    chapterName = "",
+                    targetLanguage = resolvedTargetLang,
+                    workKey = workKey,
+                )
                 TranslationMemory.entries(ctx).hashCode()
             }
         }.getOrDefault(0)
@@ -76,16 +82,38 @@ object NovelTranslator {
         return "${chapterId}_${safeLang}_${engine.name}_g$glossaryHash"
     }
 
+    internal fun currentTargetLanguageCode(): String = resolveTargetLanguageCode("pt")
+
+    internal fun normalizeForFingerprint(value: String): String = value
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .lines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("[[IMG:") }
+        .joinToString("\n\n")
+        .trim()
+
     fun getCached(
         chapterId: Long,
         targetLang: String = "",
         seriesTitle: String = "",
         originalText: String? = null,
+        workKey: String = "",
+        requireSourceMatch: Boolean = false,
     ): String? {
-        val scopedKey = buildCacheKey(chapterId, targetLang = targetLang, seriesTitle = seriesTitle)
+        val scopedKey = buildCacheKey(
+            chapterId = chapterId,
+            targetLang = targetLang,
+            seriesTitle = seriesTitle,
+            workKey = workKey,
+        )
         if (originalText != null) {
             val source = File(cacheDir, "$scopedKey.src")
-            if (source.isFile && runCatching { source.readText() }.getOrNull() != fingerprint(originalText)) return null
+            if (requireSourceMatch && !source.isFile) return null
+            if (source.isFile) {
+                val storedHash = runCatching { source.readText() }.getOrNull()
+                if (storedHash != fingerprint(normalizeForFingerprint(originalText))) return null
+            }
         }
         translationCache[scopedKey]?.let { cached ->
             if (isInvalidCachedContent(cached, originalText)) {
@@ -171,22 +199,29 @@ object NovelTranslator {
         sourceLang: String = "auto",
         targetLang: String = "",
         seriesTitle: String = "",
+        workKey: String = "",
     ): String = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext text
 
         val resolvedTargetLang = targetLang.ifBlank { resolveTargetLanguageCode("pt") }
         val selectedEngine = currentEngine()
-        val cacheKey = buildCacheKey(chapterId, resolvedTargetLang, selectedEngine, seriesTitle)
+        val cacheKey = buildCacheKey(chapterId, resolvedTargetLang, selectedEngine, seriesTitle, workKey = workKey)
 
         getCached(
             chapterId = chapterId,
             targetLang = resolvedTargetLang,
             seriesTitle = seriesTitle,
             originalText = text,
+            workKey = workKey,
         )?.let { return@withContext it }
 
-        val glossaryContext = seriesTitle.takeIf { it.isNotBlank() }?.let {
-            ComicTranslationContext(mangaTitle = it, chapterName = "")
+        val glossaryContext = (seriesTitle.takeIf { it.isNotBlank() } ?: workKey.takeIf { it.isNotBlank() })?.let {
+            ComicTranslationContext(
+                mangaTitle = seriesTitle,
+                chapterName = "",
+                targetLanguage = resolvedTargetLang,
+                workKey = workKey,
+            )
         }
 
         val maxChunkLen = when (selectedEngine) {
@@ -195,7 +230,7 @@ object NovelTranslator {
             else -> 2800
         }
         val chunks = chunkText(text, maxChunkLen)
-        val sourceHash = fingerprint(text)
+        val sourceHash = fingerprint(normalizeForFingerprint(text))
         // Only oversized lines use new boundaries. Keep compatible interrupted chapters resumable.
         val chunkVersion = if (text.lineSequence().any { it.length > maxChunkLen }) "v2_" else ""
         val prefix = "${cacheKey}_${chunkVersion}${fingerprint(sourceLang + ":" + sourceHash + ":" + maxChunkLen)}_"

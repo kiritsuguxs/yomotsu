@@ -375,4 +375,15 @@
     <string name="auto_translate_work_action">Regla de traducción automática</string>
     <string name="auto_translate_work_merged_note">Se aplica a todas las fuentes combinadas en esta obra.</string>
     <string name="auto_translate_source_action">Regla de traducción automática</string>
+    <string name="translation_glossary_copy_merged">Copiar glosario a fuentes combinadas</string>
+    <string name="translation_glossary_copy_merged_done">Se copiaron %1$d términos a %2$d fuente(s) combinada(s).</string>
+    <string name="novel_epub_dialog_title">Exportar EPUB</string>
+    <string name="novel_epub_mode_original">Texto original</string>
+    <string name="novel_epub_mode_translated">Texto traducido</string>
+    <string name="novel_epub_readiness_summary">Listos: %1$d de %2$d capítulos • Idioma: %3$s</string>
+    <string name="novel_epub_missing_warning">%1$d capítulo(s) no están descargados y se omitirán: %2$s</string>
+    <string name="novel_epub_stale_cache_note">%1$d capítulo(s) solo tienen caché de traducción sin archivo original y se omitirán.</string>
+    <string name="novel_epub_export_action">Exportar (%1$d)</string>
+    <string name="novel_epub_export_partial_confirm">Exportar parcial (%1$d)</string>
+    <string name="ocr_models_action_discard_partial">Descartar parcial (%1$s)</string>
 </resources>

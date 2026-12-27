@@ -29,10 +29,27 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+data class NovelEpubExportOptions(
+    val preferTranslated: Boolean,
+    val allowPartialExport: Boolean = true,
+)
+
+data class NovelEpubReadiness(
+    val totalChapters: Int,
+    val readyChapters: Int,
+    val missingChapters: Int,
+    val missingSampleNames: List<String>,
+    val staleCacheOnlyCount: Int,
+    val languageTag: String,
+)
+
 data class NovelEpubExportResult(
     val file: File,
     val savedToFolder: Boolean,
     val folderSaveError: String? = null,
+    val includedChapters: Int = 0,
+    val missingChapters: Int = 0,
+    val languageTag: String = "und",
 )
 
 internal interface EpubFileHandle {
@@ -55,6 +72,85 @@ object NovelEpubExporter {
     private val sourceManager: SourceManager by lazy { Injekt.get() }
 
     private const val EXPORT_CACHE_TTL_MS = 24 * 60 * 60 * 1000L
+
+    internal fun resolveEpubLanguageTag(
+        preferTranslated: Boolean,
+        targetLanguageCode: String,
+        sourceLang: String?,
+    ): String {
+        val raw = if (preferTranslated) targetLanguageCode else sourceLang.orEmpty()
+        val normalized = raw.trim().lowercase().replace('_', '-')
+        if (normalized.isEmpty() || normalized == "all" || normalized == "multi" || normalized == "other") {
+            return if (preferTranslated) "pt" else "und"
+        }
+        return when {
+            normalized == "pt-br" -> "pt-BR"
+            normalized == "pt-pt" -> "pt-PT"
+            normalized.startsWith("pt") || normalized == "portuguese" -> "pt"
+            normalized.startsWith("en") || normalized == "english" -> "en"
+            normalized.startsWith("es") || normalized == "spanish" -> "es"
+            normalized.startsWith("ja") || normalized == "jp" || normalized == "japanese" -> "ja"
+            normalized.startsWith("ko") || normalized == "kr" || normalized == "korean" -> "ko"
+            normalized.startsWith("zh") || normalized == "chinese" -> "zh"
+            normalized.startsWith("fr") || normalized == "french" -> "fr"
+            normalized.startsWith("de") || normalized == "german" -> "de"
+            normalized.startsWith("it") || normalized == "italian" -> "it"
+            normalized.startsWith("ru") || normalized == "russian" -> "ru"
+            normalized.startsWith("id") || normalized == "indonesian" -> "id"
+            normalized.startsWith("vi") || normalized == "vietnamese" -> "vi"
+            normalized.startsWith("th") || normalized == "thai" -> "th"
+            else -> normalized.substringBefore('-')
+        }
+    }
+
+    suspend fun inspectReadiness(
+        manga: Manga,
+        chapters: List<Chapter>,
+        preferTranslated: Boolean,
+        fallbackChaptersContent: Map<Long, String> = emptyMap(),
+    ): NovelEpubReadiness = withContext(Dispatchers.IO) {
+        val sortedChapters = chapters.sortedBy {
+            if (it.chapterNumber >= 0) it.chapterNumber else it.sourceOrder.toDouble()
+        }
+        val workKey = eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(manga.source, manga.id)
+        val sourceLang = runCatching { sourceManager.get(manga.source)?.lang }.getOrNull()
+        val langTag = resolveEpubLanguageTag(
+            preferTranslated = preferTranslated,
+            targetLanguageCode = NovelTranslator.currentTargetLanguageCode(),
+            sourceLang = sourceLang,
+        )
+        var readyCount = 0
+        var staleCacheOnly = 0
+        val missingNames = mutableListOf<String>()
+        sortedChapters.forEach { chapter ->
+            val rawDownloaded = NovelDownloadManager.getDownloadedChapterText(chapter.mangaId, chapter.id)
+                ?: fallbackChaptersContent[chapter.id]
+            val cleanPlain = rawDownloaded?.let(NovelDownloadManager::cleanHtmlToPlainText).orEmpty()
+            if (cleanPlain.isNotBlank()) {
+                readyCount++
+            } else {
+                missingNames += chapter.name.ifBlank { "#${chapter.id}" }
+                if (preferTranslated) {
+                    val hasUnverifiedCache = runCatching {
+                        NovelTranslator.getCached(
+                            chapterId = chapter.id,
+                            seriesTitle = manga.title,
+                            workKey = workKey,
+                        )
+                    }.getOrNull().isNullOrBlank().not()
+                    if (hasUnverifiedCache) staleCacheOnly++
+                }
+            }
+        }
+        NovelEpubReadiness(
+            totalChapters = sortedChapters.size,
+            readyChapters = readyCount,
+            missingChapters = sortedChapters.size - readyCount,
+            missingSampleNames = missingNames.take(3),
+            staleCacheOnlyCount = staleCacheOnly,
+            languageTag = langTag,
+        )
+    }
 
     private fun cleanupExportCache(exportDir: File) {
         val cutoff = System.currentTimeMillis() - EXPORT_CACHE_TTL_MS
@@ -84,39 +180,40 @@ object NovelEpubExporter {
         val sortedChapters = chapters.sortedBy {
             if (it.chapterNumber >= 0) it.chapterNumber else it.sourceOrder.toDouble()
         }
+        val workKey = eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(manga.source, manga.id)
 
         val availableChapters = mutableListOf<Pair<Chapter, List<String>>>()
         for (chapter in sortedChapters) {
-            val cachedTranslation = if (preferTranslated) NovelTranslator.getCached(chapter.id, seriesTitle = manga.title) else null
-            if (!cachedTranslation.isNullOrBlank()) {
-                val cleanParagraphs = cleanTextToParagraphs(cachedTranslation)
-                if (cleanParagraphs.isNotEmpty()) {
-                    availableChapters.add(chapter to cleanParagraphs)
-                    continue
-                }
-            }
-
+            // Always resolve the downloaded/in-memory original FIRST so cached translations
+            // are verified against the current source text instead of mixing stale cache entries.
             val rawDownloaded = NovelDownloadManager.getDownloadedChapterText(chapter.mangaId, chapter.id)
                 ?: fallbackChaptersContent[chapter.id]
 
-            if (!rawDownloaded.isNullOrBlank()) {
-                val cleanPlain = NovelDownloadManager.cleanHtmlToPlainText(rawDownloaded)
-                if (cleanPlain.isBlank()) continue
+            if (rawDownloaded.isNullOrBlank()) continue
 
-                val finalText = if (preferTranslated) {
-                    NovelTranslator.translate(
-                        chapterId = chapter.id,
-                        text = cleanPlain,
-                        seriesTitle = manga.title,
-                    )
-                } else {
-                    cleanPlain
-                }
+            val cleanPlain = NovelDownloadManager.cleanHtmlToPlainText(rawDownloaded)
+            if (cleanPlain.isBlank()) continue
 
-                val paragraphs = cleanTextToParagraphs(finalText)
-                if (paragraphs.isNotEmpty()) {
-                    availableChapters.add(chapter to paragraphs)
-                }
+            val finalText = if (preferTranslated) {
+                NovelTranslator.getCached(
+                    chapterId = chapter.id,
+                    seriesTitle = manga.title,
+                    originalText = cleanPlain,
+                    workKey = workKey,
+                    requireSourceMatch = true,
+                ) ?: NovelTranslator.translate(
+                    chapterId = chapter.id,
+                    text = cleanPlain,
+                    seriesTitle = manga.title,
+                    workKey = workKey,
+                )
+            } else {
+                cleanPlain
+            }
+
+            val paragraphs = cleanTextToParagraphs(finalText)
+            if (paragraphs.isNotEmpty()) {
+                availableChapters.add(chapter to paragraphs)
             }
         }
         return availableChapters
@@ -124,8 +221,7 @@ object NovelEpubExporter {
 
     /**
      * Generates a standard EPUB file from all downloaded (and/or reader-loaded) chapters of a Light Novel,
-     * and also saves `.epub`, `.html` (direct phone browser/viewer format), and `.txt` (with UTF-8 BOM)
-     * into the Yomotsu downloads folder (`downloads/<Source>/<Novel>/`).
+     * and saves the validated `.epub` atomically into the Yomotsu downloads folder.
      */
     suspend fun exportNovelToEpub(
         context: Context,
@@ -145,6 +241,13 @@ object NovelEpubExporter {
             if (availableChapters.isEmpty()) {
                 throw IllegalStateException("Nenhum capítulo baixado ou carregado para exportar em EPUB.")
             }
+
+            val sourceLang = runCatching { sourceManager.get(manga.source)?.lang }.getOrNull()
+            val languageTag = resolveEpubLanguageTag(
+                preferTranslated = preferTranslated,
+                targetLanguageCode = NovelTranslator.currentTargetLanguageCode(),
+                sourceLang = sourceLang,
+            )
 
             warnMissing(context, chapters, availableChapters)
             val safeTitle = manga.title
@@ -219,7 +322,7 @@ p {
                     }
 
                     val xhtml = """<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="pt">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="$languageTag">
 <head>
   <meta http-equiv="Content-Type" content="application/xhtml+xml; charset=utf-8" />
   <title>$chapterTitle</title>
@@ -273,7 +376,7 @@ $navPoints
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
     <dc:title>$bookTitle</dc:title>
     <dc:creator opf:role="aut">$bookAuthor</dc:creator>
-    <dc:language>pt</dc:language>
+    <dc:language>$languageTag</dc:language>
     <dc:description>$bookDesc</dc:description>
     <dc:identifier id="BookId" opf:scheme="UUID">urn:uuid:$bookUuid</dc:identifier>
   </metadata>
@@ -315,6 +418,9 @@ $spineItems
                 file = epubFile,
                 savedToFolder = folderSaveResult.isSuccess,
                 folderSaveError = folderSaveResult.exceptionOrNull()?.message,
+                includedChapters = availableChapters.size,
+                missingChapters = (chapters.size - availableChapters.size).coerceAtLeast(0),
+                languageTag = languageTag,
             )
         }
     }
@@ -481,7 +587,13 @@ $spineItems
             val htmlFile = File(exportDir, "$safeTitle.html")
             val bookTitle = escapeXml(manga.title.ifBlank { "Novel" })
             val bookAuthor = escapeXml(manga.author ?: "Desconhecido")
-            val htmlContent = buildStandaloneHtmlBook(bookTitle, bookAuthor, availableChapters)
+            val sourceLang = runCatching { sourceManager.get(manga.source)?.lang }.getOrNull()
+            val languageTag = resolveEpubLanguageTag(
+                preferTranslated = preferTranslated,
+                targetLanguageCode = NovelTranslator.currentTargetLanguageCode(),
+                sourceLang = sourceLang,
+            )
+            val htmlContent = buildStandaloneHtmlBook(bookTitle, bookAuthor, availableChapters, languageTag)
             htmlFile.writeText(htmlContent, Charsets.UTF_8)
             htmlFile
         }
@@ -491,6 +603,7 @@ $spineItems
         bookTitle: String,
         bookAuthor: String,
         availableChapters: List<Pair<Chapter, List<String>>>,
+        languageTag: String = "und",
     ): String {
         val tocLinks = availableChapters.mapIndexed { idx, (chap, _) ->
             val num = idx + 1
@@ -507,7 +620,7 @@ $pTags
         }.joinToString("\n")
 
         return """<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="$languageTag">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">

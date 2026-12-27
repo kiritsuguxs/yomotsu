@@ -183,6 +183,7 @@ class MangaScreen(
         }
 
         var showAutoTranslateRuleDialog by remember { mutableStateOf(false) }
+        var showEpubExportDialog by remember { mutableStateOf(false) }
 
         TachiyomiTheme(seedColor = seedColor) {
             MangaScreen(
@@ -257,27 +258,7 @@ class MangaScreen(
             onSelectMergeSource = viewModel::selectMergeSource.takeIf { successState.isMerged },
             onSplitMergeSource = { sourceId: Long -> viewModel.splitMergeSources(listOf(sourceId)) }.takeIf { successState.isMerged },
             onExportEpubClicked = if (isNovel) {
-                {
-                    context.toast(ATMR.strings.novel_epub_generating)
-                    scope.launch {
-                        val result = eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.exportNovelToEpub(
-                            context = context,
-                            manga = successState.manga,
-                            chapters = successState.chapters.map { it.chapter },
-                            preferTranslated = true,
-                        )
-                        result.onSuccess { export ->
-                            if (export.savedToFolder) {
-                                context.toast(ATMR.strings.novel_epub_saved)
-                            } else {
-                                context.toast(ATMR.strings.novel_epub_ready_to_share_only)
-                            }
-                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(context, export.file)
-                        }.onFailure { err ->
-                            context.toast(err.message ?: context.stringResource(ATMR.strings.novel_epub_export_failed))
-                        }
-                    }
-                }
+                { showEpubExportDialog = true }
             } else {
                 null
             },
@@ -290,6 +271,37 @@ class MangaScreen(
             onAllChapterSelected = viewModel::toggleAllSelection,
             onInvertSelection = viewModel::invertSelection,
         )
+
+        if (showEpubExportDialog && isNovel) {
+            eu.kanade.presentation.manga.components.NovelEpubExportDialog(
+                manga = successState.manga,
+                chapters = successState.chapters.map { it.chapter },
+                initialPreferTranslated = true,
+                onDismiss = { showEpubExportDialog = false },
+                onConfirm = { options ->
+                    showEpubExportDialog = false
+                    context.toast(ATMR.strings.novel_epub_generating)
+                    scope.launch {
+                        val result = eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.exportNovelToEpub(
+                            context = context,
+                            manga = successState.manga,
+                            chapters = successState.chapters.map { it.chapter },
+                            preferTranslated = options.preferTranslated,
+                        )
+                        result.onSuccess { export ->
+                            if (export.savedToFolder) {
+                                context.toast(ATMR.strings.novel_epub_saved)
+                            } else {
+                                context.toast(ATMR.strings.novel_epub_ready_to_share_only)
+                            }
+                            eu.kanade.tachiyomi.extension.novel.epub.NovelEpubExporter.shareEpub(context, export.file)
+                        }.onFailure { err ->
+                            context.toast(err.message ?: context.stringResource(ATMR.strings.novel_epub_export_failed))
+                        }
+                    }
+                },
+            )
+        }
 
         if (showAutoTranslateRuleDialog && !isAnime && !isNovel) {
             val translationPrefs = remember { Injekt.get<tachiyomi.domain.translation.TranslationPreferences>() }

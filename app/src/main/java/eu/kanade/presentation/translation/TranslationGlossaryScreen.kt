@@ -61,11 +61,15 @@ import eu.kanade.translation.memory.TranslationGlossaryManager
 import eu.kanade.translation.memory.TranslationMemoryEntry
 import eu.kanade.translation.memory.TranslationMemoryEntryType
 import eu.kanade.translation.translator.ComicTranslationContext
+import uy.kohesive.injekt.api.get
 
 class TranslationGlossaryScreen(
     private val mangaTitle: String,
     private val mangaDescription: String = "",
     private val mangaGenresText: String = "",
+    private val workKey: String = "",
+    private val targetLanguage: String = "",
+    private val mergedMangaIds: List<Long> = emptyList(),
 ) : Screen() {
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -74,8 +78,21 @@ class TranslationGlossaryScreen(
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
         val coroutineScope = rememberCoroutineScope()
-        val translationContext = remember(mangaTitle) {
-            ComicTranslationContext(mangaTitle = mangaTitle, chapterName = "")
+        val resolvedTargetLang = remember(targetLanguage) {
+            targetLanguage.ifBlank {
+                runCatching {
+                    uy.kohesive.injekt.Injekt.get<tachiyomi.domain.translation.TranslationPreferences>()
+                        .translateToLanguage().get()
+                }.getOrDefault("")
+            }
+        }
+        val translationContext = remember(mangaTitle, workKey, resolvedTargetLang) {
+            ComicTranslationContext(
+                mangaTitle = mangaTitle,
+                chapterName = "",
+                targetLanguage = resolvedTargetLang,
+                workKey = workKey,
+            )
         }
         var entries by remember { mutableStateOf(TranslationGlossaryManager.list(translationContext)) }
         var source by remember { mutableStateOf("") }
@@ -108,6 +125,46 @@ class TranslationGlossaryScreen(
                         }
                     },
                     actions = {
+                        if (mergedMangaIds.isNotEmpty() && entries.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        val getManga = uy.kohesive.injekt.Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
+                                        var copiedTargets = 0
+                                        var totalCopied = 0
+                                        mergedMangaIds.distinct().forEach { siblingId ->
+                                            val sibling = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                getManga.await(siblingId)
+                                            } ?: return@forEach
+                                            val siblingKey = ComicTranslationContext.workKeyFor(sibling.source, sibling.id)
+                                            if (siblingKey == workKey) return@forEach
+                                            val siblingCtx = ComicTranslationContext(
+                                                mangaTitle = sibling.title,
+                                                chapterName = "",
+                                                targetLanguage = resolvedTargetLang,
+                                                workKey = siblingKey,
+                                            )
+                                            val count = eu.kanade.translation.memory.TranslationMemory.copyEntriesToScope(
+                                                from = translationContext,
+                                                to = siblingCtx,
+                                                merge = true,
+                                            )
+                                            if (count > 0) {
+                                                copiedTargets++
+                                                totalCopied = count
+                                            }
+                                        }
+                                        message = context.stringResource(
+                                            ATMR.strings.translation_glossary_copy_merged_done,
+                                            totalCopied,
+                                            copiedTargets,
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(stringResource(ATMR.strings.translation_glossary_copy_merged))
+                            }
+                        }
                         if (entries.isNotEmpty()) {
                             TextButton(onClick = { showClearDialog = true }) {
                                 Text(stringResource(MR.strings.action_clear))

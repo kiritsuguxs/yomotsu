@@ -51,6 +51,8 @@ fun MangaToolbar(
     isAnime: Boolean = false,
     mangaDescription: String = "",
     mangaGenresText: String = "",
+    mangaWorkKey: String = "",
+    mergedMangaIds: List<Long> = emptyList(),
     onClickTelegramDestination: (() -> Unit)? = null,
 
     // For action mode
@@ -191,6 +193,8 @@ fun MangaToolbar(
                                             mangaTitle = title,
                                             mangaDescription = mangaDescription,
                                             mangaGenresText = mangaGenresText,
+                                            workKey = mangaWorkKey,
+                                            mergedMangaIds = mergedMangaIds,
                                         ),
                                     )
                                 },

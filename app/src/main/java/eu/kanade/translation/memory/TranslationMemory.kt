@@ -34,10 +34,13 @@ data class TranslationMemoryEntry(
 internal data class TranslationMemoryScope(
     val mangaKey: String,
     val mangaTitle: String,
+    val workKey: String = "",
+    val targetLanguage: String = "",
 )
 
 /**
- * Persistent, versioned translation intelligence scoped by manga title.
+ * Persistent, versioned translation intelligence scoped by manga title, and optionally
+ * isolated by workKey and targetLanguage when callers provide a scoped context.
  *
  * Y6/Y11 entries used `source<US>target`. Y12 reads that format in place and
  * writes a versioned record containing the entry type and protection flag. A
@@ -49,20 +52,43 @@ object TranslationMemory {
     private const val REVISION_PREFIX = "translation_intelligence_revision_"
     private const val SCOPE_INDEX_KEY = "translation_intelligence_scopes_y12"
     private const val RECORD_VERSION = "y12"
+    private const val SCOPE_VERSION = "y13s"
     private const val SEPARATOR = "\u001F"
 
     private val cache = ConcurrentHashMap<String, LinkedHashMap<String, TranslationMemoryEntry>>()
     private val scopeIndexLock = Any()
 
+    internal fun clearInMemoryCache() {
+        cache.clear()
+    }
+
+    internal fun scopeKey(context: ComicTranslationContext): String {
+        val titleKey = normalizeMangaKey(context.mangaTitle)
+        val normWork = context.workKey.trim().lowercase()
+        val normTarget = normalizeTargetLanguage(context.targetLanguage)
+        if (titleKey.isEmpty() && normWork.isEmpty()) return ""
+        // Preserve title-only scope key when neither workKey nor targetLanguage is provided
+        // so legacy callers and TranslationIntelligenceIntegrationTest share revisions.
+        if (normWork.isEmpty() && normTarget.isEmpty()) return titleKey
+        return "$titleKey::w_$normWork::t_$normTarget"
+    }
+
+    internal fun normalizeTargetLanguage(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return ""
+        return eu.kanade.translation.AutoTranslateDownloadPolicy.normalizeLanguageCode(clean)
+            .ifBlank { clean.lowercase().replace('_', '-') }
+    }
+
     fun entries(
         context: ComicTranslationContext,
         preferenceStore: PreferenceStore = Injekt.get(),
     ): List<TranslationMemoryEntry> {
-        val mangaKey = normalizeMangaKey(context.mangaTitle)
-        if (mangaKey.isEmpty()) return emptyList()
+        val key = scopeKey(context)
+        if (key.isEmpty()) return emptyList()
 
         registerContext(context, preferenceStore)
-        val memory = memoryFor(mangaKey, preferenceStore)
+        val memory = memoryFor(key, context, preferenceStore)
         return synchronized(memory) {
             memory.values
                 .toList()
@@ -84,6 +110,18 @@ object TranslationMemory {
         preferenceStore: PreferenceStore = Injekt.get(),
     ): List<TranslationMemoryEntry> = entries(context, preferenceStore)
         .filter(TranslationMemoryEntry::isManualCorrection)
+
+    fun copyEntriesToScope(
+        from: ComicTranslationContext,
+        to: ComicTranslationContext,
+        merge: Boolean = true,
+        preferenceStore: PreferenceStore = Injekt.get(),
+    ): Int {
+        val sourceEntries = glossaryEntries(from, preferenceStore)
+        if (sourceEntries.isEmpty() && merge) return 0
+        replaceEntries(to, sourceEntries, merge = merge, preferenceStore = preferenceStore)
+        return sourceEntries.size
+    }
 
     fun remember(
         context: ComicTranslationContext,
@@ -174,18 +212,18 @@ object TranslationMemory {
         context: ComicTranslationContext,
         preferenceStore: PreferenceStore = Injekt.get(),
     ): Long {
-        val mangaKey = normalizeMangaKey(context.mangaTitle)
-        if (mangaKey.isEmpty()) return 0L
-        memoryFor(mangaKey, preferenceStore)
-        return preferenceStore.getLong(revisionKey(mangaKey)).get()
+        val key = scopeKey(context)
+        if (key.isEmpty()) return 0L
+        memoryFor(key, context, preferenceStore)
+        return preferenceStore.getLong(revisionKey(key)).get()
     }
 
     internal fun registeredScopes(
         preferenceStore: PreferenceStore = Injekt.get(),
     ): List<TranslationMemoryScope> = preferenceStore.getStringSet(SCOPE_INDEX_KEY).get()
         .mapNotNull(::decodeScope)
-        .distinctBy(TranslationMemoryScope::mangaKey)
-        .sortedBy(TranslationMemoryScope::mangaTitle)
+        .distinctBy { it.mangaKey }
+        .sortedWith(compareBy(TranslationMemoryScope::mangaTitle, TranslationMemoryScope::workKey, TranslationMemoryScope::targetLanguage))
 
     internal fun replaceEntries(
         context: ComicTranslationContext,
@@ -242,24 +280,37 @@ object TranslationMemory {
         preferenceStore: PreferenceStore,
         mutation: (LinkedHashMap<String, TranslationMemoryEntry>) -> Boolean,
     ) {
-        val mangaKey = normalizeMangaKey(context.mangaTitle)
-        if (mangaKey.isEmpty()) return
+        val key = scopeKey(context)
+        if (key.isEmpty()) return
 
         registerContext(context, preferenceStore)
-        val memory = memoryFor(mangaKey, preferenceStore)
+        val memory = memoryFor(key, context, preferenceStore)
         synchronized(memory) {
             if (!mutation(memory)) return
-            persist(mangaKey, memory.values, preferenceStore)
-            val revisionPreference = preferenceStore.getLong(revisionKey(mangaKey))
+            persist(key, memory.values, preferenceStore)
+            val revisionPreference = preferenceStore.getLong(revisionKey(key))
             revisionPreference.set(revisionPreference.get() + 1L)
         }
     }
 
     private fun memoryFor(
-        mangaKey: String,
+        key: String,
+        context: ComicTranslationContext,
         preferenceStore: PreferenceStore,
-    ): LinkedHashMap<String, TranslationMemoryEntry> = cache.getOrPut(mangaKey) {
-        val stored = preferenceStore.getStringSet(preferenceKey(mangaKey)).get()
+    ): LinkedHashMap<String, TranslationMemoryEntry> = cache.getOrPut(key) {
+        var stored = preferenceStore.getStringSet(preferenceKey(key)).get()
+        val legacyTitleKey = normalizeMangaKey(context.mangaTitle)
+        if (stored.isEmpty() && legacyTitleKey.isNotEmpty() && legacyTitleKey != key) {
+            val conflictingWorks = registeredScopes(preferenceStore)
+                .filter {
+                    normalizeMangaKey(it.mangaTitle) == legacyTitleKey && it.workKey.isNotBlank()
+                }
+                .map { it.workKey.trim().lowercase() }
+                .distinct()
+            if (conflictingWorks.size <= 1) {
+                stored = preferenceStore.getStringSet(preferenceKey(legacyTitleKey)).get()
+            }
+        }
         val loadedEntries = stored.mapNotNull(::decodeEntry)
         val memory = LinkedHashMap<String, TranslationMemoryEntry>()
         loadedEntries.forEach { entry -> memory[entryKey(entry)] = entry }
@@ -268,14 +319,14 @@ object TranslationMemory {
         // makes pre-Y12 machine-cache entries miss once instead of returning a
         // translation produced before the glossary was fully enforced.
         if (memory.isNotEmpty()) {
-            val revisionPreference = preferenceStore.getLong(revisionKey(mangaKey))
+            val revisionPreference = preferenceStore.getLong(revisionKey(key))
             if (revisionPreference.get() == 0L) revisionPreference.set(1L)
         }
         memory
     }
 
     private fun persist(
-        mangaKey: String,
+        key: String,
         memory: Collection<TranslationMemoryEntry>,
         preferenceStore: PreferenceStore,
     ) {
@@ -283,24 +334,26 @@ object TranslationMemory {
             .map(::sanitizeEntry)
             .filter { it.source.isNotEmpty() && it.target.isNotEmpty() }
             .mapTo(mutableSetOf(), ::encodeEntry)
-        preferenceStore.getStringSet(preferenceKey(mangaKey)).set(encoded)
+        preferenceStore.getStringSet(preferenceKey(key)).set(encoded)
     }
 
     internal fun registerContext(
         context: ComicTranslationContext,
         preferenceStore: PreferenceStore,
     ) {
-        val mangaKey = normalizeMangaKey(context.mangaTitle)
+        val key = scopeKey(context)
         val title = context.mangaTitle.trim()
-        if (mangaKey.isEmpty() || title.isEmpty()) return
+        if (key.isEmpty() || title.isEmpty()) return
+        val workKey = context.workKey.trim().lowercase()
+        val targetLang = normalizeTargetLanguage(context.targetLanguage)
 
         synchronized(scopeIndexLock) {
             val preference = preferenceStore.getStringSet(SCOPE_INDEX_KEY)
             val scopes = preference.get().mapNotNull(::decodeScope).toMutableList()
-            val previous = scopes.firstOrNull { it.mangaKey == mangaKey }
-            if (previous?.mangaTitle == title) return
-            scopes.removeAll { it.mangaKey == mangaKey }
-            scopes += TranslationMemoryScope(mangaKey, title)
+            val previous = scopes.firstOrNull { it.mangaKey == key }
+            if (previous?.mangaTitle == title && previous.workKey == workKey && previous.targetLanguage == targetLang) return
+            scopes.removeAll { it.mangaKey == key }
+            scopes += TranslationMemoryScope(key, title, workKey, targetLang)
             preference.set(scopes.mapTo(mutableSetOf(), ::encodeScope))
         }
     }
@@ -350,9 +403,31 @@ object TranslationMemory {
     }
 
     private fun encodeScope(scope: TranslationMemoryScope): String =
-        scope.mangaKey + SEPARATOR + scope.mangaTitle
+        if (scope.workKey.isEmpty() && scope.targetLanguage.isEmpty()) {
+            scope.mangaKey + SEPARATOR + scope.mangaTitle
+        } else {
+            listOf(
+                SCOPE_VERSION,
+                scope.mangaKey,
+                scope.workKey,
+                scope.targetLanguage,
+                scope.mangaTitle,
+            ).joinToString(SEPARATOR)
+        }
 
     private fun decodeScope(encoded: String): TranslationMemoryScope? {
+        val parts = encoded.split(SEPARATOR)
+        if (parts.firstOrNull() == SCOPE_VERSION && parts.size >= 5) {
+            val key = parts[1]
+            val title = parts.drop(4).joinToString(SEPARATOR)
+            if (key.isEmpty() || title.isEmpty()) return null
+            return TranslationMemoryScope(
+                mangaKey = key,
+                mangaTitle = title,
+                workKey = parts[2],
+                targetLanguage = parts[3],
+            )
+        }
         val separatorIndex = encoded.indexOf(SEPARATOR)
         if (separatorIndex <= 0 || separatorIndex >= encoded.lastIndex) return null
         return TranslationMemoryScope(
@@ -361,9 +436,9 @@ object TranslationMemory {
         )
     }
 
-    private fun preferenceKey(mangaKey: String): String = PREF_PREFIX + sha256(mangaKey)
+    private fun preferenceKey(key: String): String = PREF_PREFIX + sha256(key)
 
-    private fun revisionKey(mangaKey: String): String = REVISION_PREFIX + sha256(mangaKey)
+    private fun revisionKey(key: String): String = REVISION_PREFIX + sha256(key)
 
     internal fun normalizeMangaKey(title: String): String = title.trim().lowercase()
 

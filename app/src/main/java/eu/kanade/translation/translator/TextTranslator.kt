@@ -29,9 +29,15 @@ data class ComicTranslationContext(
     val previousLines: List<Pair<String, String>> = emptyList(),
     val sourceLanguage: String = "",
     val targetLanguage: String = "",
+    val workKey: String = "",
 ) {
+    val isScoped: Boolean
+        get() = workKey.isNotBlank() || targetLanguage.isNotBlank()
+
     companion object {
         val EMPTY = ComicTranslationContext(mangaTitle = "", chapterName = "")
+
+        fun workKeyFor(sourceId: Long, mangaId: Long): String = "s${sourceId}_m${mangaId}"
     }
 }
 
