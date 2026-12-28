@@ -166,7 +166,7 @@ fun Scaffold(
                     }
                     Box(if (frosted && glassHeaderProgress == null) Modifier.clip(shape) else Modifier) {
                         if (layer != null) {
-                            Canvas(frost.matchParentSize().blur(16.dp)) { drawLayer(layer) }
+                            Canvas(frost.matchParentSize().blur(10.dp)) { drawLayer(layer) }
                         }
                         if (frosted) {
                             val tint = Brush.linearGradient(
@@ -178,7 +178,12 @@ fun Scaffold(
                             )
                             val dividerColor = colors.onSurface.copy(alpha = if (layer == null) .10f else .14f)
                             Canvas(frost.matchParentSize()) {
-                                drawRect(colors.surface.copy(alpha = if (layer == null) .92f else .72f))
+                                val headerAlpha = when {
+                                    layer != null -> .72f
+                                    backdrop != null -> .78f
+                                    else -> .92f
+                                }
+                                drawRect(colors.surface.copy(alpha = headerAlpha))
                                 drawRect(tint)
                                 drawLine(
                                     color = dividerColor,

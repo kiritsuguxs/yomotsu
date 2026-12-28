@@ -48,15 +48,21 @@ import kotlin.random.Random
 internal fun WithEffects(content: @Composable () -> Unit) {
     val prefs = remember { Injekt.get<UiPreferences>() }
     val effect by prefs.ambientEffect.collectAsState()
-    val layer: (@Composable () -> Unit)? = if (effect in 1..8) {
-        val intensity by prefs.ambientIntensity.collectAsState()
-        val clock = effectClock()
-        val draw: @Composable () -> Unit = remember(effect, intensity, clock) {
-            { Particles(effect, intensity, clock) }
+    val intensity by prefs.ambientIntensity.collectAsState()
+    val active = effect in 1..8
+    val clock = if (active) effectClock() else null
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalScreenBackdrop provides null, content = content)
+        if (active && clock != null) {
+            Particles(
+                effect = effect,
+                level = intensity,
+                clock = clock,
+                preview = false,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
-        draw
-    } else null
-    CompositionLocalProvider(LocalScreenBackdrop provides layer, content = content)
+    }
 }
 
 @Composable
@@ -85,9 +91,10 @@ internal fun effectClock(saving: Boolean = powerSaving()): State<Float> {
             var last = 0L
             while (isActive && ValueAnimator.areAnimatorsEnabled()) {
                 val now = withFrameNanos { it }
-                if (last != 0L) seconds.floatValue += (now - last).coerceAtMost(50_000_000L) / 1e9f
+                if (last != 0L) seconds.floatValue += (now - last).coerceAtMost(80_000_000L) / 1e9f
                 last = now
-                delay(16)
+                // ~30 FPS keeps drifting atmospheric effects smooth while halving CPU/GPU/battery work.
+                delay(33)
             }
         }
     }
@@ -170,6 +177,7 @@ private fun verticalEdgeFade(yNorm: Float): Float {
 }
 
 private fun DrawScope.drawSakuraPetal(
+    path: Path,
     center: Offset,
     radius: Float,
     angleDeg: Float,
@@ -177,25 +185,24 @@ private fun DrawScope.drawSakuraPetal(
     alpha: Float,
     flipScale: Float,
 ) {
+    val w = radius * 1.15f * flipScale.coerceAtLeast(0.32f)
+    val h = radius * 1.85f
+    path.reset()
+    path.moveTo(center.x, center.y + h * 0.55f)
+    path.cubicTo(
+        center.x - w * 1.3f, center.y + h * 0.1f,
+        center.x - w * 1.1f, center.y - h * 0.72f,
+        center.x - w * 0.18f, center.y - h * 0.48f,
+    )
+    path.lineTo(center.x, center.y - h * 0.25f)
+    path.lineTo(center.x + w * 0.18f, center.y - h * 0.48f)
+    path.cubicTo(
+        center.x + w * 1.1f, center.y - h * 0.72f,
+        center.x + w * 1.3f, center.y + h * 0.1f,
+        center.x, center.y + h * 0.55f,
+    )
+    path.close()
     rotate(angleDeg, center) {
-        val w = radius * 1.15f * flipScale.coerceAtLeast(0.32f)
-        val h = radius * 1.85f
-        val path = Path().apply {
-            moveTo(center.x, center.y + h * 0.55f)
-            cubicTo(
-                center.x - w * 1.3f, center.y + h * 0.1f,
-                center.x - w * 1.1f, center.y - h * 0.72f,
-                center.x - w * 0.18f, center.y - h * 0.48f,
-            )
-            lineTo(center.x, center.y - h * 0.25f)
-            lineTo(center.x + w * 0.18f, center.y - h * 0.48f)
-            cubicTo(
-                center.x + w * 1.1f, center.y - h * 0.72f,
-                center.x + w * 1.3f, center.y + h * 0.1f,
-                center.x, center.y + h * 0.55f,
-            )
-            close()
-        }
         drawPath(path, color = color, alpha = alpha)
     }
 }
@@ -207,27 +214,77 @@ private val FireworkPalettes = listOf(
     Color(0xFFE0AAFF) to Color(0xFFC77DFF), // Lavanda festival
 )
 
+private val AuroraColors = listOf(
+    Color(0xFF21C9B0),
+    Color(0xFF7B61FF),
+)
+
+private fun DrawScope.drawGlowCircle(
+    color: Color,
+    center: Offset,
+    coreRadius: Float,
+    glowScale: Float,
+    alpha: Float,
+) {
+    val safeAlpha = alpha.coerceIn(0f, 1f)
+    drawCircle(color, coreRadius * glowScale, center, alpha = safeAlpha * 0.12f)
+    drawCircle(color, coreRadius * (glowScale * 0.55f), center, alpha = safeAlpha * 0.24f)
+    drawCircle(color, coreRadius * 1.25f, center, alpha = safeAlpha * 0.42f)
+}
+
+private fun DrawScope.drawTaperedLine(
+    color: Color,
+    start: Offset,
+    end: Offset,
+    strokeWidth: Float,
+    alpha: Float,
+) {
+    val safeAlpha = alpha.coerceIn(0f, 1f)
+    val mid = Offset((start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f)
+    drawLine(
+        color = color.copy(alpha = safeAlpha * 0.34f),
+        start = start,
+        end = mid,
+        strokeWidth = strokeWidth * 0.72f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = color.copy(alpha = safeAlpha),
+        start = mid,
+        end = end,
+        strokeWidth = strokeWidth,
+        cap = StrokeCap.Round,
+    )
+}
+
 @Composable
-private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boolean = false) {
+private fun Particles(
+    effect: Int,
+    level: Int,
+    clock: State<Float>,
+    preview: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
     val seed = remember { Random(2027).let { r -> FloatArray(320) { r.nextFloat() } } }
+    val sakuraPath = remember { Path() }
     val colors = MaterialTheme.colorScheme
     val ink = colors.onBackground
     val accent = colors.primary
     val isDark = ink.luminance() > 0.5f
 
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(modifier) {
         if (size.minDimension <= 0f) return@Canvas
         val t = clock.value
         val w = size.width
         val h = size.height
         val intensity = level.coerceIn(1, 3)
-        val opacity = if (preview) 0.90f else (0.20f + 0.10f * intensity)
+        val opacity = if (preview) 0.90f else (0.18f + 0.09f * intensity)
         val unit = if (preview) 0.85.dp.toPx() else 1.dp.toPx()
 
         when (effect) {
             // 1. Neve em duas profundidades com fade nas bordas
             1 -> {
-                val count = if (preview) 26 else 18 + 16 * intensity
+                val count = if (preview) 26 else 18 + 14 * intensity
                 repeat(count) { i ->
                     val a = seed[i * 4]
                     val b = seed[i * 4 + 1]
@@ -241,15 +298,15 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val r = (if (isNear) 1.5f + c * 1.4f else 0.7f + c * 0.8f) * unit
                     val alpha = opacity * verticalEdgeFade(yNorm) * (if (isNear) 0.85f else 0.45f)
                     if (isNear) {
-                        drawCircle(ink, r * 2.1f, Offset(x, y), alpha * 0.18f)
+                        drawCircle(ink, r * 2.1f, Offset(x, y), alpha * 0.16f)
                     }
                     drawCircle(ink, r, Offset(x, y), alpha)
                 }
             }
 
-            // 2. Sakura com pétalas reais em Path e dois tons
+            // 2. Sakura com pétalas reais em Path reutilizado e dois tons
             2 -> {
-                val count = if (preview) 16 else 10 + 10 * intensity
+                val count = if (preview) 16 else 10 + 8 * intensity
                 val pinkLight = Color(0xFFFFB7D5)
                 val pinkDeep = Color(0xFFF06CA5)
                 repeat(count) { i ->
@@ -264,6 +321,7 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val flip = 0.55f + 0.45f * abs(cos(t * 1.5f + phase))
                     val color = if (i % 2 == 0) pinkLight else pinkDeep
                     drawSakuraPetal(
+                        path = sakuraPath,
                         center = Offset(w * xNorm, h * yNorm),
                         radius = r,
                         angleDeg = phase * 57.3f + t * (34f + c * 28f),
@@ -274,43 +332,31 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                 }
             }
 
-            // 3. Aurora boreal em ondas luminosas + estrelas sutis
+            // 3. Aurora boreal em ondas luminosas sutis + estrelas cintilantes
             3 -> {
-                val starCount = if (preview) 12 else 22
+                val starCount = if (preview) 12 else 20
                 repeat(starCount) { i ->
                     val sx = w * seed[i * 4]
                     val sy = h * seed[i * 4 + 1] * 0.72f
                     val twinkle = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * 1.8f + seed[i * 4 + 3] * 6.28f))
                     drawCircle(ink, (0.5f + seed[i * 4 + 2] * 0.6f) * unit, Offset(sx, sy), opacity * 0.42f * twinkle)
                 }
-                val ribbons = listOf(
-                    Triple(accent, 0.24f, 0.0f),
-                    Triple(Color(0xFF21C9B0), 0.38f, 2.1f),
-                    Triple(Color(0xFF7B61FF), 0.52f, 4.2f),
-                )
-                ribbons.forEachIndexed { idx, (color, baseY, phase) ->
+                val ribbonAlphaScale = if (preview) 0.50f else if (isDark) 0.16f else 0.10f
+                repeat(3) { idx ->
+                    val color = if (idx == 0) accent else AuroraColors[idx - 1]
+                    val baseY = 0.18f + idx * 0.16f
+                    val phase = idx * 2.1f
                     val cx = w * (0.5f + 0.36f * sin(t * 0.28f + phase))
                     val cy = h * (baseY + 0.06f * cos(t * 0.22f + idx))
-                    val rad = w * (0.72f + idx * 0.12f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                color.copy(alpha = opacity * (if (preview) 0.55f else 0.38f)),
-                                color.copy(alpha = opacity * 0.12f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(cx, cy),
-                            radius = rad,
-                        ),
-                        radius = rad,
-                        center = Offset(cx, cy),
-                    )
+                    val rad = w * (0.68f + idx * 0.12f)
+                    drawCircle(color, rad, Offset(cx, cy), alpha = opacity * ribbonAlphaScale * 0.45f)
+                    drawCircle(color, rad * 0.62f, Offset(cx, cy), alpha = opacity * ribbonAlphaScale * 0.55f)
                 }
             }
 
-            // 4. Vagalumes com núcleo dourado + duplo halo orgânico
+            // 4. Vagalumes com núcleo dourado + glow leve sem alocação de shader
             4 -> {
-                val count = if (preview) 14 else 12 + 10 * intensity
+                val count = if (preview) 14 else 10 + 9 * intensity
                 val goldCore = Color(0xFFFFF3B0)
                 val goldHalo = Color(0xFFE9C46A)
                 repeat(count) { i ->
@@ -323,22 +369,14 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val r = (0.9f + c * 1.15f) * unit
                     val pulse = 0.25f + 0.75f * (0.5f + 0.5f * sin(phase + t * (1.3f + c * 1.1f)))
                     val alpha = opacity * pulse
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(goldHalo.copy(alpha = alpha * 0.52f), Color.Transparent),
-                            center = Offset(x, y),
-                            radius = r * 5.2f,
-                        ),
-                        radius = r * 5.2f,
-                        center = Offset(x, y),
-                    )
-                    drawCircle(goldCore, r * 1.25f, Offset(x, y), alpha.coerceIn(0f, 1f))
+                    drawGlowCircle(goldHalo, Offset(x, y), r, glowScale = 4.6f, alpha = alpha)
+                    drawCircle(goldCore, r * 1.2f, Offset(x, y), alpha.coerceIn(0f, 1f))
                 }
             }
 
-            // 5. Chuva com comprimentos variados, gradiente diagonal e respingos suaves na base
+            // 5. Chuva com comprimentos variados, traço cônico sem shader e respingos na base
             5 -> {
-                val count = if (preview) 24 else 22 + 18 * intensity
+                val count = if (preview) 24 else 20 + 16 * intensity
                 val dropBase = if (isDark) Color(0xFFC8E0FF) else Color(0xFF4F76A8)
                 repeat(count) { i ->
                     val a = seed[i * 4]
@@ -352,18 +390,12 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val len = (10f + c * 18f) * unit
                     val dx = -len * 0.14f
                     val alpha = opacity * verticalEdgeFade(yNorm) * depth
-                    val start = Offset(xTop, yTop)
-                    val end = Offset(xTop + dx, yTop + len)
-                    drawLine(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, dropBase.copy(alpha = alpha * 0.95f)),
-                            start = start,
-                            end = end,
-                        ),
-                        start = start,
-                        end = end,
+                    drawTaperedLine(
+                        color = dropBase,
+                        start = Offset(xTop, yTop),
+                        end = Offset(xTop + dx, yTop + len),
                         strokeWidth = (0.7f + c * 0.95f) * unit,
-                        cap = StrokeCap.Round,
+                        alpha = alpha * 0.92f,
                     )
                 }
                 if (!preview) {
@@ -374,7 +406,7 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                             val rx = w * seed[i * 4]
                             val ry = h * (0.90f + seed[i * 4 + 1] * 0.08f)
                             drawCircle(
-                                color = dropBase.copy(alpha = opacity * (1f - p) * 0.45f),
+                                color = dropBase.copy(alpha = opacity * (1f - p) * 0.42f),
                                 radius = (2f + p * 10f) * unit,
                                 center = Offset(rx, ry),
                                 style = Stroke(width = 0.8f * unit),
@@ -384,9 +416,9 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                 }
             }
 
-            // 6. Estrelas cadentes com céu cintilante + cauda luminosa em gradiente (visível no preview!)
+            // 6. Estrelas cadentes com céu cintilante + cauda luminosa leve
             6 -> {
-                val starCount = if (preview) 18 else 32
+                val starCount = if (preview) 18 else 28
                 repeat(starCount) { i ->
                     val sx = w * seed[i * 4]
                     val sy = h * seed[i * 4 + 1]
@@ -397,6 +429,7 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     drawCircle(ink, r, Offset(sx, sy), opacity * 0.55f * twinkle)
                 }
                 val meteorCount = if (preview) 2 else intensity.coerceAtMost(3)
+                val meteorColor = if (isDark) Color(0xFFE6F1FF) else accent
                 repeat(meteorCount) { i ->
                     val p = if (preview) {
                         if (i == 0) 0.42f else 0.70f
@@ -412,34 +445,21 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val tailLen = size.minDimension * (if (preview) 0.44f else 0.38f)
                     val tail = Offset(head.x + tailLen * 0.82f, head.y - tailLen * 0.48f)
                     val fade = if (preview) 1f else sin(p * PI.toFloat()).coerceIn(0f, 1f)
-                    val meteorColor = if (isDark) Color(0xFFE6F1FF) else accent
-                    drawLine(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, meteorColor.copy(alpha = opacity * fade * 0.95f)),
-                            start = tail,
-                            end = head,
-                        ),
+                    drawTaperedLine(
+                        color = meteorColor,
                         start = tail,
                         end = head,
                         strokeWidth = 2.0f * unit,
-                        cap = StrokeCap.Round,
+                        alpha = opacity * fade * 0.95f,
                     )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = opacity * fade), meteorColor.copy(alpha = opacity * fade * 0.35f), Color.Transparent),
-                            center = head,
-                            radius = 6f * unit,
-                        ),
-                        radius = 6f * unit,
-                        center = head,
-                    )
+                    drawGlowCircle(meteorColor, head, 1.5f * unit, glowScale = 3.8f, alpha = opacity * fade)
                     drawCircle(Color.White, 1.5f * unit, head, alpha = (opacity * fade).coerceIn(0f, 1f))
                 }
             }
 
-            // 7. Brasas incandescentes subindo com halo quente e núcleo amarelo-branco
+            // 7. Brasas incandescentes subindo com halo quente leve
             7 -> {
-                val count = if (preview) 20 else 16 + 14 * intensity
+                val count = if (preview) 20 else 14 + 12 * intensity
                 val coreColor = Color(0xFFFFF0A6)
                 val emberColor = Color(0xFFFF6D2E)
                 val deepColor = Color(0xFFD9381E)
@@ -454,20 +474,12 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val r = (0.75f + c * 1.35f) * unit * (1f - life * 0.35f)
                     val alpha = opacity * sin(life * PI.toFloat()).coerceIn(0f, 1f) * (0.65f + 0.35f * c)
                     val glowTint = if (i % 3 == 0) deepColor else emberColor
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(glowTint.copy(alpha = alpha * 0.58f), Color.Transparent),
-                            center = Offset(x, y),
-                            radius = r * 4.6f,
-                        ),
-                        radius = r * 4.6f,
-                        center = Offset(x, y),
-                    )
+                    drawGlowCircle(glowTint, Offset(x, y), r, glowScale = 4.2f, alpha = alpha)
                     drawCircle(coreColor, r, Offset(x, y), alpha.coerceIn(0f, 1f))
                 }
             }
 
-            // 8. Fogos de artifício reais: subida -> explosão radial com raios variados, gravidade e glow central
+            // 8. Fogos de artifício: subida -> explosão radial leve sem alocação de shaders
             8 -> {
                 val burstCount = if (preview) 2 else (intensity + 1).coerceAtMost(4)
                 repeat(burstCount) { i ->
@@ -479,21 +491,16 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     } else {
                         val cycle = (t * (0.36f + i * 0.06f) + seed[i * 4] * 1.4f) % 1f
                         if (cycle < 0.24f) {
-                            // Rastro de subida do foguete
                             val launch = cycle / 0.24f
                             val yCur = h * 0.96f + (originY - h * 0.96f) * (1f - (1f - launch).pow(2))
                             val head = Offset(originX, yCur)
                             val tail = Offset(originX, (yCur + 22f * unit).coerceAtMost(h))
-                            drawLine(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(Color.Transparent, primarySpark.copy(alpha = opacity * 0.9f)),
-                                    start = tail,
-                                    end = head,
-                                ),
+                            drawTaperedLine(
+                                color = primarySpark,
                                 start = tail,
                                 end = head,
                                 strokeWidth = 1.6f * unit,
-                                cap = StrokeCap.Round,
+                                alpha = opacity * 0.9f,
                             )
                             drawCircle(Color.White, 1.8f * unit, head, alpha = opacity)
                             return@repeat
@@ -507,42 +514,30 @@ private fun Particles(effect: Int, level: Int, clock: State<Float>, preview: Boo
                     val gravity = progress * progress * maxRadius * 0.36f
                     val center = Offset(originX, originY + gravity * 0.25f)
 
-                    // Flash central luminoso no início da explosão
                     if (progress < 0.55f) {
-                        val flashAlpha = opacity * (1f - progress / 0.55f) * 0.65f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = flashAlpha), primarySpark.copy(alpha = flashAlpha * 0.4f), Color.Transparent),
-                                center = center,
-                                radius = maxRadius * 0.55f,
-                            ),
-                            radius = maxRadius * 0.55f,
-                            center = center,
-                        )
+                        val flashAlpha = opacity * (1f - progress / 0.55f) * 0.52f
+                        drawCircle(primarySpark, maxRadius * 0.48f, center, alpha = flashAlpha * 0.28f)
+                        drawCircle(Color.White, maxRadius * 0.20f, center, alpha = flashAlpha * 0.55f)
                     }
 
-                    // Anel externo + anel interno com comprimentos e pontas brilhantes variados
-                    val rays = if (preview) 18 else 22
+                    val rays = if (preview) 16 else 20
                     repeat(rays) { k ->
                         val angle = (k * (2f * PI.toFloat() / rays)) + seed[(k * 3 + i) % seed.size] * 0.22f
                         val lenScale = 0.72f + seed[(k * 5 + i + 7) % seed.size] * 0.42f
                         val rOuter = maxRadius * expand * lenScale
                         val rInner = (rOuter * 0.58f).coerceAtLeast(0f)
                         val drop = gravity * lenScale
-                        val dir = Offset(cos(angle), sin(angle))
-                        val tailPt = Offset(originX + dir.x * rInner, originY + dir.y * rInner + drop * 0.55f)
-                        val headPt = Offset(originX + dir.x * rOuter, originY + dir.y * rOuter + drop)
+                        val dx = cos(angle)
+                        val dy = sin(angle)
+                        val tailPt = Offset(originX + dx * rInner, originY + dy * rInner + drop * 0.55f)
+                        val headPt = Offset(originX + dx * rOuter, originY + dy * rOuter + drop)
                         val sparkColor = if (k % 2 == 0) primarySpark else secondarySpark
-                        drawLine(
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color.Transparent, sparkColor.copy(alpha = opacity * fade)),
-                                start = tailPt,
-                                end = headPt,
-                            ),
+                        drawTaperedLine(
+                            color = sparkColor,
                             start = tailPt,
                             end = headPt,
                             strokeWidth = (1.5f + (k % 2) * 0.45f) * unit,
-                            cap = StrokeCap.Round,
+                            alpha = opacity * fade,
                         )
                         drawCircle(
                             color = Color.White,

@@ -934,6 +934,33 @@ class NovelReaderActivity : ComponentActivity() {
                     }
             }
 
+            // Keep loadedChapters bounded to a small sliding window (previous, current, next) like manga continuous reading
+            LaunchedEffect(lazyListState) {
+                snapshotFlow {
+                    Triple(
+                        lazyListState.isScrollInProgress,
+                        lazyListState.firstVisibleItemIndex,
+                        loadedChapters.size,
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { (scrolling, firstIdx, loadedCount) ->
+                        if (scrolling || pendingScrollRestoreChapterId != null || pendingRatioRestore != null) return@collect
+                        val firstEntry = renderEntries.getOrNull(firstIdx) ?: return@collect
+                        if (!NovelSessionPersistencePolicy.shouldTrimLeadingChapter(loadedCount, firstEntry.chapterIndex)) {
+                            return@collect
+                        }
+                        val firstItem = loadedChapters.firstOrNull() ?: return@collect
+                        if (firstItem.isLoading || firstItem.isTranslating) return@collect
+                        val removedCount = renderEntries.count { it.chapterIndex == 0 }
+                        if (removedCount <= 0 || firstIdx < removedCount) return@collect
+                        val savedOffset = lazyListState.firstVisibleItemScrollOffset
+                        val targetIdx = (firstIdx - removedCount).coerceAtLeast(0)
+                        loadedChapters.removeAt(0)
+                        lazyListState.scrollToItem(targetIdx, savedOffset)
+                    }
+            }
+
             // Save scroll offset & mark read when user scrolls through a chapter
             LaunchedEffect(lazyListState) {
                 var lastHistoryTickMs = android.os.SystemClock.elapsedRealtime()
@@ -982,31 +1009,27 @@ class NovelReaderActivity : ComponentActivity() {
                     }
 
                     val userHasScrolled = firstVisibleEntryIdx > 0 || scrollOffset >= 40
-                    val finishedBeforeIdx = if (reachedEnd && userHasScrolled && lastChapterIdx > currentChapterIdx) {
-                        lastChapterIdx
-                    } else {
-                        currentChapterIdx
-                    }
+                    val isLastAtLastParagraph = lastEntry is NovelRenderEntry.Block &&
+                        lastEntry.blockIndex >= (lastEntry.totalBlocks - 1).coerceAtLeast(0)
+                    val finishedIndices = NovelSessionPersistencePolicy.resolveFinishedChapterIndices(
+                        loadedCount = loadedChapters.size,
+                        currentChapterIdx = currentChapterIdx,
+                        lastVisibleChapterIdx = lastChapterIdx,
+                        reachedEnd = reachedEnd,
+                        isLastAtLastParagraph = isLastAtLastParagraph,
+                        userHasScrolled = userHasScrolled,
+                    )
 
                     val newlyFinishedItems = buildList {
-                        for (idx in 0 until finishedBeforeIdx) {
-                            val past = loadedChapters.getOrNull(idx) ?: continue
-                            if (!past.chapter.read && !past.isLoading && !past.isTranslating && past.error == null && past.originalBlocks.isNotEmpty()) {
-                                add(past)
-                            }
-                        }
-                        if (reachedEnd && lastChapterIdx in loadedChapters.indices) {
-                            val lastItem = loadedChapters[lastChapterIdx]
-                            val isAtLastParagraph = lastEntry is NovelRenderEntry.Block &&
-                                lastEntry.blockIndex >= (lastEntry.totalBlocks - 1).coerceAtLeast(0)
-                            if (isAtLastParagraph &&
-                                !lastItem.chapter.read &&
-                                !lastItem.isLoading &&
-                                !lastItem.isTranslating &&
-                                lastItem.error == null &&
-                                lastItem.originalBlocks.isNotEmpty()
+                        for (idx in finishedIndices) {
+                            val candidate = loadedChapters.getOrNull(idx) ?: continue
+                            if (!candidate.chapter.read &&
+                                !candidate.isLoading &&
+                                !candidate.isTranslating &&
+                                candidate.error == null &&
+                                candidate.originalBlocks.isNotEmpty()
                             ) {
-                                add(lastItem)
+                                add(candidate)
                             }
                         }
                     }.distinctBy { it.chapter.id }
@@ -1275,23 +1298,23 @@ class NovelReaderActivity : ComponentActivity() {
             val novelUseGlass = novelEffectiveGlass != tachiyomi.presentation.core.components.material.GlassMode.OFF
             val uiBgColor = when (readerTheme) {
                 ReaderTheme.DEFAULT -> if (isDark) {
-                    Color(if (novelUseGlass) 0xE6181818 else 0xFF181818)
+                    Color(if (novelUseGlass) 0xF2181818 else 0xFF181818)
                 } else {
-                    Color(if (novelUseGlass) 0xEBFFFFFF else 0xFFFFFFFF)
+                    Color(if (novelUseGlass) 0xF5FFFFFF else 0xFFFFFFFF)
                 }
-                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xEBFFFFFF else 0xFFFFFFFF)
-                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xEBFBF0D9 else 0xFFFBF0D9)
-                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xF0000000 else 0xFF000000)
+                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xF5FFFFFF else 0xFFFFFFFF)
+                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF5FBF0D9 else 0xFFFBF0D9)
+                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xF7000000 else 0xFF000000)
             }
             val uiSurfaceColor = when (readerTheme) {
                 ReaderTheme.DEFAULT -> if (isDark) {
-                    Color(if (novelUseGlass) 0xE6222222 else 0xFF222222)
+                    Color(if (novelUseGlass) 0xF7202020 else 0xFF222222)
                 } else {
-                    Color(if (novelUseGlass) 0xF0FFFFFF else 0xFFFFFFFF)
+                    Color(if (novelUseGlass) 0xF7FFFFFF else 0xFFFFFFFF)
                 }
-                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xF0FFFFFF else 0xFFFFFFFF)
-                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF0F7EEDB else 0xFFF7EEDB)
-                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xF2161616 else 0xFF161616)
+                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xF7FFFFFF else 0xFFFFFFFF)
+                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF7F7EEDB else 0xFFF7EEDB)
+                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xFA141414 else 0xFF161616)
             }
             val uiTextColor = when (readerTheme) {
                 ReaderTheme.DEFAULT -> if (isDark) Color(0xFFEDEDED) else Color(0xFF1C1B1F)

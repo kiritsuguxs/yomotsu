@@ -347,11 +347,15 @@ fun VerticalChapterNavigator(
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     }
+    val activeTrackColor = MaterialTheme.colorScheme.primary
+    val inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+
     Column(
         modifier = modifier
             .fillMaxHeight()
             .padding(vertical = mainAxisPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilledIconButton(
             enabled = enabledPrevious,
@@ -378,22 +382,73 @@ fun VerticalChapterNavigator(
                         shape = RoundedCornerShape(28.dp),
                     )
                     .background(backgroundColor)
-                    .padding(vertical = 16.dp),
+                    .padding(horizontal = 4.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(text = currentPage.toString())
+                Text(
+                    text = currentPage.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
 
                 VerticalSlider(
                     state = state,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 10.dp),
                     onValueChange = { onPageChange(it.roundToInt()) },
                     onValueChangeFinished = onPageChangeFinished,
                     interactionSource = interactionSource,
+                    thumb = {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .shadow(4.dp, RoundedCornerShape(50))
+                                .clip(RoundedCornerShape(50))
+                                .background(activeTrackColor)
+                                .border(2.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(50)),
+                        )
+                    },
+                    track = { sliderState ->
+                        val range = sliderState.trackRange
+                        val span = range.endInclusive - range.start
+                        val fraction = if (span > 0f) {
+                            ((sliderState.value - range.start) / span).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
+                        androidx.compose.foundation.Canvas(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .size(width = 6.dp, height = 1.dp),
+                        ) {
+                            val cx = size.width / 2f
+                            drawLine(
+                                color = inactiveTrackColor,
+                                start = androidx.compose.ui.geometry.Offset(cx, 0f),
+                                end = androidx.compose.ui.geometry.Offset(cx, size.height),
+                                strokeWidth = size.width,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            )
+                            val activeEnd = size.height * fraction
+                            if (activeEnd > 0f) {
+                                drawLine(
+                                    color = activeTrackColor,
+                                    start = androidx.compose.ui.geometry.Offset(cx, 0f),
+                                    end = androidx.compose.ui.geometry.Offset(cx, activeEnd),
+                                    strokeWidth = size.width,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                )
+                            }
+                        }
+                    },
                 )
 
-                Text(text = totalPages.toString())
+                Text(
+                    text = totalPages.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         } else {
             Spacer(Modifier.weight(1f))

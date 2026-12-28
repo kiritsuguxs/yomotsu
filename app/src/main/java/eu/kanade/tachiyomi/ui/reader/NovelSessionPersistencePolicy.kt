@@ -26,4 +26,41 @@ object NovelSessionPersistencePolicy {
         if (!isMerged) return listOf(primaryMangaId)
         return mergedMangaIdsWithTracks.distinct().ifEmpty { listOf(primaryMangaId) }
     }
+
+    /**
+     * Marks a chapter as finished only after the user has scrolled past it into a later chapter,
+     * or genuinely reached the last paragraph of the bottom-most loaded chapter after scrolling.
+     * Peeking the start of the next chapter never marks the next chapter (or skipped chapters) read.
+     */
+    fun resolveFinishedChapterIndices(
+        loadedCount: Int,
+        currentChapterIdx: Int,
+        lastVisibleChapterIdx: Int,
+        reachedEnd: Boolean,
+        isLastAtLastParagraph: Boolean,
+        userHasScrolled: Boolean,
+    ): List<Int> {
+        if (loadedCount <= 0 || !userHasScrolled) return emptyList()
+        val safeCurrent = currentChapterIdx.coerceIn(0, loadedCount - 1)
+        val result = mutableListOf<Int>()
+        for (idx in 0 until safeCurrent) {
+            result.add(idx)
+        }
+        if (reachedEnd && safeCurrent == lastVisibleChapterIdx && isLastAtLastParagraph) {
+            result.add(safeCurrent)
+        }
+        return result
+    }
+
+    /**
+     * Keeps the continuous novel LazyColumn bounded to a small sliding window (previous, current, next)
+     * like the manga continuous reader instead of accumulating every opened chapter in memory.
+     */
+    fun shouldTrimLeadingChapter(
+        loadedCount: Int,
+        currentChapterIdx: Int,
+        minKeepPrevious: Int = 1,
+    ): Boolean {
+        return currentChapterIdx > minKeepPrevious && loadedCount > minKeepPrevious + 1
+    }
 }

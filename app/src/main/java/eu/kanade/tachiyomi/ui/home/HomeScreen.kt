@@ -173,7 +173,7 @@ object HomeScreen : Screen() {
                                         if (layer != null) {
                                             var at by remember { mutableStateOf(Offset.Zero) }
                                             Canvas(Modifier.fillMaxSize().onGloballyPositioned { at = it.positionInRoot() }
-                                                .blur(14.dp)) {
+                                                .blur(10.dp)) {
                                                 val delta = origin - at
                                                 translate(delta.x, delta.y) { drawLayer(layer) }
                                             }
@@ -231,7 +231,7 @@ object HomeScreen : Screen() {
                             label = "tabContent",
                         ) {
                             tabNavigator.saveableState(key = "currentTab", it) {
-                                eu.kanade.presentation.theme.WithEffects { it.Content() }
+                                it.Content()
                             }
                         }
                     }

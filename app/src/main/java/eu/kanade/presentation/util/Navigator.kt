@@ -73,19 +73,21 @@ fun ScreenTransition(
     modifier: Modifier = Modifier,
     content: ScreenTransitionContent = { it.Content() },
 ) {
-    SharedTransitionLayout(modifier = modifier) {
-        val shared = this
-        AnimatedContent(
-            targetState = navigator.lastItem,
-            transitionSpec = transition,
-            label = "transition",
-        ) { screen ->
-            val visibility = this
-            navigator.saveableState("transition", screen) {
-                CompositionLocalProvider(
-                    LocalCoverMotion provides CoverMotion(shared, visibility),
-                ) {
-                    if (screen == HomeScreen) content(screen) else WithEffects { content(screen) }
+    WithEffects {
+        SharedTransitionLayout(modifier = modifier) {
+            val shared = this
+            AnimatedContent(
+                targetState = navigator.lastItem,
+                transitionSpec = transition,
+                label = "transition",
+            ) { screen ->
+                val visibility = this
+                navigator.saveableState("transition", screen) {
+                    CompositionLocalProvider(
+                        LocalCoverMotion provides CoverMotion(shared, visibility),
+                    ) {
+                        content(screen)
+                    }
                 }
             }
         }
