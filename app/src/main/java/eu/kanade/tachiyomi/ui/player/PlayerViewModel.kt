@@ -484,7 +484,9 @@ class PlayerViewModel @JvmOverloads constructor(
                 }?.forEach { file ->
                     try {
                         fontFiles.add(file.nameWithoutExtension)
-                    } catch (_: Exception) { }
+                    } catch (e: Exception) {
+                        logcat.logcat("PlayerViewModel", logcat.LogPriority.WARN) { "Failed to read font file name: ${file.path} (${e.message})" }
+                    }
                 }
             }
         }
@@ -2123,7 +2125,9 @@ class PlayerViewModel @JvmOverloads constructor(
     private fun stopCastProxyServer() {
         try {
             context.stopService(Intent(context, CastProxyServerService::class.java))
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            logcat.logcat("PlayerViewModel", logcat.LogPriority.WARN) { "Failed to stop CastProxyServerService: ${e.message}" }
+        }
     }
 
     private fun getLocalIpAddress(): String? {
@@ -2154,7 +2158,9 @@ class PlayerViewModel @JvmOverloads constructor(
                     return activeIp
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            logcat.logcat("PlayerViewModel", logcat.LogPriority.WARN) { "Failed to resolve local IP via ConnectivityManager: ${e.message}" }
+        }
 
         try {
             val interfaces = java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
@@ -2182,7 +2188,9 @@ class PlayerViewModel @JvmOverloads constructor(
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            logcat.logcat("PlayerViewModel", logcat.LogPriority.WARN) { "Failed to resolve local IP via NetworkInterface: ${e.message}" }
+        }
         return null
     }
 

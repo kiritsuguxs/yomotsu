@@ -178,7 +178,11 @@ class MangaScreen(
                             }
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logcat.logcat("MangaScreen", logcat.LogPriority.WARN) { "Failed to extract cover theme color: ${e.message}" }
+                }
             }
         }
 

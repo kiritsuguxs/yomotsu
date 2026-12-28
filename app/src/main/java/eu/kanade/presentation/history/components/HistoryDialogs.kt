@@ -111,7 +111,7 @@ fun HistoryDeleteAllDialog(
                 TextButton(
                     enabled = matchingCount > 0,
                     onClick = {
-                        onDeleteFiltered?.invoke()
+                        onDeleteFiltered()
                         onDismissRequest()
                     },
                 ) {

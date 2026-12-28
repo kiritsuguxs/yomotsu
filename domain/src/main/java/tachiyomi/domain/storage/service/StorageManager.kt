@@ -51,7 +51,7 @@ class StorageManager(
                 baseDir = resolveBaseDir(uri)
                 baseDir?.let { parent ->
                     // Track the directory actually in use (which may be the fallback).
-                    setupDirectories(parent, parent.uri?.toString() ?: uri)
+                    setupDirectories(parent, parent.uri.toString())
                 }
                 if (!isInitial) {
                     _changes.send(Unit)
@@ -159,9 +159,9 @@ class StorageManager(
         if (dir == null) return false
         return runCatching {
             val probe = dir.createFile(PROBE_FILE_NAME) ?: return@runCatching false
-            probe.openOutputStream()?.use { output ->
+            probe.openOutputStream().use { output ->
                 output.write(byteArrayOf(0x59))
-            } ?: return@runCatching false
+            }
             probe.delete()
             true
         }.getOrDefault(false)

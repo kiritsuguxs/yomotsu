@@ -33,7 +33,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.SwapCalls
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -191,7 +191,7 @@ fun MangaBottomActionMenu(
                 if (onNovelQueue != null) {
                     Button(
                         title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.novel_dl_queue),
-                        icon = Icons.Outlined.List,
+                        icon = Icons.AutoMirrored.Outlined.List,
                         toConfirm = confirm[8],
                         onLongClick = { onLongClickItem(8) },
                         onClick = onNovelQueue,

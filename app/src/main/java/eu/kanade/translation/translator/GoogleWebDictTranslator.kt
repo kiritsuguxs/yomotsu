@@ -118,7 +118,7 @@ class GoogleWebDictTranslator(
         }
         response.use { resp ->
             val code = resp.code
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.string()
             if (!resp.isSuccessful) {
                 throw TranslationProviderFailureMapper.fromHttp(
                     TranslationProviderId.GOOGLE,

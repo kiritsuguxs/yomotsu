@@ -136,7 +136,7 @@ class MpvConfig(
 
 
         runCatching {
-            val luaFile = scriptsDir?.createFile("aniyomi.lua")
+            val luaFile = scriptsDir.createFile("aniyomi.lua")
             if (luaFile != null) {
                 context.assets.open("aniyomi.lua").use { inputStream ->
                     luaFile.openOutputStream().use { outputStream ->

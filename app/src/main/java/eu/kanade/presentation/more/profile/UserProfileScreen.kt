@@ -30,7 +30,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CollectionsBookmark
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
@@ -930,7 +930,7 @@ fun UserProfileScreen(
                 TopAppBar(
                     title = { Text(stringResource(MR.strings.label_yomotsu_profile)) },
                     navigationIcon = {
-                        IconButton(onClick = navigateUp) { Icon(Icons.Outlined.ArrowBack, contentDescription = stringResource(MR.strings.action_bar_up_description)) }
+                        IconButton(onClick = navigateUp) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(MR.strings.action_bar_up_description)) }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
@@ -1137,7 +1137,7 @@ fun UserProfileScreen(
                         ) {
                             val mangaValue = if (totalChapters > 0) "$totalChaptersRead / $totalChapters" else totalChaptersRead.toString()
                             StatBox(
-                                icon = Icons.Outlined.MenuBook,
+                                icon = Icons.AutoMirrored.Outlined.MenuBook,
                                 value = mangaValue,
                                 label = stringResource(MR.strings.profile_stat_read),
                                 subtitle = "$totalMangas Mangás • $totalNovels Novels",

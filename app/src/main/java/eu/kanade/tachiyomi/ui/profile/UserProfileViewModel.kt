@@ -312,7 +312,9 @@ class UserProfileViewModel(
             }
             val oldUri = profilePreferences.getAvatarUri()
             if (oldUri != null && oldUri.contains("profile_images")) {
-                try { File(oldUri).delete() } catch (_: Exception) {}
+                try { File(oldUri).delete() } catch (e: Exception) {
+                    logcat.logcat("UserProfileViewModel", logcat.LogPriority.WARN) { "Failed to delete old avatar file: ${e.message}" }
+                }
             }
             val ext = try { getExtensionFromUri(Uri.parse(uriString)) } catch (_: Exception) { "jpg" }
             val localPath = copyUriToLocal(uriString, "avatar_${System.currentTimeMillis()}.$ext")
@@ -334,7 +336,9 @@ class UserProfileViewModel(
             }
             val oldUri = profilePreferences.getBannerUri()
             if (oldUri != null && oldUri.contains("profile_images")) {
-                try { File(oldUri).delete() } catch (_: Exception) {}
+                try { File(oldUri).delete() } catch (e: Exception) {
+                    logcat.logcat("UserProfileViewModel", logcat.LogPriority.WARN) { "Failed to delete old banner file: ${e.message}" }
+                }
             }
             val ext = try { getExtensionFromUri(Uri.parse(uriString)) } catch (_: Exception) { "jpg" }
             val localPath = copyUriToLocal(uriString, "banner_${System.currentTimeMillis()}.$ext")
@@ -373,7 +377,9 @@ class UserProfileViewModel(
                             return "png"
                         }
                     }
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    logcat.logcat("UserProfileViewModel", logcat.LogPriority.WARN) { "Failed to sniff image extension from URI: ${e.message}" }
+                }
                 "jpg"
             }
         }

@@ -299,7 +299,7 @@ class MyMemoryTranslator(
                 val request = Request.Builder().url(url).get().build()
                 val response = okHttpClient.newCall(request).await()
                 val body = response.use { res ->
-                    val rawBody = res.body?.string().orEmpty()
+                    val rawBody = res.body.string()
                     if (res.code == 429) {
                         val retryAfterSec = res.header("Retry-After")?.trim()?.toLongOrNull()
                         val cooldown = retryAfterSec

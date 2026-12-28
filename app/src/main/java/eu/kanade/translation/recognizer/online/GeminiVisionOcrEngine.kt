@@ -94,7 +94,7 @@ class GeminiVisionOcrEngine(
             .build()
 
         val responseBody = client.newCall(request).await().use { response ->
-            val body = response.body?.string().orEmpty()
+            val body = response.body.string()
             if (!response.isSuccessful) {
                 val message = runCatching {
                     JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()

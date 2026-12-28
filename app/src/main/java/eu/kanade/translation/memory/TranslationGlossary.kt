@@ -2,6 +2,7 @@ package eu.kanade.translation.memory
 
 import eu.kanade.translation.translator.ComicTranslationContext
 
+@ConsistentCopyVisibility
 data class PreparedGlossaryText internal constructor(
     val originalText: String,
     val textForTranslation: String,

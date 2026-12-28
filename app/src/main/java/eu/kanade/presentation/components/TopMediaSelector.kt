@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -123,7 +123,7 @@ fun TopMediaSelector(
 ) {
     MediaTabRow(
         items = listOf(
-            MediaTabItem("Manga", stringResource(MR.strings.browse_media_manga), Icons.Outlined.MenuBook),
+            MediaTabItem("Manga", stringResource(MR.strings.browse_media_manga), Icons.AutoMirrored.Outlined.MenuBook),
             MediaTabItem("Anime", stringResource(MR.strings.browse_media_anime), Icons.Outlined.PlayCircleOutline),
             MediaTabItem("Novel", stringResource(MR.strings.browse_media_novel), Icons.Outlined.AutoStories),
         ),

@@ -127,14 +127,12 @@ class LocalAnimeSource(
                 val detailsJson = detailsFile.openInputStream().use {
                     json.decodeFromStream<MangaDetails>(it)
                 }
-                if (detailsJson != null) {
-                    anime.title = detailsJson.title ?: anime.title
-                    anime.author = detailsJson.author ?: anime.author
-                    anime.artist = detailsJson.artist ?: anime.artist
-                    anime.description = detailsJson.description ?: anime.description
-                    anime.genre = detailsJson.genre?.joinToString(", ") ?: anime.genre
-                    anime.status = detailsJson.status ?: anime.status
-                }
+                anime.title = detailsJson.title ?: anime.title
+                anime.author = detailsJson.author ?: anime.author
+                anime.artist = detailsJson.artist ?: anime.artist
+                anime.description = detailsJson.description ?: anime.description
+                anime.genre = detailsJson.genre?.joinToString(", ") ?: anime.genre
+                anime.status = detailsJson.status ?: anime.status
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e) { "Error reading details.json for ${anime.title}" }
             }

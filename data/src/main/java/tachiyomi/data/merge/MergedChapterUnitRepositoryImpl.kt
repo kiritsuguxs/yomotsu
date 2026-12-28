@@ -44,7 +44,7 @@ class MergedChapterUnitRepositoryImpl(
 
     override suspend fun getStitch(contentType: ContentType, groupId: Long): List<ChapterUnit> =
         queries.stitchOfGroup(groupId) { chapterId, unit, copyOrder ->
-            ChapterUnit(chapterId, unit!!.toInt(), copyOrder.toInt())
+            ChapterUnit(chapterId, unit.toInt(), copyOrder.toInt())
         }.awaitAsList()
 
     override suspend fun getGroupCounts(contentType: ContentType): Map<Long, MergedGroupCounts> =
