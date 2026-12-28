@@ -88,22 +88,37 @@ data object BrowseTab : Tab {
 
         val context = LocalContext.current
 
-        val extensionsViewModel = viewModel<ExtensionsViewModel>()
-        val animeExtensionsViewModel = viewModel<AnimeExtensionsViewModel>()
-        val animeExtensionsState by animeExtensionsViewModel.state.collectAsState()
-        val extensionsState by extensionsViewModel.state.collectAsState()
-
-        val novelsViewModel = viewModel<NovelsViewModel>()
-
         val activeSourcesTab = when (selectedMedia) {
             "Anime" -> animeSourcesTab()
             "Novel" -> novelSourcesTab()
             else -> sourcesTab()
         }
-        val activeExtensionsTab = when (selectedMedia) {
-            "Anime" -> animeExtensionsTab(animeExtensionsViewModel)
-            "Novel" -> novelsTab(novelsViewModel)
-            else -> extensionsTab(extensionsViewModel)
+        val activeExtensionsTab: eu.kanade.presentation.components.TabContent
+        val activeSearchQuery: String?
+        val onSearchQueryChange: (String?) -> Unit
+
+        when (selectedMedia) {
+            "Anime" -> {
+                val animeExtensionsViewModel = viewModel<AnimeExtensionsViewModel>()
+                val animeExtensionsState by animeExtensionsViewModel.state.collectAsState()
+                activeExtensionsTab = animeExtensionsTab(animeExtensionsViewModel)
+                activeSearchQuery = animeExtensionsState.searchQuery
+                onSearchQueryChange = animeExtensionsViewModel::search
+            }
+            "Novel" -> {
+                val novelsViewModel = viewModel<NovelsViewModel>()
+                val novelSearchQuery by novelsViewModel.searchQuery.collectAsState()
+                activeExtensionsTab = novelsTab(novelsViewModel)
+                activeSearchQuery = novelSearchQuery
+                onSearchQueryChange = novelsViewModel::search
+            }
+            else -> {
+                val extensionsViewModel = viewModel<ExtensionsViewModel>()
+                val extensionsState by extensionsViewModel.state.collectAsState()
+                activeExtensionsTab = extensionsTab(extensionsViewModel)
+                activeSearchQuery = extensionsState.searchQuery
+                onSearchQueryChange = extensionsViewModel::search
+            }
         }
 
         val tabs = listOf(
@@ -147,8 +162,6 @@ data object BrowseTab : Tab {
             }
         }
 
-        val novelSearchQuery by novelsViewModel.searchQuery.collectAsState()
-
         TabbedScreen(
             title = when (selectedMedia) {
                 "Anime" -> stringResource(MR.strings.browse_media_anime)
@@ -157,21 +170,10 @@ data object BrowseTab : Tab {
             },
             tabs = tabs,
             state = state,
-            searchQuery = when (state.currentPage) {
-                1 -> when (selectedMedia) {
-                    "Anime" -> animeExtensionsState.searchQuery
-                    "Novel" -> novelSearchQuery
-                    else -> extensionsState.searchQuery
-                }
-                else -> null
-            },
+            searchQuery = if (state.currentPage == 1) activeSearchQuery else null,
             onChangeSearchQuery = { query ->
                 if (state.currentPage == 1) {
-                    when (selectedMedia) {
-                        "Anime" -> animeExtensionsViewModel.search(query)
-                        "Novel" -> novelsViewModel.search(query)
-                        else -> extensionsViewModel.search(query)
-                    }
+                    onSearchQueryChange(query)
                 }
             },
             topContent = {
