@@ -26,9 +26,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -130,6 +135,9 @@ object HomeScreen : Screen() {
                     Build.VERSION.SDK_INT >= 31 && !isTabletUi()
                 val layer = if (glass) rememberGraphicsLayer() else null
                 var origin by remember { mutableStateOf(Offset.Zero) }
+                var pillAt by remember { mutableStateOf(Offset.Zero) }
+                var pillSize by remember { mutableStateOf(IntSize.Zero) }
+                val tabTransition = updateTransition(targetState = tabNavigator.current, label = "tabTransition")
                 Scaffold(
                     startBar = {
                         if (isTabletUi()) {
@@ -161,7 +169,7 @@ object HomeScreen : Screen() {
                                     val colors = MaterialTheme.colorScheme
                                     val active = animateFloatAsState(
                                         TABS.indexOfFirst { it == tabNavigator.current }.coerceAtLeast(0).toFloat(),
-                                        tween(220), label = "activeTab",
+                                        tween(180), label = "activeTab",
                                     )
                                     Box(
                                         Modifier.fillMaxWidth().height(68.dp).shadow(10.dp, shape).clip(shape)
@@ -171,17 +179,24 @@ object HomeScreen : Screen() {
                                              ) else listOf(colors.outlineVariant, colors.outlineVariant)), shape),
                                     ) {
                                         if (layer != null) {
-                                            var at by remember { mutableStateOf(Offset.Zero) }
-                                            Canvas(Modifier.fillMaxSize().onGloballyPositioned { at = it.positionInRoot() }
-                                                .blur(10.dp)) {
-                                                val delta = origin - at
-                                                translate(delta.x, delta.y) { drawLayer(layer) }
+                                            Canvas(
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .onGloballyPositioned {
+                                                        pillAt = it.positionInRoot()
+                                                        pillSize = it.size
+                                                    }
+                                                    .blur(8.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle),
+                                            ) {
+                                                if (pillSize.width > 0 && pillSize.height > 0) {
+                                                    drawLayer(layer)
+                                                }
                                             }
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxSize()
                                                 .drawBehind {
-                                                    drawRect(colors.surface.copy(alpha = if (glass) .72f else if (useGlass) .94f else 1f))
+                                                    drawRect(colors.surface.copy(alpha = if (glass) .74f else if (useGlass) .94f else 1f))
                                                     val cell = size.width / TABS.size
                                                     val index = if (layoutDirection == LayoutDirection.Rtl) {
                                                         TABS.lastIndex - active.value
@@ -218,17 +233,26 @@ object HomeScreen : Screen() {
                             .then(if (layer == null) Modifier else Modifier
                                 .onGloballyPositioned { origin = it.positionInRoot() }
                                 .drawWithContent {
-                                    layer.record { this@drawWithContent.drawContent() }
-                                    drawLayer(layer)
+                                    // Draw content directly without a full-screen offscreen layer.
+                                    drawContent()
+                                    // Blur only the small pill strip, and skip re-recording mid-tab crossfade
+                                    // so rapid tab tapping stays silky even with Liquid Glass FULL.
+                                    if (!tabTransition.isRunning && pillSize.width > 0 && pillSize.height > 0) {
+                                        val offsetX = (pillAt.x - origin.x).coerceAtLeast(0f)
+                                        val offsetY = (pillAt.y - origin.y).coerceAtLeast(0f)
+                                        layer.record(size = pillSize) {
+                                            translate(-offsetX, -offsetY) {
+                                                this@drawWithContent.drawContent()
+                                            }
+                                        }
+                                    }
                                 }),
                     ) {
-                        AnimatedContent(
-                            targetState = tabNavigator.current,
+                        tabTransition.AnimatedContent(
                             transitionSpec = {
-                                materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith
-                                    materialFadeThroughOut(durationMillis = TabFadeDuration)
+                                fadeIn(animationSpec = tween(110)) togetherWith
+                                    fadeOut(animationSpec = tween(70))
                             },
-                            label = "tabContent",
                         ) {
                             tabNavigator.saveableState(key = "currentTab", it) {
                                 it.Content()
