@@ -133,11 +133,17 @@ object HomeScreen : Screen() {
                 val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
                 val glass = glassMode == tachiyomi.presentation.core.components.material.GlassMode.FULL &&
                     Build.VERSION.SDK_INT >= 31 && !isTabletUi()
-                val layer = if (glass) rememberGraphicsLayer() else null
+                val fullLayer = if (glass) rememberGraphicsLayer() else null
+                val pillLayer = if (glass) rememberGraphicsLayer() else null
                 var origin by remember { mutableStateOf(Offset.Zero) }
                 var pillAt by remember { mutableStateOf(Offset.Zero) }
                 var pillSize by remember { mutableStateOf(IntSize.Zero) }
-                val tabTransition = updateTransition(targetState = tabNavigator.current, label = "tabTransition")
+                val targetTabIndex = TABS.indexOfFirst { it == tabNavigator.current }.coerceAtLeast(0)
+                val activeTabAnim = animateFloatAsState(
+                    targetValue = targetTabIndex.toFloat(),
+                    animationSpec = tween(150),
+                    label = "activeTab",
+                )
                 Scaffold(
                     startBar = {
                         if (isTabletUi()) {
@@ -167,10 +173,6 @@ object HomeScreen : Screen() {
                                 ) {
                                     val shape = RoundedCornerShape(34.dp)
                                     val colors = MaterialTheme.colorScheme
-                                    val active = animateFloatAsState(
-                                        TABS.indexOfFirst { it == tabNavigator.current }.coerceAtLeast(0).toFloat(),
-                                        tween(180), label = "activeTab",
-                                    )
                                     Box(
                                         Modifier.fillMaxWidth().height(68.dp).shadow(10.dp, shape).clip(shape)
                                             .border(1.dp, Brush.verticalGradient(if (useGlass) listOf(
@@ -178,7 +180,7 @@ object HomeScreen : Screen() {
                                                 colors.primary.copy(alpha = .16f),
                                              ) else listOf(colors.outlineVariant, colors.outlineVariant)), shape),
                                     ) {
-                                        if (layer != null) {
+                                        if (pillLayer != null) {
                                             Canvas(
                                                 Modifier
                                                     .fillMaxSize()
@@ -189,7 +191,7 @@ object HomeScreen : Screen() {
                                                     .blur(8.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle),
                                             ) {
                                                 if (pillSize.width > 0 && pillSize.height > 0) {
-                                                    drawLayer(layer)
+                                                    drawLayer(pillLayer)
                                                 }
                                             }
                                         }
@@ -199,8 +201,8 @@ object HomeScreen : Screen() {
                                                     drawRect(colors.surface.copy(alpha = if (glass) .74f else if (useGlass) .94f else 1f))
                                                     val cell = size.width / TABS.size
                                                     val index = if (layoutDirection == LayoutDirection.Rtl) {
-                                                        TABS.lastIndex - active.value
-                                                    } else active.value
+                                                        TABS.lastIndex - activeTabAnim.value
+                                                    } else activeTabAnim.value
                                                     drawRoundRect(
                                                         colors.primary.copy(alpha = .20f),
                                                         Offset((index + .07f) * cell, 4.dp.toPx()),
@@ -230,33 +232,28 @@ object HomeScreen : Screen() {
                                 start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
                             )
                             .consumeWindowInsets(contentPadding)
-                            .then(if (layer == null) Modifier else Modifier
+                            .then(if (fullLayer == null || pillLayer == null) Modifier else Modifier
                                 .onGloballyPositioned { origin = it.positionInRoot() }
                                 .drawWithContent {
-                                    // Draw content directly without a full-screen offscreen layer.
-                                    drawContent()
-                                    // Blur only the small pill strip, and skip re-recording mid-tab crossfade
-                                    // so rapid tab tapping stays silky even with Liquid Glass FULL.
-                                    if (!tabTransition.isRunning && pillSize.width > 0 && pillSize.height > 0) {
+                                    val pillMoving = kotlin.math.abs(activeTabAnim.value - targetTabIndex) > 0.01f
+                                    if (!pillMoving && pillSize.width > 0 && pillSize.height > 0) {
+                                        // Record content ONCE (avoids recursive nested Scaffold blur passes)
+                                        // then blit only the tiny 68dp bottom pill strip into pillLayer.
+                                        fullLayer.record { this@drawWithContent.drawContent() }
+                                        drawLayer(fullLayer)
                                         val offsetX = (pillAt.x - origin.x).coerceAtLeast(0f)
                                         val offsetY = (pillAt.y - origin.y).coerceAtLeast(0f)
-                                        layer.record(size = pillSize) {
-                                            translate(-offsetX, -offsetY) {
-                                                this@drawWithContent.drawContent()
-                                            }
+                                        pillLayer.record(size = pillSize) {
+                                            translate(-offsetX, -offsetY) { drawLayer(fullLayer) }
                                         }
+                                    } else {
+                                        drawContent()
                                     }
                                 }),
                     ) {
-                        tabTransition.AnimatedContent(
-                            transitionSpec = {
-                                fadeIn(animationSpec = tween(110)) togetherWith
-                                    fadeOut(animationSpec = tween(70))
-                            },
-                        ) {
-                            tabNavigator.saveableState(key = "currentTab", it) {
-                                it.Content()
-                            }
+                        val currentTab = tabNavigator.current
+                        tabNavigator.saveableState(key = "currentTab", currentTab) {
+                            currentTab.Content()
                         }
                     }
                 }

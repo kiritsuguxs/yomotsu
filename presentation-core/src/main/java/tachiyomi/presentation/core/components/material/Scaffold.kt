@@ -166,7 +166,11 @@ fun Scaffold(
                     }
                     Box(if (frosted && glassHeaderProgress == null) Modifier.clip(shape) else Modifier) {
                         if (layer != null) {
-                            Canvas(frost.matchParentSize().blur(10.dp)) { drawLayer(layer) }
+                            Canvas(
+                                frost
+                                    .matchParentSize()
+                                    .blur(8.dp, edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+                            ) { drawLayer(layer) }
                         }
                         if (frosted) {
                             val tint = Brush.linearGradient(
