@@ -131,13 +131,8 @@ object HomeScreen : Screen() {
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
                 val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
-                val glass = glassMode == tachiyomi.presentation.core.components.material.GlassMode.FULL &&
-                    Build.VERSION.SDK_INT >= 31 && !isTabletUi()
-                val fullLayer = if (glass) rememberGraphicsLayer() else null
-                val pillLayer = if (glass) rememberGraphicsLayer() else null
-                var origin by remember { mutableStateOf(Offset.Zero) }
-                var pillAt by remember { mutableStateOf(Offset.Zero) }
-                var pillSize by remember { mutableStateOf(IntSize.Zero) }
+                val fullGlass = glassMode == tachiyomi.presentation.core.components.material.GlassMode.FULL &&
+                    !isTabletUi()
                 val targetTabIndex = TABS.indexOfFirst { it == tabNavigator.current }.coerceAtLeast(0)
                 val activeTabAnim = animateFloatAsState(
                     targetValue = targetTabIndex.toFloat(),
@@ -173,36 +168,57 @@ object HomeScreen : Screen() {
                                 ) {
                                     val shape = RoundedCornerShape(34.dp)
                                     val colors = MaterialTheme.colorScheme
-                                    Box(
-                                        Modifier.fillMaxWidth().height(68.dp).shadow(10.dp, shape).clip(shape)
-                                            .border(1.dp, Brush.verticalGradient(if (useGlass) listOf(
-                                                colors.onSurface.copy(alpha = .28f),
-                                                colors.primary.copy(alpha = .16f),
-                                             ) else listOf(colors.outlineVariant, colors.outlineVariant)), shape),
-                                    ) {
-                                        if (pillLayer != null) {
-                                            Canvas(
-                                                Modifier
-                                                    .fillMaxSize()
-                                                    .onGloballyPositioned {
-                                                        pillAt = it.positionInRoot()
-                                                        pillSize = it.size
-                                                    }
-                                                    .blur(8.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle),
-                                            ) {
-                                                if (pillSize.width > 0 && pillSize.height > 0) {
-                                                    drawLayer(pillLayer)
-                                                }
-                                            }
+                                    val glassSurfaceAlpha = when {
+                                        fullGlass -> .88f
+                                        useGlass -> .94f
+                                        else -> 1f
+                                    }
+                                    val pillBorder = remember(useGlass, colors) {
+                                        Brush.verticalGradient(
+                                            if (useGlass) {
+                                                listOf(
+                                                    colors.onSurface.copy(alpha = .28f),
+                                                    colors.primary.copy(alpha = .16f),
+                                                )
+                                            } else {
+                                                listOf(colors.outlineVariant, colors.outlineVariant)
+                                            },
+                                        )
+                                    }
+                                    val pillSheen = remember(fullGlass, colors) {
+                                        if (fullGlass) {
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    colors.onSurface.copy(alpha = .075f),
+                                                    colors.primary.copy(alpha = .03f),
+                                                    Color.Transparent,
+                                                ),
+                                            )
+                                        } else {
+                                            null
                                         }
+                                    }
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(68.dp)
+                                            .clip(shape)
+                                            .border(1.dp, pillBorder, shape),
+                                    ) {
                                         Row(
-                                            modifier = Modifier.fillMaxSize()
+                                            modifier = Modifier
+                                                .fillMaxSize()
                                                 .drawBehind {
-                                                    drawRect(colors.surface.copy(alpha = if (glass) .74f else if (useGlass) .94f else 1f))
+                                                    drawRect(colors.surface.copy(alpha = glassSurfaceAlpha))
+                                                    if (pillSheen != null) {
+                                                        drawRect(pillSheen)
+                                                    }
                                                     val cell = size.width / TABS.size
                                                     val index = if (layoutDirection == LayoutDirection.Rtl) {
                                                         TABS.lastIndex - activeTabAnim.value
-                                                    } else activeTabAnim.value
+                                                    } else {
+                                                        activeTabAnim.value
+                                                    }
                                                     drawRoundRect(
                                                         colors.primary.copy(alpha = .20f),
                                                         Offset((index + .07f) * cell, 4.dp.toPx()),
@@ -231,25 +247,7 @@ object HomeScreen : Screen() {
                                 // Keep content clear of the NavigationRail on tablets.
                                 start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
                             )
-                            .consumeWindowInsets(contentPadding)
-                            .then(if (fullLayer == null || pillLayer == null) Modifier else Modifier
-                                .onGloballyPositioned { origin = it.positionInRoot() }
-                                .drawWithContent {
-                                    val pillMoving = kotlin.math.abs(activeTabAnim.value - targetTabIndex) > 0.01f
-                                    if (!pillMoving && pillSize.width > 0 && pillSize.height > 0) {
-                                        // Record content ONCE (avoids recursive nested Scaffold blur passes)
-                                        // then blit only the tiny 68dp bottom pill strip into pillLayer.
-                                        fullLayer.record { this@drawWithContent.drawContent() }
-                                        drawLayer(fullLayer)
-                                        val offsetX = (pillAt.x - origin.x).coerceAtLeast(0f)
-                                        val offsetY = (pillAt.y - origin.y).coerceAtLeast(0f)
-                                        pillLayer.record(size = pillSize) {
-                                            translate(-offsetX, -offsetY) { drawLayer(fullLayer) }
-                                        }
-                                    } else {
-                                        drawContent()
-                                    }
-                                }),
+                            .consumeWindowInsets(contentPadding),
                     ) {
                         val currentTab = tabNavigator.current
                         tabNavigator.saveableState(key = "currentTab", currentTab) {

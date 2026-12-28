@@ -169,12 +169,8 @@ data object UpdatesTab : Tab {
                 (context as? MainActivity)?.ready = true
             }
         }
-        DisposableEffect(Unit) {
+        LaunchedEffect(Unit) {
             viewModel.resetNewUpdatesCount()
-
-            onDispose {
-                viewModel.resetNewUpdatesCount()
-            }
         }
     }
 }

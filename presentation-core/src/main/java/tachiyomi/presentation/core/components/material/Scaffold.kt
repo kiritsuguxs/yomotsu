@@ -130,15 +130,13 @@ fun Scaffold(
     glassHeaderProgress: (() -> Float)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
     val backdrop = LocalScreenBackdrop.current
     val glassMode = LocalGlassMode.current
     val frosted = glassHeader && (glassMode != GlassMode.OFF || LocalGlassEnabled.current)
-    // Library and browse reserve space above their content. Avoid capturing an empty strip.
-    val layer = if (frosted && glassMode == GlassMode.FULL && contentBehindHeader && Build.VERSION.SDK_INT >= 31) {
-        rememberGraphicsLayer()
-    } else null
+    // Use lightweight translucent frosted chrome instead of full-screen offscreen blur passes
+    // so tab switching and scrolling stay silky smooth across all devices.
+    val fullGlass = frosted && glassMode == GlassMode.FULL
     androidx.compose.material3.Surface(
         modifier = Modifier
             .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
@@ -164,29 +162,24 @@ fun Scaffold(
                         alpha = glassHeaderProgress().coerceIn(0f, 1f)
                         clip = true
                     }
+                    val tint = remember(fullGlass, colors) {
+                        Brush.linearGradient(
+                            listOf(
+                                colors.onSurface.copy(alpha = if (fullGlass) .085f else .055f),
+                                colors.primary.copy(alpha = if (fullGlass) .05f else .035f),
+                                colors.onSurface.copy(alpha = .018f),
+                            ),
+                        )
+                    }
+                    val dividerColor = colors.onSurface.copy(alpha = if (fullGlass) .14f else .10f)
+                    val headerAlpha = when {
+                        fullGlass -> .88f
+                        backdrop != null -> .78f
+                        else -> .92f
+                    }
                     Box(if (frosted && glassHeaderProgress == null) Modifier.clip(shape) else Modifier) {
-                        if (layer != null) {
-                            Canvas(
-                                frost
-                                    .matchParentSize()
-                                    .blur(8.dp, edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
-                            ) { drawLayer(layer) }
-                        }
                         if (frosted) {
-                            val tint = Brush.linearGradient(
-                                listOf(
-                                    colors.onSurface.copy(alpha = if (layer == null) .055f else .09f),
-                                    colors.primary.copy(alpha = if (layer == null) .04f else .055f),
-                                    colors.onSurface.copy(alpha = .02f),
-                                ),
-                            )
-                            val dividerColor = colors.onSurface.copy(alpha = if (layer == null) .10f else .14f)
                             Canvas(frost.matchParentSize()) {
-                                val headerAlpha = when {
-                                    layer != null -> .72f
-                                    backdrop != null -> .78f
-                                    else -> .92f
-                                }
                                 drawRect(colors.surface.copy(alpha = headerAlpha))
                                 drawRect(tint)
                                 drawLine(
@@ -205,23 +198,11 @@ fun Scaffold(
             },
             startBar = startBar,
             bottomBar = bottomBar,
-            content = { padding ->
-                if (glassHeader && contentBehindHeader) {
-                    // Keep the same composition when the preference changes so scroll and search survive.
-                    Box(if (layer == null) Modifier else Modifier.drawWithContent {
-                        layer.record { this@drawWithContent.drawContent() }
-                        drawLayer(layer)
-                    }) {
-                        content(padding)
-                    }
-                } else {
-                    content(padding)
-                }
-            },
+            content = content,
             snackbar = snackbarHost,
             contentWindowInsets = remainingWindowInsets,
             fab = {
-                CompositionLocalProvider(LocalFabBackdrop provides layer) {
+                CompositionLocalProvider(LocalFabBackdrop provides null) {
                     floatingActionButton()
                 }
             },
