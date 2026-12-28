@@ -462,4 +462,7 @@
     <string name="glass_mode_light">Leve</string>
     <string name="glass_mode_full">Completo</string>
     <string name="glass_mode_summary_auto">Leve usa tonalidade e borda sem desfoque (também aplicado em tablets e economia de bateria)</string>
+    <string name="novel_jump_to_chapter_title">Ir para o capítulo</string>
+    <string name="novel_jump_to_chapter_hint">Número do capítulo (1–%1$d)</string>
+    <string name="novel_jump_to_chapter_action">Ir</string>
 </resources>

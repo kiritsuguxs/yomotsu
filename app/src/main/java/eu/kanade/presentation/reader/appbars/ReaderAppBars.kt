@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -85,15 +86,20 @@ fun ReaderAppBars(
 ) {
     val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
     val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
-    val glassBackgroundColor = if (useGlass) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f)
+    val topBarBackgroundColor = if (useGlass) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant
+        MaterialTheme.colorScheme.surface
     }
-    val neonBorderColor = if (useGlass) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    val glassBackgroundColor = if (useGlass) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val hairlineBorderColor = if (useGlass) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     }
 
     Column(modifier = Modifier.fillMaxHeight()) {
@@ -105,12 +111,16 @@ fun ReaderAppBars(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(
-                        width = if (useGlass) 0.75.dp else 0.5.dp,
-                        color = neonBorderColor,
-                    ),
-                color = glassBackgroundColor,
-                tonalElevation = 4.dp,
+                    .drawBehind {
+                        drawLine(
+                            color = hairlineBorderColor,
+                            start = androidx.compose.ui.geometry.Offset(0f, size.height - 0.5.dp.toPx()),
+                            end = androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5.dp.toPx()),
+                            strokeWidth = 0.75.dp.toPx(),
+                        )
+                    },
+                color = topBarBackgroundColor,
+                tonalElevation = if (useGlass) 0.dp else 4.dp,
             ) {
                 ReaderTopBar(
                     modifier = Modifier.clickable(onClick = onClickTopAppBar),
@@ -196,18 +206,18 @@ fun ReaderAppBars(
                     modifier = Modifier
                         .fillMaxWidth()
                         .shadow(
-                            elevation = 16.dp,
+                            elevation = 12.dp,
                             shape = RoundedCornerShape(28.dp),
-                            spotColor = Color.Black.copy(alpha = 0.65f),
+                            spotColor = Color.Black.copy(alpha = 0.45f),
                         )
                         .border(
-                            width = 1.dp,
-                            color = neonBorderColor,
+                            width = 0.75.dp,
+                            color = hairlineBorderColor,
                             shape = RoundedCornerShape(28.dp),
                         ),
                     shape = RoundedCornerShape(28.dp),
                     color = glassBackgroundColor,
-                    tonalElevation = 8.dp,
+                    tonalElevation = if (useGlass) 0.dp else 6.dp,
                 ) {
                     ReaderBottomBar(
                         modifier = Modifier

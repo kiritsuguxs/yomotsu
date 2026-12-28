@@ -462,4 +462,7 @@
     <string name="glass_mode_light">Light</string>
     <string name="glass_mode_full">Full</string>
     <string name="glass_mode_summary_auto">Light uses tint and border without blur (also used on tablets and battery saver)</string>
+    <string name="novel_jump_to_chapter_title">Go to chapter</string>
+    <string name="novel_jump_to_chapter_hint">Chapter number (1–%1$d)</string>
+    <string name="novel_jump_to_chapter_action">Go</string>
 </resources>

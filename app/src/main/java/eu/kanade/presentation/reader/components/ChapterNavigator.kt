@@ -5,13 +5,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SkipNext
@@ -107,15 +110,14 @@ fun ChapterNavigator(
 
     val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
         tachiyomi.presentation.core.components.material.GlassMode.OFF
-    // Modern glass surface color
     val backgroundColor = if (useGlass) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f)
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant
+        MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val buttonColor = IconButtonDefaults.filledIconButtonColors(
         containerColor = backgroundColor,
-        disabledContainerColor = backgroundColor.copy(alpha = 0.5f),
+        disabledContainerColor = backgroundColor.copy(alpha = 0.45f),
     )
 
     val onPageChange: (Int) -> Unit = { onPageIndexChange(it - 1) }
@@ -177,6 +179,15 @@ fun HorizontalChapterNavigator(
     modifier: Modifier = Modifier,
 ) {
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+        tachiyomi.presentation.core.components.material.GlassMode.OFF
+    val borderColor = if (useGlass) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+    val activeTrackColor = MaterialTheme.colorScheme.primary
+    val inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
 
     // We explicitly handle direction based on the reader viewer rather than the system direction
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -185,11 +196,13 @@ fun HorizontalChapterNavigator(
                 .fillMaxWidth()
                 .padding(horizontal = mainAxisPadding),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledIconButton(
                 enabled = if (isRtl) enabledNext else enabledPrevious,
                 onClick = if (isRtl) onNextChapter else onPreviousChapter,
                 colors = buttonColor,
+                modifier = Modifier.border(0.75.dp, borderColor, RoundedCornerShape(50)),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.SkipPrevious,
@@ -204,34 +217,89 @@ fun HorizontalChapterNavigator(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .shadow(8.dp, RoundedCornerShape(24.dp))
-                            .clip(RoundedCornerShape(24.dp))
+                            .shadow(12.dp, RoundedCornerShape(28.dp), spotColor = Color.Black.copy(alpha = 0.45f))
+                            .clip(RoundedCornerShape(28.dp))
                             .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                shape = RoundedCornerShape(24.dp),
+                                width = 0.75.dp,
+                                color = borderColor,
+                                shape = RoundedCornerShape(28.dp),
                             )
                             .background(backgroundColor)
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(contentAlignment = Alignment.CenterEnd) {
-                            Text(text = currentPage.toString())
+                            Text(
+                                text = currentPage.toString(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             // Taking up full length so the slider doesn't shift when 'currentPage' length changes
-                            Text(text = totalPages.toString(), color = Color.Transparent)
+                            Text(
+                                text = totalPages.toString(),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.Transparent,
+                            )
                         }
 
                         Slider(
                             state = state,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 8.dp),
+                                .padding(horizontal = 12.dp),
                             onValueChange = { onPageChange(it.roundToInt()) },
                             onValueChangeFinished = onPageChangeFinished,
                             interactionSource = interactionSource,
+                            thumb = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .shadow(4.dp, RoundedCornerShape(50))
+                                        .clip(RoundedCornerShape(50))
+                                        .background(activeTrackColor)
+                                        .border(2.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(50)),
+                                )
+                            },
+                            track = { sliderState ->
+                                val range = sliderState.trackRange
+                                val span = range.endInclusive - range.start
+                                val fraction = if (span > 0f) {
+                                    ((sliderState.value - range.start) / span).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                androidx.compose.foundation.Canvas(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp),
+                                ) {
+                                    val cy = size.height / 2f
+                                    drawLine(
+                                        color = inactiveTrackColor,
+                                        start = androidx.compose.ui.geometry.Offset(0f, cy),
+                                        end = androidx.compose.ui.geometry.Offset(size.width, cy),
+                                        strokeWidth = size.height,
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                    )
+                                    val activeEnd = size.width * fraction
+                                    if (activeEnd > 0f) {
+                                        drawLine(
+                                            color = activeTrackColor,
+                                            start = androidx.compose.ui.geometry.Offset(0f, cy),
+                                            end = androidx.compose.ui.geometry.Offset(activeEnd, cy),
+                                            strokeWidth = size.height,
+                                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                        )
+                                    }
+                                }
+                            },
                         )
 
-                        Text(text = totalPages.toString())
+                        Text(
+                            text = totalPages.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             } else {
@@ -242,6 +310,7 @@ fun HorizontalChapterNavigator(
                 enabled = if (isRtl) enabledPrevious else enabledNext,
                 onClick = if (isRtl) onPreviousChapter else onNextChapter,
                 colors = buttonColor,
+                modifier = Modifier.border(0.75.dp, borderColor, RoundedCornerShape(50)),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.SkipNext,
@@ -271,6 +340,13 @@ fun VerticalChapterNavigator(
     buttonColor: IconButtonColors,
     modifier: Modifier = Modifier,
 ) {
+    val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+        tachiyomi.presentation.core.components.material.GlassMode.OFF
+    val borderColor = if (useGlass) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -281,6 +357,7 @@ fun VerticalChapterNavigator(
             enabled = enabledPrevious,
             onClick = onPreviousChapter,
             colors = buttonColor,
+            modifier = Modifier.border(0.75.dp, borderColor, RoundedCornerShape(50)),
         ) {
             Icon(
                 imageVector = Icons.Outlined.SkipPrevious,
@@ -293,12 +370,12 @@ fun VerticalChapterNavigator(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .shadow(8.dp, RoundedCornerShape(24.dp))
-                    .clip(RoundedCornerShape(24.dp))
+                    .shadow(12.dp, RoundedCornerShape(28.dp), spotColor = Color.Black.copy(alpha = 0.45f))
+                    .clip(RoundedCornerShape(28.dp))
                     .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(24.dp),
+                        width = 0.75.dp,
+                        color = borderColor,
+                        shape = RoundedCornerShape(28.dp),
                     )
                     .background(backgroundColor)
                     .padding(vertical = 16.dp),
@@ -326,6 +403,7 @@ fun VerticalChapterNavigator(
             enabled = enabledNext,
             onClick = onNextChapter,
             colors = buttonColor,
+            modifier = Modifier.border(0.75.dp, borderColor, RoundedCornerShape(50)),
         ) {
             Icon(
                 imageVector = Icons.Outlined.SkipNext,

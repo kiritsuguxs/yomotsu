@@ -84,6 +84,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1492,184 +1493,229 @@ class NovelReaderActivity : ComponentActivity() {
                     }
                 }
 
-                // Manhwa-style Top App Bar (Slides in/out on tap)
+                val novelHairlineBorder = if (novelUseGlass) {
+                    if (readerTheme == ReaderTheme.LIGHT || readerTheme == ReaderTheme.SEPIA) {
+                        uiSubtextColor.copy(alpha = 0.22f)
+                    } else {
+                        Color.White.copy(alpha = 0.14f)
+                    }
+                } else {
+                    uiSubtextColor.copy(alpha = 0.20f)
+                }
+                var showJumpChapterDialog by remember { mutableStateOf(false) }
+
+                // Clean edge-to-edge Glass Top Bar (strictly clipped, never overlaps icons)
                 AnimatedVisibility(
                     visible = menuVisible,
                     enter = slideInVertically { -it } + fadeIn(),
                     exit = slideOutVertically { -it } + fadeOut(),
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
-                    TopAppBar(
-                        modifier = Modifier.statusBarsPadding(),
-                        title = {
-                            Column {
-                                Text(
-                                    text = currentVisibleChapter?.name ?: manga?.title ?: stringResource(ATMR.strings.novels),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = uiTextColor,
-                                )
-                                manga?.title?.let {
-                                    Text(
-                                        text = it,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = uiSubtextColor,
+                    Surface(
+                        color = uiBgColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(width = 0.dp, color = Color.Transparent),
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .statusBarsPadding()
+                                    .height(64.dp)
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = { finish() }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                        contentDescription = stringResource(MR.strings.action_bar_up_description),
+                                        tint = uiIconTint,
                                     )
                                 }
-                            }
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { finish() }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = stringResource(MR.strings.action_bar_up_description),
-                                    tint = uiIconTint,
-                                )
-                            }
-                        },
-                        actions = {
-                            // Font / Theme Settings Button
-                            IconButton(onClick = { showSettingsDialog = true }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.FormatSize,
-                                    contentDescription = stringResource(ATMR.strings.novel_customize_reading),
-                                    tint = uiIconTint,
-                                )
-                            }
 
-                            // Audio Narrator (TTS)
-                            IconButton(onClick = { toggleTtsPlayback() }) {
-                                Icon(
-                                    imageVector = if (isTtsPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (isTtsPlaying) stringResource(ATMR.strings.novel_tts_pause) else stringResource(ATMR.strings.novel_tts_listen),
-                                    tint = if (isTtsPlaying) MaterialTheme.colorScheme.primary else uiIconTint,
-                                )
-                            }
-
-                            // Translation Toggle
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(end = 8.dp),
-                            ) {
-                                IconButton(onClick = {
-                                    val firstEntry = renderEntries.getOrNull(lazyListState.firstVisibleItemIndex)
-                                    if (firstEntry is NovelRenderEntry.Block) {
-                                        val denom = (firstEntry.totalBlocks - 1).coerceAtLeast(1)
-                                        val ratio = (firstEntry.blockIndex.toFloat() / denom.toFloat()).coerceIn(0f, 1f)
-                                        pendingRatioRestore = firstEntry.chapterState.chapter.id to ratio
+                                // Standardized hierarchy matching Manga: Work title on top, Chapter title below
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clipToBounds()
+                                        .padding(horizontal = 4.dp),
+                                ) {
+                                    Text(
+                                        text = manga?.title ?: stringResource(ATMR.strings.novels),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = uiTextColor,
+                                    )
+                                    currentVisibleChapter?.name?.takeIf { it.isNotBlank() }?.let { chapTitle ->
+                                        Text(
+                                            text = chapTitle,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = uiSubtextColor,
+                                        )
                                     }
-                                    isTranslated = !isTranslated
-                                    if (isTranslated) {
-                                        loadedChapters.forEach { item ->
-                                            if (item.translatedBlocks.isEmpty() && item.originalText != null && !item.isTranslating) {
-                                                val itemManga = mangaById[item.chapter.mangaId] ?: manga
-                                                val seriesTitle = itemManga?.title.orEmpty()
-                                                val workKey = itemManga?.let {
-                                                    eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(it.source, it.id)
-                                                }.orEmpty()
-                                                val novelSource = itemManga?.let { sourceManager.get(it.source) as? INovelSource }
-                                                val baseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
-                                                val orig = item.originalText!!
-                                                scope.launch(Dispatchers.IO) {
-                                                    val cached = NovelTranslator.getCached(
-                                                        chapterId = item.chapter.id,
-                                                        seriesTitle = seriesTitle,
-                                                        originalText = orig,
-                                                        workKey = workKey,
-                                                    )
-                                                    if (cached != null) {
-                                                        val cleanTranslated = formatNovelText(cached, baseUrl)
-                                                        val transBlocks = splitNovelBlocks(cleanTranslated)
-                                                        withContext(Dispatchers.Main) {
-                                                            item.translatedText = cleanTranslated
-                                                            item.translatedBlocks = transBlocks
-                                                        }
-                                                    } else {
-                                                        withContext(Dispatchers.Main) {
-                                                            item.isTranslating = true
-                                                        }
-                                                        try {
-                                                            val translated = NovelTranslator.translate(
-                                                                chapterId = item.chapter.id,
-                                                                text = orig,
-                                                                seriesTitle = seriesTitle,
-                                                                workKey = workKey,
-                                                            )
-                                                            val cleanTranslated = formatNovelText(translated, baseUrl)
-                                                            val transBlocks = splitNovelBlocks(cleanTranslated)
-                                                            withContext(Dispatchers.Main) {
-                                                                item.translatedText = cleanTranslated
-                                                                item.translatedBlocks = transBlocks
-                                                                item.isTranslating = false
-                                                            }
-                                                        } catch (e: CancellationException) {
-                                                            throw e
-                                                        } catch (e: Exception) {
-                                                            withContext(Dispatchers.Main) {
-                                                                item.isTranslating = false
-                                                                toast(e.message ?: "Erro ao traduzir capítulo")
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    // Font / Theme Settings Button
+                                    IconButton(onClick = { showSettingsDialog = true }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.FormatSize,
+                                            contentDescription = stringResource(ATMR.strings.novel_customize_reading),
+                                            tint = uiIconTint,
+                                        )
+                                    }
+
+                                    // Compact Translation Toggle Pill
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                if (isTranslated) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                                } else {
+                                                    uiSubtextColor.copy(alpha = 0.12f)
+                                                },
+                                            )
+                                            .border(
+                                                width = 0.75.dp,
+                                                color = if (isTranslated) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                                } else {
+                                                    novelHairlineBorder
+                                                },
+                                                shape = RoundedCornerShape(50),
+                                            )
+                                            .clickable {
+                                                val firstEntry = renderEntries.getOrNull(lazyListState.firstVisibleItemIndex)
+                                                if (firstEntry is NovelRenderEntry.Block) {
+                                                    val denom = (firstEntry.totalBlocks - 1).coerceAtLeast(1)
+                                                    val ratio = (firstEntry.blockIndex.toFloat() / denom.toFloat()).coerceIn(0f, 1f)
+                                                    pendingRatioRestore = firstEntry.chapterState.chapter.id to ratio
+                                                }
+                                                isTranslated = !isTranslated
+                                                if (isTranslated) {
+                                                    loadedChapters.forEach { item ->
+                                                        if (item.translatedBlocks.isEmpty() && item.originalText != null && !item.isTranslating) {
+                                                            val itemManga = mangaById[item.chapter.mangaId] ?: manga
+                                                            val seriesTitle = itemManga?.title.orEmpty()
+                                                            val workKey = itemManga?.let {
+                                                                eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(it.source, it.id)
+                                                            }.orEmpty()
+                                                            val novelSource = itemManga?.let { sourceManager.get(it.source) as? INovelSource }
+                                                            val baseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
+                                                            val orig = item.originalText!!
+                                                            scope.launch(Dispatchers.IO) {
+                                                                val cached = NovelTranslator.getCached(
+                                                                    chapterId = item.chapter.id,
+                                                                    seriesTitle = seriesTitle,
+                                                                    originalText = orig,
+                                                                    workKey = workKey,
+                                                                )
+                                                                if (cached != null) {
+                                                                    val cleanTranslated = formatNovelText(cached, baseUrl)
+                                                                    val transBlocks = splitNovelBlocks(cleanTranslated)
+                                                                    withContext(Dispatchers.Main) {
+                                                                        item.translatedText = cleanTranslated
+                                                                        item.translatedBlocks = transBlocks
+                                                                    }
+                                                                } else {
+                                                                    withContext(Dispatchers.Main) {
+                                                                        item.isTranslating = true
+                                                                    }
+                                                                    try {
+                                                                        val translated = NovelTranslator.translate(
+                                                                            chapterId = item.chapter.id,
+                                                                            text = orig,
+                                                                            seriesTitle = seriesTitle,
+                                                                            workKey = workKey,
+                                                                        )
+                                                                        val cleanTranslated = formatNovelText(translated, baseUrl)
+                                                                        val transBlocks = splitNovelBlocks(cleanTranslated)
+                                                                        withContext(Dispatchers.Main) {
+                                                                            item.translatedText = cleanTranslated
+                                                                            item.translatedBlocks = transBlocks
+                                                                            item.isTranslating = false
+                                                                        }
+                                                                    } catch (e: CancellationException) {
+                                                                        throw e
+                                                                    } catch (e: Exception) {
+                                                                        withContext(Dispatchers.Main) {
+                                                                            item.isTranslating = false
+                                                                            toast(e.message ?: "Erro ao traduzir capítulo")
+                                                                        }
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                     }
                                                 }
                                             }
-                                        }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Translate,
+                                            contentDescription = stringResource(ATMR.strings.manga_translate),
+                                            tint = if (isTranslated) MaterialTheme.colorScheme.primary else uiSubtextColor,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = if (isTranslated) "PT" else "ORIG",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isTranslated) MaterialTheme.colorScheme.primary else uiSubtextColor,
+                                        )
                                     }
-                                }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Translate,
-                                        contentDescription = stringResource(ATMR.strings.manga_translate),
-                                        tint = if (isTranslated) MaterialTheme.colorScheme.primary else uiSubtextColor,
-                                    )
                                 }
-                                Text(
-                                    text = if (isTranslated) "PT" else "ORIG",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isTranslated) MaterialTheme.colorScheme.primary else uiSubtextColor,
-                                    modifier = Modifier.padding(end = 4.dp),
-                                )
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = uiBgColor,
-                            titleContentColor = uiTextColor,
-                            navigationIconContentColor = uiIconTint,
-                            actionIconContentColor = uiIconTint,
-                        ),
-                    )
+                            HorizontalDivider(
+                                thickness = 0.75.dp,
+                                color = novelHairlineBorder,
+                            )
+                        }
+                    }
                 }
 
-                // Manhwa-style Bottom Bar with Chapter Navigator (Slides in/out on tap)
+                // Floating Liquid Glass Bottom Controls (Matches Manga Reader aesthetic)
                 AnimatedVisibility(
                     visible = menuVisible,
                     enter = slideInVertically { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut(),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 ) {
-                    Surface(
-                        color = uiBgColor,
-                        tonalElevation = 6.dp,
+                    val currentChapter = currentVisibleChapter
+                    val currentIdx = allChapters.indexOfFirst { it.id == currentChapter?.id }
+                    val safeIdx = currentIdx.coerceAtLeast(0)
+                    var sliderValue by remember(safeIdx) { mutableFloatStateOf(safeIdx.toFloat()) }
+
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .navigationBarsPadding(),
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                        // Row 1: Floating Chapter Navigator Pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            val currentChapter = currentVisibleChapter
-                            val currentIdx = allChapters.indexOfFirst { it.id == currentChapter?.id }
-
-                            // Previous / Next chapter buttons row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = uiSurfaceColor,
+                                border = androidx.compose.foundation.BorderStroke(0.75.dp, novelHairlineBorder),
+                                shadowElevation = 6.dp,
                             ) {
                                 IconButton(
                                     onClick = {
@@ -1678,25 +1724,119 @@ class NovelReaderActivity : ComponentActivity() {
                                         }
                                     },
                                     enabled = currentIdx > 0,
+                                    modifier = Modifier.size(44.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.SkipPrevious,
                                         contentDescription = stringResource(MR.strings.action_previous_chapter),
-                                        tint = if (currentIdx > 0) uiIconTint else uiSubtextColor.copy(alpha = 0.4f),
+                                        tint = if (currentIdx > 0) uiIconTint else uiSubtextColor.copy(alpha = 0.35f),
                                     )
                                 }
+                            }
 
-                                Text(
-                                    text = if (allChapters.isNotEmpty() && currentIdx != -1) {
-                                        "${currentIdx + 1} / ${allChapters.size}"
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(28.dp),
+                                color = uiSurfaceColor,
+                                border = androidx.compose.foundation.BorderStroke(0.75.dp, novelHairlineBorder),
+                                shadowElevation = 6.dp,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    val counterText = if (allChapters.isNotEmpty() && currentIdx != -1) {
+                                        val displayed = (sliderValue.toInt().coerceIn(0, allChapters.size - 1)) + 1
+                                        "$displayed / ${allChapters.size}"
                                     } else {
                                         currentChapter?.name ?: ""
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = uiTextColor,
-                                )
+                                    }
+                                    Text(
+                                        text = counterText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = uiTextColor,
+                                        maxLines = 1,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(enabled = allChapters.size > 1) { showJumpChapterDialog = true }
+                                            .background(uiSubtextColor.copy(alpha = 0.12f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
 
+                                    if (allChapters.size > 1) {
+                                        val activeColor = MaterialTheme.colorScheme.primary
+                                        val inactiveColor = uiSubtextColor.copy(alpha = 0.25f)
+                                        val chapterSliderState = androidx.compose.runtime.key(allChapters.size) {
+                                            androidx.compose.material3.rememberSliderState(
+                                                value = sliderValue,
+                                                trackRange = 0f..(allChapters.size - 1).toFloat(),
+                                            ).also { it.value = sliderValue }
+                                        }
+                                        Slider(
+                                            state = chapterSliderState,
+                                            onValueChange = { sliderValue = it },
+                                            onValueChangeFinished = {
+                                                val targetIdx = sliderValue.toInt().coerceIn(0, allChapters.size - 1)
+                                                navigateToChapter(allChapters[targetIdx])
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            thumb = {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(16.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(activeColor)
+                                                        .border(2.dp, uiSurfaceColor, RoundedCornerShape(50)),
+                                                )
+                                            },
+                                            track = { sliderState ->
+                                                val range = sliderState.trackRange
+                                                val span = range.endInclusive - range.start
+                                                val fraction = if (span > 0f) {
+                                                    ((sliderState.value - range.start) / span).coerceIn(0f, 1f)
+                                                } else {
+                                                    0f
+                                                }
+                                                androidx.compose.foundation.Canvas(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(6.dp),
+                                                ) {
+                                                    val cy = size.height / 2f
+                                                    drawLine(
+                                                        color = inactiveColor,
+                                                        start = androidx.compose.ui.geometry.Offset(0f, cy),
+                                                        end = androidx.compose.ui.geometry.Offset(size.width, cy),
+                                                        strokeWidth = size.height,
+                                                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                                    )
+                                                    val activeEnd = size.width * fraction
+                                                    if (activeEnd > 0f) {
+                                                        drawLine(
+                                                            color = activeColor,
+                                                            start = androidx.compose.ui.geometry.Offset(0f, cy),
+                                                            end = androidx.compose.ui.geometry.Offset(activeEnd, cy),
+                                                            strokeWidth = size.height,
+                                                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = uiSurfaceColor,
+                                border = androidx.compose.foundation.BorderStroke(0.75.dp, novelHairlineBorder),
+                                shadowElevation = 6.dp,
+                            ) {
                                 IconButton(
                                     onClick = {
                                         if (currentIdx != -1 && currentIdx + 1 < allChapters.size) {
@@ -1704,56 +1844,42 @@ class NovelReaderActivity : ComponentActivity() {
                                         }
                                     },
                                     enabled = currentIdx != -1 && currentIdx + 1 < allChapters.size,
+                                    modifier = Modifier.size(44.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.SkipNext,
                                         contentDescription = stringResource(MR.strings.action_next_chapter),
-                                        tint = if (currentIdx != -1 && currentIdx + 1 < allChapters.size) uiIconTint else uiSubtextColor.copy(alpha = 0.4f),
+                                        tint = if (currentIdx != -1 && currentIdx + 1 < allChapters.size) {
+                                            uiIconTint
+                                        } else {
+                                            uiSubtextColor.copy(alpha = 0.35f)
+                                        },
                                     )
                                 }
                             }
+                        }
 
-                            // Chapter Scrubbing Slider
-                            if (allChapters.size > 1) {
-                                val safeIdx = currentIdx.coerceAtLeast(0)
-                                var sliderValue by remember(safeIdx) { mutableFloatStateOf(safeIdx.toFloat()) }
-
-                                Slider(
-                                    value = sliderValue,
-                                    onValueChange = { sliderValue = it },
-                                    onValueChangeFinished = {
-                                        val targetIdx = sliderValue.toInt().coerceIn(0, allChapters.size - 1)
-                                        navigateToChapter(allChapters[targetIdx])
-                                    },
-                                    valueRange = 0f..(allChapters.size - 1).toFloat(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = uiSubtextColor.copy(alpha = 0.3f),
-                                    ),
-                                )
-                            }
-
-                            HorizontalDivider(
-                                color = uiSubtextColor.copy(alpha = 0.15f),
-                                modifier = Modifier.padding(vertical = 6.dp),
-                            )
-
-                            // Novel TTS Quick Bar in Bottom Sheet
+                        // Row 2: Floating TTS Glass Pill
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = uiSurfaceColor,
+                            border = androidx.compose.foundation.BorderStroke(0.75.dp, novelHairlineBorder),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 2.dp),
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(50))
                                         .background(uiSubtextColor.copy(alpha = 0.12f))
                                         .clickable { showAudioDialog = true }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
@@ -1773,7 +1899,8 @@ class NovelReaderActivity : ComponentActivity() {
 
                                 Button(
                                     onClick = { toggleTtsPlayback() },
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 ) {
                                     Icon(
                                         imageVector = if (isTtsPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -1790,6 +1917,52 @@ class NovelReaderActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                if (showJumpChapterDialog && allChapters.isNotEmpty()) {
+                    var jumpInput by remember {
+                        val current = allChapters.indexOfFirst { it.id == currentVisibleChapter?.id }
+                        mutableStateOf(((current.coerceAtLeast(0)) + 1).toString())
+                    }
+                    AlertDialog(
+                        onDismissRequest = { showJumpChapterDialog = false },
+                        containerColor = uiSurfaceColor,
+                        titleContentColor = uiTextColor,
+                        textContentColor = uiTextColor,
+                        title = { Text(stringResource(ATMR.strings.novel_jump_to_chapter_title)) },
+                        text = {
+                            androidx.compose.material3.OutlinedTextField(
+                                value = jumpInput,
+                                onValueChange = { raw -> jumpInput = raw.filter { it.isDigit() } },
+                                label = {
+                                    Text(stringResource(ATMR.strings.novel_jump_to_chapter_hint, allChapters.size))
+                                },
+                                singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    val target = jumpInput.toIntOrNull()?.coerceIn(1, allChapters.size)
+                                    if (target != null) {
+                                        navigateToChapter(allChapters[target - 1])
+                                    }
+                                    showJumpChapterDialog = false
+                                },
+                            ) {
+                                Text(stringResource(ATMR.strings.novel_jump_to_chapter_action))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showJumpChapterDialog = false }) {
+                                Text(stringResource(MR.strings.action_cancel), color = uiSubtextColor)
+                            }
+                        },
+                    )
                 }
             }
 

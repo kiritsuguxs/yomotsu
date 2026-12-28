@@ -113,11 +113,12 @@ object SettingsAppearanceScreen : SearchableSettings {
                         tachiyomi.presentation.core.components.material.GlassMode.FULL.name to
                             stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_full),
                     )
+                    val modeLabel = modeEntries[currentMode.name].orEmpty()
                     Preference.PreferenceItem.BasicListPreference(
                         value = currentMode.name,
                         entries = modeEntries,
                         title = stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_title),
-                        subtitle = stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_summary_auto),
+                        subtitle = "$modeLabel • ${stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_summary_auto)}",
                         onValueChanged = { selected ->
                             uiPreferences.glassMode.set(selected)
                             uiPreferences.glassEnabled.set(

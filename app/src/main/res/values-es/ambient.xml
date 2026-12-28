@@ -10,9 +10,9 @@
         <item>Aurora</item>
         <item>Luciérnagas</item>
         <item>Lluvia</item>
-        <item>Estrellas fugaces</item>
+        <item>Meteoros</item>
         <item>Brasas</item>
-        <item>Fuegos artificiales</item>
+        <item>Fuegos</item>
     </string-array>
     <string name="ambient_strength">Intensidad</string>
     <string-array name="ambient_levels">

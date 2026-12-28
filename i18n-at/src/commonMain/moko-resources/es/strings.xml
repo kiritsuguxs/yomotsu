@@ -462,4 +462,7 @@
     <string name="glass_mode_light">Ligero</string>
     <string name="glass_mode_full">Completo</string>
     <string name="glass_mode_summary_auto">Ligero usa tono y borde sin desenfoque (también en tabletas y ahorro de batería)</string>
+    <string name="novel_jump_to_chapter_title">Ir al capítulo</string>
+    <string name="novel_jump_to_chapter_hint">Número de capítulo (1–%1$d)</string>
+    <string name="novel_jump_to_chapter_action">Ir</string>
 </resources>
