@@ -105,8 +105,14 @@ fun ChapterNavigator(
     val isTabletUi = isTabletUi()
     val mainAxisPadding = if (isTabletUi) 24.dp else 8.dp
 
+    val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+        tachiyomi.presentation.core.components.material.GlassMode.OFF
     // Modern glass surface color
-    val backgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f)
+    val backgroundColor = if (useGlass) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
     val buttonColor = IconButtonDefaults.filledIconButtonColors(
         containerColor = backgroundColor,
         disabledContainerColor = backgroundColor.copy(alpha = 0.5f),

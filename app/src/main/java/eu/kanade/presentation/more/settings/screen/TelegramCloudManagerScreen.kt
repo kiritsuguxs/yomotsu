@@ -34,7 +34,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import tachiyomi.presentation.core.components.material.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -128,6 +128,7 @@ class TelegramCloudManagerScreen(
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 SearchToolbar(
                     titleContent = { AppBarTitle(stringResource(MR.strings.telegram_cloud_toolbar_title)) },

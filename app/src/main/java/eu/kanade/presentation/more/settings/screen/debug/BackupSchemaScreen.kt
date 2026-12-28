@@ -38,6 +38,7 @@ class BackupSchemaScreen : Screen() {
         val schema = remember { ProtoBufSchemaGenerator.generateSchemaText(Backup.serializer().descriptor) }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = TITLE,

@@ -37,6 +37,7 @@ fun GlobalSearchScreen(
     onRetrySource: ((Source) -> Unit)? = null,
 ) {
     Scaffold(
+        glassHeader = true,
         topBar = { scrollBehavior ->
             GlobalSearchToolbar(
                 searchQuery = state.searchQuery,

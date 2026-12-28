@@ -69,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -1258,17 +1259,38 @@ class NovelReaderActivity : ComponentActivity() {
                 ReaderTheme.AMOLED -> Color(0xFFDCDCDC)
             }
 
+            val novelUiPrefs = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>() }
+            val novelGlassModePref by novelUiPrefs.glassMode.changes().collectAsState(initial = novelUiPrefs.glassMode.get())
+            val novelLegacyGlass by novelUiPrefs.glassEnabled.changes().collectAsState(initial = novelUiPrefs.glassEnabled.get())
+            val novelEffectiveGlass = tachiyomi.presentation.core.components.material.resolveEffectiveGlassMode(
+                configured = tachiyomi.presentation.core.components.material.GlassMode.fromPreference(
+                    raw = novelGlassModePref,
+                    legacyEnabled = novelLegacyGlass,
+                ),
+                isTablet = eu.kanade.presentation.util.isTabletUi(),
+                isPowerSaving = eu.kanade.presentation.theme.powerSaving(),
+                apiLevel = android.os.Build.VERSION.SDK_INT,
+            )
+            val novelUseGlass = novelEffectiveGlass != tachiyomi.presentation.core.components.material.GlassMode.OFF
             val uiBgColor = when (readerTheme) {
-                ReaderTheme.DEFAULT -> if (isDark) Color(0xF5181818) else Color(0xF8FFFFFF)
-                ReaderTheme.LIGHT -> Color(0xF8FFFFFF)
-                ReaderTheme.SEPIA -> Color(0xF8FBF0D9)
-                ReaderTheme.AMOLED -> Color(0xF8000000)
+                ReaderTheme.DEFAULT -> if (isDark) {
+                    Color(if (novelUseGlass) 0xE6181818 else 0xFF181818)
+                } else {
+                    Color(if (novelUseGlass) 0xEBFFFFFF else 0xFFFFFFFF)
+                }
+                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xEBFFFFFF else 0xFFFFFFFF)
+                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xEBFBF0D9 else 0xFFFBF0D9)
+                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xF0000000 else 0xFF000000)
             }
             val uiSurfaceColor = when (readerTheme) {
-                ReaderTheme.DEFAULT -> if (isDark) Color(0xFF222222) else Color(0xFFFFFFFF)
-                ReaderTheme.LIGHT -> Color(0xFFFFFFFF)
-                ReaderTheme.SEPIA -> Color(0xFFF7EEDB)
-                ReaderTheme.AMOLED -> Color(0xFF161616)
+                ReaderTheme.DEFAULT -> if (isDark) {
+                    Color(if (novelUseGlass) 0xE6222222 else 0xFF222222)
+                } else {
+                    Color(if (novelUseGlass) 0xF0FFFFFF else 0xFFFFFFFF)
+                }
+                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xF0FFFFFF else 0xFFFFFFFF)
+                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF0F7EEDB else 0xFFF7EEDB)
+                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xF2161616 else 0xFF161616)
             }
             val uiTextColor = when (readerTheme) {
                 ReaderTheme.DEFAULT -> if (isDark) Color(0xFFEDEDED) else Color(0xFF1C1B1F)

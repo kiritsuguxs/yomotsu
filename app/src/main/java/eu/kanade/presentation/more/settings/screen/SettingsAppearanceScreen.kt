@@ -98,11 +98,35 @@ object SettingsAppearanceScreen : SearchableSettings {
                         true
                     },
                 ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.glassEnabled,
-                    title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.glass_enabled),
-                    subtitle = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.glass_summary),
-                ),
+                run {
+                    val configuredRaw by uiPreferences.glassMode.collectAsState()
+                    val legacyEnabled by uiPreferences.glassEnabled.collectAsState()
+                    val currentMode = tachiyomi.presentation.core.components.material.GlassMode.fromPreference(
+                        raw = configuredRaw,
+                        legacyEnabled = legacyEnabled,
+                    )
+                    val modeEntries = kotlinx.collections.immutable.persistentMapOf(
+                        tachiyomi.presentation.core.components.material.GlassMode.OFF.name to
+                            stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_off),
+                        tachiyomi.presentation.core.components.material.GlassMode.LIGHT.name to
+                            stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_light),
+                        tachiyomi.presentation.core.components.material.GlassMode.FULL.name to
+                            stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_full),
+                    )
+                    Preference.PreferenceItem.BasicListPreference(
+                        value = currentMode.name,
+                        entries = modeEntries,
+                        title = stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_title),
+                        subtitle = stringResource(tachiyomi.i18n.at.ATMR.strings.glass_mode_summary_auto),
+                        onValueChanged = { selected ->
+                            uiPreferences.glassMode.set(selected)
+                            uiPreferences.glassEnabled.set(
+                                selected != tachiyomi.presentation.core.components.material.GlassMode.OFF.name,
+                            )
+                            true
+                        },
+                    )
+                },
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.profileEffects,
                     title = androidx.compose.ui.res.stringResource(eu.kanade.tachiyomi.R.string.profile_motion_enabled),

@@ -17,6 +17,8 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -34,11 +36,30 @@ fun NavigationRail(
     windowInsets: WindowInsets = NavigationRailDefaults.windowInsets,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val glassMode = LocalGlassMode.current
+    val useGlass = glassMode != GlassMode.OFF || LocalGlassEnabled.current
+    val effectiveContainerColor = if (useGlass && containerColor == NavigationRailDefaults.ContainerColor) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+    } else {
+        containerColor
+    }
     androidx.compose.material3.Surface(
-        color = containerColor,
+        color = effectiveContainerColor,
         contentColor = contentColor,
-        modifier = modifier,
-        tonalElevation = 3.dp,
+        modifier = if (useGlass) {
+            modifier.drawWithContent {
+                drawContent()
+                drawLine(
+                    color = Color.Gray.copy(alpha = 0.2f),
+                    start = Offset(size.width - 0.5.dp.toPx(), 0f),
+                    end = Offset(size.width - 0.5.dp.toPx(), size.height),
+                    strokeWidth = 0.75.dp.toPx(),
+                )
+            }
+        } else {
+            modifier
+        },
+        tonalElevation = if (useGlass) 0.dp else 3.dp,
     ) {
         Column(
             Modifier

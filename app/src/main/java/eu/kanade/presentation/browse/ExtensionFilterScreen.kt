@@ -27,6 +27,7 @@ fun ExtensionFilterScreen(
     titleRes: dev.icerock.moko.resources.StringResource = MR.strings.label_extensions,
 ) {
     Scaffold(
+            glassHeader = true,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(titleRes),

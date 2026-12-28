@@ -55,6 +55,7 @@ class AppLanguageScreen : Screen() {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.pref_app_language),

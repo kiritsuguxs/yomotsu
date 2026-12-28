@@ -60,6 +60,7 @@ fun UpcomingScreenContent(
         }
     }
     Scaffold(
+            glassHeader = true,
         topBar = {
             UpcomingToolbar(
                 hasFilters = hasActiveFilters,

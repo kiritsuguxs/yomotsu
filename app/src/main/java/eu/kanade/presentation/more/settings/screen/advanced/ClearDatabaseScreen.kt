@@ -132,6 +132,7 @@ class ClearDatabaseScreen : Screen() {
                 }
 
                 Scaffold(
+            glassHeader = true,
                     topBar = { scrollBehavior ->
                         AppBar(
                             title = stringResource(MR.strings.pref_clear_database),

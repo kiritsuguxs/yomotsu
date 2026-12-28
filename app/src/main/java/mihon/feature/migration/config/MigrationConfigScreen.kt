@@ -114,6 +114,7 @@ class MigrationConfigScreen(private val mangaIds: Collection<Long>) : Screen() {
 
         val lazyListState = rememberLazyListState()
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = null,

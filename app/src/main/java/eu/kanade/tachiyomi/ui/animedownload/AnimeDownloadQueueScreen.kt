@@ -106,6 +106,7 @@ object AnimeDownloadQueueScreen : Screen() {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     titleContent = {

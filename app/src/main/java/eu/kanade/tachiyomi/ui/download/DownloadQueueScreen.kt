@@ -96,6 +96,7 @@ object DownloadQueueScreen : Screen() {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     titleContent = {

@@ -177,8 +177,20 @@ fun PlayerSheet(
                         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            color = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+            border = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+            } else {
+                BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+            },
             tonalElevation = tonalElevation,
             content = {
                 BackHandler(

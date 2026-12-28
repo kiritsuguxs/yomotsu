@@ -54,10 +54,16 @@ fun TabbedDialog(
 
         Column {
             Row {
+                val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                    tachiyomi.presentation.core.components.material.GlassMode.OFF
                 PrimaryTabRow(
                     modifier = Modifier.weight(1f),
                     selectedTabIndex = pagerState.currentPage,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = if (useGlass) {
+                        androidx.compose.ui.graphics.Color.Transparent
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
                 ) {
                     tabTitles.fastForEachIndexed { index, tab ->
                         Tab(

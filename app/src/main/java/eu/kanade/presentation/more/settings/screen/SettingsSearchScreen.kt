@@ -88,6 +88,7 @@ class SettingsSearchScreen : Screen() {
 
         val textFieldState = rememberTextFieldState()
         Scaffold(
+            glassHeader = true,
             topBar = {
                 Column {
                     TopAppBar(

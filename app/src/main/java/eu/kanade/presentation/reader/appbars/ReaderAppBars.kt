@@ -83,8 +83,18 @@ fun ReaderAppBars(
     onToggleAutoScroll: () -> Unit,
     onClickSettings: () -> Unit,
 ) {
-    val glassBackgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.94f)
-    val neonBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
+    val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
+    val glassBackgroundColor = if (useGlass) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.90f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    }
+    val neonBorderColor = if (useGlass) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
 
     Column(modifier = Modifier.fillMaxHeight()) {
         AnimatedVisibility(
@@ -96,7 +106,7 @@ fun ReaderAppBars(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(
-                        width = 0.5.dp,
+                        width = if (useGlass) 0.75.dp else 0.5.dp,
                         color = neonBorderColor,
                     ),
                 color = glassBackgroundColor,

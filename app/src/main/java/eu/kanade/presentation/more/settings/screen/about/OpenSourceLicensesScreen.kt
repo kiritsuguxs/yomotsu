@@ -22,6 +22,7 @@ class OpenSourceLicensesScreen : Screen() {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         Scaffold(
+            glassHeader = true,
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.licenses),

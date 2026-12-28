@@ -31,6 +31,7 @@ fun SourcesFilterScreen(
     onClickSource: (Source) -> Unit,
 ) {
     Scaffold(
+            glassHeader = true,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.label_sources) + " · " + when (state.media) {

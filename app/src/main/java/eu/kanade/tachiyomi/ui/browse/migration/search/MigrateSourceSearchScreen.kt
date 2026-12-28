@@ -72,6 +72,7 @@ data class MigrateSourceSearchScreen(
         val snackbarHostState = remember { SnackbarHostState() }
 
         Scaffold(
+            glassHeader = true,
             topBar = { scrollBehavior ->
                 SearchToolbar(
                     searchQuery = state.toolbarQuery ?: "",

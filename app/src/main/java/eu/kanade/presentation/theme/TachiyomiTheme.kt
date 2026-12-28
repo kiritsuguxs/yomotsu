@@ -5,9 +5,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import tachiyomi.presentation.core.util.collectAsState
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.DynamicScheme
@@ -48,11 +50,13 @@ fun TachiyomiTheme(
     content: @Composable () -> Unit,
 ) {
     val uiPreferences = Injekt.get<UiPreferences>()
-    BaseTachiyomiTheme(
-        appTheme = appTheme ?: uiPreferences.appTheme.get(),
-        isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
-        content = content,
-    )
+    ProvideGlassMode(uiPreferences = uiPreferences) {
+        BaseTachiyomiTheme(
+            appTheme = appTheme ?: uiPreferences.appTheme.get(),
+            isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
+            content = content,
+        )
+    }
 }
 
 /** Theme with dynamic seed color extracted from entry cover */
@@ -68,26 +72,53 @@ fun TachiyomiTheme(
     val isDark = isSystemInDarkTheme()
     val isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get()
 
-    if (seedColor != null && themeCoverBased) {
-        val colorScheme = remember(seedColor, isDark, isAmoled) {
-            DynamicScheme(
-                seedColor = seedColor,
-                isDark = isDark,
-                specVersion = ColorSpec.SpecVersion.SPEC_2025,
-                style = PaletteStyle.Fidelity,
-            ).toColorScheme(isAmoled = isAmoled)
+    ProvideGlassMode(uiPreferences = uiPreferences) {
+        if (seedColor != null && themeCoverBased) {
+            val colorScheme = remember(seedColor, isDark, isAmoled) {
+                DynamicScheme(
+                    seedColor = seedColor,
+                    isDark = isDark,
+                    specVersion = ColorSpec.SpecVersion.SPEC_2025,
+                    style = PaletteStyle.Fidelity,
+                ).toColorScheme(isAmoled = isAmoled)
+            }
+            MaterialExpressiveTheme(
+                colorScheme = colorScheme,
+                content = content,
+            )
+        } else {
+            BaseTachiyomiTheme(
+                appTheme = appTheme ?: uiPreferences.appTheme.get(),
+                isAmoled = isAmoled,
+                content = content,
+            )
         }
-        MaterialExpressiveTheme(
-            colorScheme = colorScheme,
-            content = content,
-        )
-    } else {
-        BaseTachiyomiTheme(
-            appTheme = appTheme ?: uiPreferences.appTheme.get(),
-            isAmoled = isAmoled,
-            content = content,
-        )
     }
+}
+
+@Composable
+internal fun ProvideGlassMode(
+    uiPreferences: UiPreferences = remember { Injekt.get() },
+    content: @Composable () -> Unit,
+) {
+    val glassModePref by uiPreferences.glassMode.collectAsState()
+    val legacyEnabled by uiPreferences.glassEnabled.collectAsState()
+    val configured = tachiyomi.presentation.core.components.material.GlassMode.fromPreference(
+        raw = glassModePref,
+        legacyEnabled = legacyEnabled,
+    )
+    val effective = tachiyomi.presentation.core.components.material.resolveEffectiveGlassMode(
+        configured = configured,
+        isTablet = eu.kanade.presentation.util.isTabletUi(),
+        isPowerSaving = powerSaving(),
+        apiLevel = android.os.Build.VERSION.SDK_INT,
+    )
+    androidx.compose.runtime.CompositionLocalProvider(
+        tachiyomi.presentation.core.components.material.LocalGlassMode provides effective,
+        tachiyomi.presentation.core.components.material.LocalGlassEnabled provides
+            (effective != tachiyomi.presentation.core.components.material.GlassMode.OFF),
+        content = content,
+    )
 }
 
 @Composable

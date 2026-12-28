@@ -28,7 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import tachiyomi.presentation.core.components.material.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -116,6 +116,7 @@ class TranslationGlossaryScreen(
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 TopAppBar(
                     title = { Text(stringResource(ATMR.strings.translation_glossary_title)) },

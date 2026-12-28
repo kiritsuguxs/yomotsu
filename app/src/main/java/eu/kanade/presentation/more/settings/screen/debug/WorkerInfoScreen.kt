@@ -65,6 +65,7 @@ class WorkerInfoScreen : Screen() {
         val running by viewModel.running.collectAsState()
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = TITLE,

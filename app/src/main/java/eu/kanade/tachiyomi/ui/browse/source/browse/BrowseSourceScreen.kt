@@ -137,6 +137,7 @@ data class BrowseSourceScreen(
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 Column(
                     modifier = Modifier

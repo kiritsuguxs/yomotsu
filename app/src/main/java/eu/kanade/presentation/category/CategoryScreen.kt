@@ -40,6 +40,7 @@ fun CategoryScreen(
 ) {
     val lazyListState = rememberLazyListState()
     Scaffold(
+            glassHeader = true,
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.action_edit_categories),

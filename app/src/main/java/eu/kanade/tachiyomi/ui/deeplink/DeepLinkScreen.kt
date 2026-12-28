@@ -39,6 +39,8 @@ class DeepLinkScreen(
         )
         val state by viewModel.state.collectAsState()
         Scaffold(
+            glassHeader = true,
+            contentBehindHeader = false,
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.action_search_hint),

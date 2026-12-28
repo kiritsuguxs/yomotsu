@@ -90,6 +90,7 @@ object AboutScreen : Screen() {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.pref_category_about),

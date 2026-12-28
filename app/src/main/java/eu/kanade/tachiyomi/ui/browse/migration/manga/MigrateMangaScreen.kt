@@ -69,6 +69,7 @@ data class MigrateMangaScreen(
         val lazyListState = rememberLazyListState()
 
         Scaffold(
+            glassHeader = true,
             topBar = { scrollBehavior ->
                 AppBar(
                     title = state.source!!.name,

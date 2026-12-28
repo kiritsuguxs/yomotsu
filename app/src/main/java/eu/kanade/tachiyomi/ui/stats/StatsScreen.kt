@@ -25,6 +25,7 @@ class StatsScreen : Screen() {
         val state by viewModel.state.collectAsState()
 
         Scaffold(
+            glassHeader = true,
             topBar = { scrollBehavior ->
                 AppBar(
                     title = stringResource(MR.strings.label_stats),

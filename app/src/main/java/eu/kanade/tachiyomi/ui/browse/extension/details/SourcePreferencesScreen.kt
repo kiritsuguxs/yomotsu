@@ -57,6 +57,7 @@ class SourcePreferencesScreen(val sourceId: Long) : Screen() {
         val navigator = LocalNavigator.currentOrThrow
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = Injekt.get<SourceManager>().getOrStub(sourceId).toString(),

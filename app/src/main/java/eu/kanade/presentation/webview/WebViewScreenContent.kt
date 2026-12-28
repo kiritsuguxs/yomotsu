@@ -225,6 +225,8 @@ fun WebViewScreenContent(
     BackHandler(windowStack.size > 1, popState)
 
     Scaffold(
+            glassHeader = true,
+            contentBehindHeader = false,
         topBar = {
             Box {
                 Column {

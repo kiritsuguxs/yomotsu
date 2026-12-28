@@ -7,6 +7,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -400,15 +401,29 @@ private fun ContinueReadingButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+        tachiyomi.presentation.core.components.material.GlassMode.OFF
     Box(modifier = modifier) {
         FilledIconButton(
             onClick = onClick,
             shape = MaterialTheme.shapes.small,
             colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (useGlass) 0.88f else 0.9f),
                 contentColor = contentColorFor(MaterialTheme.colorScheme.primaryContainer),
             ),
-            modifier = Modifier.size(size),
+            modifier = Modifier
+                .size(size)
+                .then(
+                    if (useGlass) {
+                        Modifier.border(
+                            width = 0.75.dp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.28f),
+                            shape = MaterialTheme.shapes.small,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             Icon(
                 imageVector = Icons.Filled.PlayArrow,

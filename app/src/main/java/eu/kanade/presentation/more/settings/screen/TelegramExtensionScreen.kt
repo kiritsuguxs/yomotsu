@@ -60,12 +60,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
+import tachiyomi.presentation.core.components.material.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -232,8 +233,17 @@ class TelegramExtensionScreen : Screen() {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 TopAppBar(
+                    colors = if (tachiyomi.presentation.core.components.material.LocalGlassHeader.current) {
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                    } else {
+                        TopAppBarDefaults.topAppBarColors()
+                    },
                     title = { Text(stringResource(MR.strings.tg_ext_title)) },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {

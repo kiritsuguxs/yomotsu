@@ -70,6 +70,7 @@ class CreateBackupScreen : Screen() {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.pref_create_backup),

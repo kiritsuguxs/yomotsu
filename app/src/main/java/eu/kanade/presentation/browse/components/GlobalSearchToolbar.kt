@@ -47,7 +47,14 @@ fun GlobalSearchToolbar(
     onToggleResults: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
+    val isGlassHeader = tachiyomi.presentation.core.components.material.LocalGlassHeader.current
+    Column(
+        modifier = if (isGlassHeader) {
+            Modifier
+        } else {
+            Modifier.background(MaterialTheme.colorScheme.surface)
+        },
+    ) {
         Box {
             SearchToolbar(
                 searchQuery = searchQuery,

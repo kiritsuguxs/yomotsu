@@ -23,9 +23,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import tachiyomi.presentation.core.components.material.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -122,8 +123,17 @@ object SettingsOcrModelsScreen : Screen {
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 TopAppBar(
+                    colors = if (tachiyomi.presentation.core.components.material.LocalGlassHeader.current) {
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                    } else {
+                        TopAppBarDefaults.topAppBarColors()
+                    },
                     title = { Text(stringResource(ATMR.strings.ocr_models_title)) },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
@@ -461,8 +471,17 @@ object SettingsTextCleanupModelsScreen : Screen {
         val cleanupPacks = packs.filter { it.id in CLEANUP_MODEL_PACK_IDS }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 TopAppBar(
+                    colors = if (tachiyomi.presentation.core.components.material.LocalGlassHeader.current) {
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                    } else {
+                        TopAppBarDefaults.topAppBarColors()
+                    },
                     title = { Text(stringResource(ATMR.strings.text_cleanup_models_title)) },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {

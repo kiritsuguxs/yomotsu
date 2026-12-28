@@ -81,6 +81,7 @@ object PlayerSettingsMainScreen : Screen() {
         val topBarState = rememberTopAppBarState()
 
         Scaffold(
+            glassHeader = true,
             topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
             topBar = { scrollBehavior ->
                 AppBar(

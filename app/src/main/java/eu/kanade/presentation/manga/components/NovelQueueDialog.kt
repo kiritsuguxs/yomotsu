@@ -51,8 +51,15 @@ internal fun NovelQueueDialog(
     val running = remember(chapters, active, pending) {
         chapters.count { it.chapter.id in active || it.chapter.id in pending }
     }
+    val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+        tachiyomi.presentation.core.components.material.GlassMode.OFF
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = if (useGlass) {
+            androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+        } else {
+            androidx.compose.material3.AlertDialogDefaults.containerColor
+        },
         title = { Text(stringResource(R.string.novel_dl_queue)) },
         text = {
             LazyColumn(

@@ -94,10 +94,24 @@ fun MangaBottomActionMenu(
             fadeOut(animationSpec = tween(150)),
     ) {
         val scope = rememberCoroutineScope()
+        val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+            tachiyomi.presentation.core.components.material.GlassMode.OFF
         Surface(
             modifier = modifier,
             shape = MaterialTheme.shapes.large.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = if (useGlass) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            border = if (useGlass) {
+                androidx.compose.foundation.BorderStroke(
+                    0.75.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                )
+            } else {
+                null
+            },
         ) {
             val haptic = LocalHapticFeedback.current
             val confirm = remember { mutableStateListOf(false, false, false, false, false, false, false, false, false) }
@@ -277,10 +291,24 @@ fun LibraryBottomActionMenu(
             fadeOut(animationSpec = tween(150)),
     ) {
         val scope = rememberCoroutineScope()
+        val useGlass = tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+            tachiyomi.presentation.core.components.material.GlassMode.OFF
         Surface(
             modifier = modifier,
             shape = MaterialTheme.shapes.large.copy(bottomEnd = ZeroCornerSize, bottomStart = ZeroCornerSize),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = if (useGlass) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            border = if (useGlass) {
+                androidx.compose.foundation.BorderStroke(
+                    0.75.dp,
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                )
+            } else {
+                null
+            },
         ) {
             val haptic = LocalHapticFeedback.current
             val confirm = remember { mutableStateListOf(false, false, false, false, false, false, false, false) }

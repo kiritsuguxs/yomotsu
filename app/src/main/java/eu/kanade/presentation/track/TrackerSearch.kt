@@ -106,6 +106,7 @@ fun TrackerSearch(
     }
 
     Scaffold(
+            glassHeader = true,
         topBar = {
             Column {
                 TopAppBar(

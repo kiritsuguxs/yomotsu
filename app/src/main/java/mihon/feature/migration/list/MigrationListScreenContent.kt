@@ -79,6 +79,7 @@ fun MigrationListScreenContent(
     openMigrationDialog: (Boolean) -> Unit,
 ) {
     Scaffold(
+            glassHeader = true,
         topBar = { scrollBehavior ->
             AppBar(
                 title = if (items.isNotEmpty()) {

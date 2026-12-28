@@ -133,9 +133,10 @@ fun Scaffold(
     // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
     val backdrop = LocalScreenBackdrop.current
-    val frosted = glassHeader && LocalGlassEnabled.current
+    val glassMode = LocalGlassMode.current
+    val frosted = glassHeader && (glassMode != GlassMode.OFF || LocalGlassEnabled.current)
     // Library and browse reserve space above their content. Avoid capturing an empty strip.
-    val layer = if (frosted && contentBehindHeader && Build.VERSION.SDK_INT >= 31) {
+    val layer = if (frosted && glassMode == GlassMode.FULL && contentBehindHeader && Build.VERSION.SDK_INT >= 31) {
         rememberGraphicsLayer()
     } else null
     androidx.compose.material3.Surface(
@@ -170,14 +171,21 @@ fun Scaffold(
                         if (frosted) {
                             val tint = Brush.linearGradient(
                                 listOf(
-                                    colors.onSurface.copy(alpha = .09f),
-                                    colors.primary.copy(alpha = .055f),
-                                    colors.onSurface.copy(alpha = .025f),
+                                    colors.onSurface.copy(alpha = if (layer == null) .055f else .09f),
+                                    colors.primary.copy(alpha = if (layer == null) .04f else .055f),
+                                    colors.onSurface.copy(alpha = .02f),
                                 ),
                             )
+                            val dividerColor = colors.onSurface.copy(alpha = if (layer == null) .10f else .14f)
                             Canvas(frost.matchParentSize()) {
-                                drawRect(colors.surface.copy(alpha = if (layer == null) .95f else .72f))
+                                drawRect(colors.surface.copy(alpha = if (layer == null) .92f else .72f))
                                 drawRect(tint)
+                                drawLine(
+                                    color = dividerColor,
+                                    start = androidx.compose.ui.geometry.Offset(0f, size.height - 0.5.dp.toPx()),
+                                    end = androidx.compose.ui.geometry.Offset(size.width, size.height - 0.5.dp.toPx()),
+                                    strokeWidth = 0.75.dp.toPx(),
+                                )
                             }
                         }
                         CompositionLocalProvider(LocalGlassHeader provides frosted) {

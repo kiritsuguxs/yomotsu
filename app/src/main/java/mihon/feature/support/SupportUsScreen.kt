@@ -13,7 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import tachiyomi.presentation.core.components.material.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -45,6 +45,7 @@ class SupportUsScreen : Screen() {
         val uriHandler = LocalUriHandler.current
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.label_support_us),

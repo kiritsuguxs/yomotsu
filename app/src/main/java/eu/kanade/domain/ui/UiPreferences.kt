@@ -46,6 +46,14 @@ class UiPreferences(
 
     val profileEffects = preferenceStore.getBoolean("profile_effects", true)
     val glassEnabled = preferenceStore.getBoolean("glass_enabled", true)
+    val glassMode = preferenceStore.getString("glass_mode", "")
+
+    fun resolvedGlassMode(): tachiyomi.presentation.core.components.material.GlassMode {
+        return tachiyomi.presentation.core.components.material.GlassMode.fromPreference(
+            raw = glassMode.get(),
+            legacyEnabled = glassEnabled.get(),
+        )
+    }
     val ambientEffect = preferenceStore.getInt("ambient_effect", 0)
     val ambientIntensity = preferenceStore.getInt("ambient_intensity", 2)
 

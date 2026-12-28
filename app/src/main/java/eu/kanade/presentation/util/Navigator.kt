@@ -73,7 +73,6 @@ fun ScreenTransition(
     modifier: Modifier = Modifier,
     content: ScreenTransitionContent = { it.Content() },
 ) {
-    val glass = androidx.compose.runtime.remember { Injekt.get<UiPreferences>() }.glassEnabled.collectAsState()
     SharedTransitionLayout(modifier = modifier) {
         val shared = this
         AnimatedContent(
@@ -85,7 +84,6 @@ fun ScreenTransition(
             navigator.saveableState("transition", screen) {
                 CompositionLocalProvider(
                     LocalCoverMotion provides CoverMotion(shared, visibility),
-                    LocalGlassEnabled provides glass.value,
                 ) {
                     if (screen == HomeScreen) content(screen) else WithEffects { content(screen) }
                 }

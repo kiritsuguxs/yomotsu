@@ -61,6 +61,7 @@ class RestoreBackupScreen(
         val state by viewModel.state.collectAsState()
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 AppBar(
                     title = stringResource(MR.strings.pref_restore_backup),

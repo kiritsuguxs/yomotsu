@@ -20,6 +20,8 @@ fun MangaNotesScreen(
     onUpdate: (String) -> Unit,
 ) {
     Scaffold(
+            glassHeader = true,
+            contentBehindHeader = false,
         topBar = { topBarScrollBehavior ->
             AppBar(
                 titleContent = {

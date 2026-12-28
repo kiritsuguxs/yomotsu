@@ -19,10 +19,11 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import tachiyomi.presentation.core.components.material.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,8 +83,17 @@ class TelegramHelpScreen(
         }
 
         Scaffold(
+            glassHeader = true,
             topBar = {
                 TopAppBar(
+                    colors = if (tachiyomi.presentation.core.components.material.LocalGlassHeader.current) {
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                    } else {
+                        TopAppBarDefaults.topAppBarColors()
+                    },
                     title = { Text(stringResource(MR.strings.tg_help_title)) },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {

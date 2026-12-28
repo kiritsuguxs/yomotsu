@@ -189,6 +189,13 @@ fun UserProfileScreen(
 
     if (showNameDialog) {
         AlertDialog(
+            containerColor = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+            } else {
+                androidx.compose.material3.AlertDialogDefaults.containerColor
+            },
             onDismissRequest = { showNameDialog = false },
             title = { Text(stringResource(MR.strings.profile_change_hunter_name)) },
             text = {
@@ -218,6 +225,13 @@ fun UserProfileScreen(
         val isPt = Locale.getDefault().language.startsWith("pt")
 
         AlertDialog(
+            containerColor = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+            } else {
+                androidx.compose.material3.AlertDialogDefaults.containerColor
+            },
             onDismissRequest = { showTitleDialog = false },
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -418,6 +432,13 @@ fun UserProfileScreen(
     // DIÁLOGO SELETOR DE AVATAR ESTILO CRUNCHYROLL
     if (showAvatarDialog) {
         AlertDialog(
+            containerColor = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+            } else {
+                androidx.compose.material3.AlertDialogDefaults.containerColor
+            },
             onDismissRequest = { showAvatarDialog = false },
             title = { Text(stringResource(MR.strings.profile_dialog_choose_avatar)) },
             text = {
@@ -519,6 +540,13 @@ fun UserProfileScreen(
         val isPt = Locale.getDefault().language.startsWith("pt")
 
         AlertDialog(
+            containerColor = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+            } else {
+                androidx.compose.material3.AlertDialogDefaults.containerColor
+            },
             onDismissRequest = { showBorderDialog = false },
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -769,6 +797,13 @@ fun UserProfileScreen(
     // DIÁLOGO SELETOR DE BANNER
     if (showBannerDialog) {
         AlertDialog(
+            containerColor = if (tachiyomi.presentation.core.components.material.LocalGlassMode.current !=
+                tachiyomi.presentation.core.components.material.GlassMode.OFF
+            ) {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+            } else {
+                androidx.compose.material3.AlertDialogDefaults.containerColor
+            },
             onDismissRequest = { showBannerDialog = false },
             title = { Text(stringResource(MR.strings.profile_dialog_choose_banner)) },
             text = {
@@ -890,23 +925,27 @@ fun UserProfileScreen(
     val pending = remember(events) { events.trophies.toMutableSet() }
     CompositionLocalProvider(LocalProfileClock provides clock) {
         Scaffold(
+            glassHeader = true,
             topBar = {
                 TopAppBar(
                     title = { Text(stringResource(MR.strings.label_yomotsu_profile)) },
                     navigationIcon = {
                         IconButton(onClick = navigateUp) { Icon(Icons.Outlined.ArrowBack, contentDescription = stringResource(MR.strings.action_bar_up_description)) }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    )
                 )
             }
         ) { contentPadding ->
             LazyColumn(
                 state = profileList,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding)
-                    .background(MaterialTheme.colorScheme.background),
-                contentPadding = PaddingValues(bottom = 32.dp)
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 32.dp,
+                )
             ) {
                 // BANNER E AVATAR
                 item {

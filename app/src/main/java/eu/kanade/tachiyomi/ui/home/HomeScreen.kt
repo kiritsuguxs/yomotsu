@@ -124,8 +124,10 @@ object HomeScreen : Screen() {
         ) { tabNavigator ->
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
-                val useGlass = tachiyomi.presentation.core.components.material.LocalGlassEnabled.current
-                val glass = useGlass && Build.VERSION.SDK_INT >= 31 && !isTabletUi()
+                val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
+                val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
+                val glass = glassMode == tachiyomi.presentation.core.components.material.GlassMode.FULL &&
+                    Build.VERSION.SDK_INT >= 31 && !isTabletUi()
                 val layer = if (glass) rememberGraphicsLayer() else null
                 var origin by remember { mutableStateOf(Offset.Zero) }
                 Scaffold(

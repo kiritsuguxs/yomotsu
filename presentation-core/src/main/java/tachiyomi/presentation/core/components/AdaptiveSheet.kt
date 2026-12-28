@@ -84,6 +84,8 @@ fun AdaptiveSheet(
                 .alpha(alpha),
             contentAlignment = Alignment.Center,
         ) {
+            val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
+            val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
             Surface(
                 modifier = Modifier
                     .requiredWidthIn(max = 460.dp)
@@ -96,7 +98,19 @@ fun AdaptiveSheet(
                     .padding(vertical = 16.dp)
                     .then(modifier),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (useGlass) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                border = if (useGlass) {
+                    androidx.compose.foundation.BorderStroke(
+                        0.75.dp,
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                    )
+                } else {
+                    null
+                },
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && remember { derivedStateOf { alpha > 0f } }.value,
@@ -141,6 +155,8 @@ fun AdaptiveSheet(
                 },
             contentAlignment = Alignment.BottomCenter,
         ) {
+            val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
+            val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
             Surface(
                 modifier = Modifier
                     .widthIn(max = 460.dp)
@@ -181,7 +197,19 @@ fun AdaptiveSheet(
                     .navigationBarsPadding()
                     .statusBarsPadding(),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (useGlass) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                border = if (useGlass) {
+                    androidx.compose.foundation.BorderStroke(
+                        0.75.dp,
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                    )
+                } else {
+                    null
+                },
                 content = {
                     BackHandler(
                         enabled = enableImplicitDismiss && anchoredDraggableState.targetValue == 0,
