@@ -136,6 +136,7 @@ fun UserProfileScreen(
     trackerNames: String = "",
     totalReadDurationMs: Long = 0L,
     totalWatchDurationMs: Long = 0L,
+    hasUnmeasuredWatchHistory: Boolean = false,
     unlockedAchievements: List<YomotsuAchievement>,
     lockedAchievements: List<YomotsuAchievement>,
     achievementStats: AchievementStats = AchievementStats(),
@@ -1130,7 +1131,11 @@ fun UserProfileScreen(
                                 icon = Icons.Outlined.Timer,
                                 value = totalWatchDurationMs.milliseconds.toDurationString(context, fallback = "0m"),
                                 label = stringResource(MR.strings.profile_stat_time_watched),
-                                subtitle = stringResource(MR.strings.profile_stat_time_watched_sub),
+                                subtitle = if (hasUnmeasuredWatchHistory) {
+                                    stringResource(ATMR.strings.profile_watch_duration_unmeasured_note)
+                                } else {
+                                    stringResource(MR.strings.profile_stat_time_watched_sub)
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1393,8 +1398,9 @@ fun AchievementItem(achievement: YomotsuAchievement, isUnlocked: Boolean, stats:
 
     val localizedName = getLocalizedAchievementName(achievement)
     val localizedDesc = getLocalizedAchievementDesc(achievement)
-    val (currentProgress, targetProgress) = achievement.progress(stats)
-    val progressFraction = currentProgress.toFloat() / targetProgress.coerceAtLeast(1)
+    val (rawCurrentProgress, targetProgress) = achievement.progress(stats)
+    val currentProgress = if (isUnlocked) targetProgress else rawCurrentProgress
+    val progressFraction = if (isUnlocked) 1f else currentProgress.toFloat() / targetProgress.coerceAtLeast(1)
 
     val reveal = if (fresh) entryFraction() else null
     val modifier = Modifier.fillMaxWidth().then(if (reveal == null) Modifier else Modifier.graphicsLayer {

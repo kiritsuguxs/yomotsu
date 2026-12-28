@@ -1,5 +1,7 @@
 package eu.kanade.translation.recognizer
 
+import tachiyomi.core.common.i18n.stringResource
+
 import android.content.Context
 import eu.kanade.translation.detection.AotInpaintService
 import eu.kanade.translation.detection.DbnetModelAsset
@@ -62,8 +64,8 @@ class OcrModelManager(private val context: Context) {
 
     private data class PackSpec(
         val id: String,
-        val title: String,
-        val subtitle: String,
+        val titleRes: dev.icerock.moko.resources.StringResource,
+        val subtitleRes: dev.icerock.moko.resources.StringResource,
         val relativeDir: String,
         val assets: List<DbnetModelAsset>,
         val bundled: Boolean,
@@ -73,8 +75,8 @@ class OcrModelManager(private val context: Context) {
     private val specs = listOf(
         PackSpec(
             id = PACK_PPOCR_BUNDLED,
-            title = "PaddleOCR PP-OCRv6 (Embutido)",
-            subtitle = "Detector + Reconhecimento ONNX (EN/PT/ES/JA/ZH) incluído no APK • Apache-2.0",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_bundled_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_bundled_subtitle,
             relativeDir = "assets/models",
             assets = emptyList(),
             bundled = true,
@@ -82,8 +84,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_PPOCR_KO_V5,
-            title = "PaddleOCR Coreano PP-OCRv5 Mobile",
-            subtitle = "Reconhecedor Hangul/EN dedicado para Manhwas e Webtoons (~13,4 MB, Apache-2.0, ARM64 + x86_64)",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_ko_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_ko_subtitle,
             relativeDir = "models/paddle/korean",
             assets = KOREAN_PPOCRV5_ASSETS,
             bundled = false,
@@ -91,8 +93,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_PPOCR_MEDIUM_V6,
-            title = "PaddleOCR PP-OCRv6 Medium",
-            subtitle = "Maior precisão para EN/JA/ZH; pacote opcional (~139 MB). Selecione nas preferências de OCR.",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_medium_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_medium_subtitle,
             relativeDir = PADDLE_MEDIUM_RELATIVE_DIR,
             assets = PADDLE_MEDIUM_ASSETS,
             bundled = false,
@@ -100,8 +102,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_BABERU,
-            title = "Baberu OCR (balões)",
-            subtitle = "Especialista em balões EN/JA/ZH (~122 MB); usa Paddle para localizar o texto.",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_baberu_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_baberu_subtitle,
             relativeDir = BABERU_RELATIVE_DIR,
             assets = BABERU_ASSETS,
             bundled = false,
@@ -109,8 +111,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_MANGA_OCR_JP,
-            title = "Manga-OCR Mobile (Especialista Japonês)",
-            subtitle = "Resgate offline para japonês vertical, furigana e fontes estilizadas (~64,7 MB, Apache-2.0)",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_manga_ocr_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_manga_ocr_subtitle,
             relativeDir = MANGA_OCR_RELATIVE_DIR,
             assets = MANGA_OCR_MOBILE_ASSETS,
             bundled = false,
@@ -118,8 +120,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_DBNET_V3,
-            title = "DBNet Native v3 (ARM64)",
-            subtitle = "Detector NCNN nativo para layouts angulados (~153 MB, SHA-256 verificado)",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_dbnet_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_dbnet_subtitle,
             relativeDir = "models/dbnet-v3",
             assets = DbnetModelStore.ASSETS,
             bundled = false,
@@ -127,8 +129,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_BUBBLE_POP,
-            title = "BubblePop (detecção de balões)",
-            subtitle = "Segmentação offline de balões para refinar a máscara de remoção com AOT-GAN (~3,8 MB, Apache-2.0)",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_bubble_pop_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_bubble_pop_subtitle,
             relativeDir = BUBBLE_POP_RELATIVE_DIR,
             assets = BUBBLE_POP_ASSETS,
             bundled = false,
@@ -136,8 +138,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_YOLO_BUBBLE,
-            title = "YOLO11n (separação de balões)",
-            subtitle = "Segmentação offline por instância para manter falas de balões conectados separadas (~11,8 MB).",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_yolo_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_yolo_subtitle,
             relativeDir = YOLO_BUBBLE_RELATIVE_DIR,
             assets = YOLO_BUBBLE_ASSETS,
             bundled = false,
@@ -145,8 +147,8 @@ class OcrModelManager(private val context: Context) {
         ),
         PackSpec(
             id = PACK_AOT_INPAINT,
-            title = "AOT-GAN Neural Inpainter (ARM64)",
-            subtitle = "Reconstrução neural de fundo atrás de SFX/gradientes (~11,4 MB, SHA-256 verificado)",
+            titleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_aot_title,
+            subtitleRes = tachiyomi.i18n.at.ATMR.strings.ocr_pack_aot_subtitle,
             relativeDir = AotInpaintService.MODEL_RELATIVE_DIR,
             assets = DbnetModelStore.INPAINTER_ASSETS,
             bundled = false,
@@ -174,17 +176,21 @@ class OcrModelManager(private val context: Context) {
     fun refreshStatus() {
         val arm64 = SmartOcrEngine.isArm64Device()
         _packs.value = specs.map { spec ->
+            val title = appContext.stringResource(spec.titleRes)
+            val subtitle = appContext.stringResource(spec.subtitleRes)
             if (spec.bundled) {
                 val assetBytes = bundledBytes
                 OcrModelPackInfo(
                     id = spec.id,
-                    title = spec.title,
-                    subtitle = spec.subtitle,
+                    title = title,
+                    subtitle = subtitle,
                     directoryLabel = spec.relativeDir,
                     totalBytes = assetBytes,
                     installedBytes = assetBytes,
                     state = ModelPackState.BUNDLED,
-                    sha256Label = "Embutido e assinado no APK",
+                    sha256Label = appContext.stringResource(
+                        tachiyomi.i18n.at.ATMR.strings.ocr_pack_bundled_sha256,
+                    ),
                     compatibleWithDevice = true,
                 )
             } else {
@@ -208,8 +214,8 @@ class OcrModelManager(private val context: Context) {
                 )
                 OcrModelPackInfo(
                     id = spec.id,
-                    title = spec.title,
-                    subtitle = spec.subtitle,
+                    title = title,
+                    subtitle = subtitle,
                     directoryLabel = dir.absolutePath,
                     totalBytes = expectedTotal,
                     installedBytes = if (allPresent) installedBytes else localBytes,
@@ -256,7 +262,9 @@ class OcrModelManager(private val context: Context) {
                 _modelPackChanges.update { it + 1 }
             } catch (err: Throwable) {
                 if (err !is CancellationException && coroutineContext.isActive) {
-                    terminalError = err.message ?: "Erro ao baixar modelo"
+                    terminalError = err.message ?: appContext.stringResource(
+                        tachiyomi.i18n.at.ATMR.strings.ocr_models_download_error,
+                    )
                 }
             } finally {
                 activeConnections.remove(packId)?.disconnect()
@@ -392,7 +400,7 @@ class OcrModelManager(private val context: Context) {
                 } else if (responseCode == HttpURLConnection.HTTP_PARTIAL || responseCode == 416) {
                     activeConnections.remove(packId, conn)
                     conn.disconnect()
-                    check(partFile.delete() || !partFile.exists()) { "Não foi possível reiniciar o download parcial" }
+                    check(partFile.delete() || !partFile.exists()) { appContext.stringResource(tachiyomi.i18n.at.ATMR.strings.ocr_models_restart_partial_failed) }
                     downloadAndVerifyAsset(packId, asset, partFile, target, checkCancelled, onProgress)
                     return
                 }
@@ -444,7 +452,7 @@ class OcrModelManager(private val context: Context) {
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
             if (actualHash != asset.sha256) {
                 partFile.delete()
-                error("Falha SHA-256 em ${asset.name}")
+                error(appContext.stringResource(tachiyomi.i18n.at.ATMR.strings.ocr_models_sha256_failed, asset.name))
             }
             Files.move(
                 partFile.toPath(),

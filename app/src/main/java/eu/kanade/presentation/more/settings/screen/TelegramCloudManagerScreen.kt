@@ -347,10 +347,17 @@ class TelegramCloudManagerScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             val destSummary = when {
-                                                workDest?.topicId != null -> "Tópico #${workDest.topicId}" +
-                                                    (workDest.topicTitle?.let { " ($it)" } ?: "")
-                                                workDest?.chatId?.isNotBlank() == true -> "Chat ${workDest.chatId}"
-                                                else -> "Destino global padrão"
+                                                workDest?.topicId != null -> stringResource(
+                                                    tachiyomi.i18n.at.ATMR.strings.telegram_topic_number,
+                                                    workDest.topicId,
+                                                ) + (workDest.topicTitle?.let { " ($it)" } ?: "")
+                                                workDest?.chatId?.isNotBlank() == true -> stringResource(
+                                                    tachiyomi.i18n.at.ATMR.strings.telegram_chat_label,
+                                                    workDest.chatId,
+                                                )
+                                                else -> stringResource(
+                                                    tachiyomi.i18n.at.ATMR.strings.telegram_default_global_destination,
+                                                )
                                             }
                                             Text(
                                                 text = destSummary,
@@ -526,9 +533,9 @@ class TelegramCloudManagerScreen(
                                                 )
                                                 Text(
                                                     text = "${series.chaptersCount} caps • $sizeMb" +
-                                                        (if (series.duplicateCount > 0) " • ${series.duplicateCount} na nuvem" else "") +
+                                                        (if (series.duplicateCount > 0) " • " + stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_chapters_meta_cloud, series.duplicateCount) else "") +
                                                         (if (series.over20MbCount > 0) " • >20MB (${series.over20MbCount})" else "") +
-                                                        (if (seriesDest?.topicId != null) " • Tópico #${seriesDest.topicId}" else ""),
+                                                        (if (seriesDest?.topicId != null) " • " + stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_topic_number, seriesDest.topicId) else ""),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -538,7 +545,7 @@ class TelegramCloudManagerScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Forum,
-                                                    contentDescription = "Definir tópico para esta obra",
+                                                    contentDescription = stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_set_topic_action),
                                                     tint = MaterialTheme.colorScheme.primary,
                                                 )
                                             }
@@ -625,11 +632,11 @@ class TelegramCloudManagerScreen(
 
             AlertDialog(
                 onDismissRequest = { if (!creatingTopic) topicTargetWork = null },
-                title = { Text("Destino no Telegram: $targetMangaTitle") },
+                title = { Text(stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_topic_dialog_title, targetMangaTitle)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Em um grupo com tópicos, o Yomotsu cria e guarda um tópico com o nome da obra no primeiro envio. Em chats sem tópicos, envia normalmente. Use esta tela só para escolher outro destino ou vincular um tópico existente; o bot precisa poder gerenciar tópicos no grupo.",
+                            text = stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_topics_help),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -639,14 +646,14 @@ class TelegramCloudManagerScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = "Atenção: existem outras regras com o mesmo título (elas serão mantidas separadas por ID):",
+                                    text = stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_topics_conflict_warning),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
                                 conflictingDests.forEach { conflict ->
-                                    val cChat = conflict.chatId.ifBlank { "global" }
-                                    val cTopic = conflict.topicId?.let { "#$it" + (conflict.topicTitle?.let { t -> " ($t)" } ?: "") } ?: "sem tópico"
-                                    val cId = if (conflict.mangaId > 0L) "ID #${conflict.mangaId}" else "regra antiga por título"
+                                    val cChat = conflict.chatId.ifBlank { stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_global_label) }
+                                    val cTopic = conflict.topicId?.let { "#$it" + (conflict.topicTitle?.let { t -> " ($t)" } ?: "") } ?: stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_no_topic)
+                                    val cId = if (conflict.mangaId > 0L) stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_old_id_label, conflict.mangaId) else stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_legacy_title_rule)
                                     Text(
                                         text = "• $cId → Chat $cChat · $cTopic",
                                         style = MaterialTheme.typography.labelSmall,
@@ -658,7 +665,7 @@ class TelegramCloudManagerScreen(
                         OutlinedTextField(
                             value = chatInput,
                             onValueChange = { chatInput = it },
-                            label = { Text("Chat / Grupo ID (vazio = padrão global)") },
+                            label = { Text(stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_chat_id_label)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -676,20 +683,20 @@ class TelegramCloudManagerScreen(
                                     topicInput = raw
                                 }
                             },
-                            label = { Text("Tópico ID ou link t.me/c/.../123 (opcional)") },
+                            label = { Text(stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_topic_id_or_link_label)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(
                             value = topicTitleInput,
                             onValueChange = { topicTitleInput = it },
-                            label = { Text("Rótulo do tópico (opcional)") },
+                            label = { Text(stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_topic_label_optional)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (knownTopics.isNotEmpty()) {
                             Text(
-                                text = "Tópicos recentes:",
+                                text = stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_recent_topics),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                             knownTopics.take(4).forEach { kt ->
@@ -734,7 +741,7 @@ class TelegramCloudManagerScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text(if (creatingTopic) "Criando tópico..." else "Criar tópico '${targetMangaTitle.take(24)}' via Bot API")
+                                Text(if (creatingTopic) stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_creating_topic) else stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_create_topic_via_bot, targetMangaTitle.take(24)))
                             }
                         }
                         if (!topicError.isNullOrBlank()) {
@@ -756,7 +763,7 @@ class TelegramCloudManagerScreen(
                             } else {
                                 TelegramCloudDestination.parseTopicInput(trimmedTopic)?.topicId
                                     ?: run {
-                                        topicError = "Tópico inválido: informe ID numérico > 0 ou URL t.me válido."
+                                        topicError = context.getString(tachiyomi.i18n.at.ATMR.strings.telegram_invalid_topic_error.resourceId)
                                         return@Button
                                     }
                             }
@@ -775,7 +782,7 @@ class TelegramCloudManagerScreen(
                             topicTargetWork = null
                         },
                     ) {
-                        Text("Salvar destino")
+                        Text(stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_save_destination))
                     }
                 },
                 dismissButton = {
@@ -793,7 +800,7 @@ class TelegramCloudManagerScreen(
                                     topicTargetWork = null
                                 },
                             ) {
-                                Text("Usar global")
+                                Text(stringResource(tachiyomi.i18n.at.ATMR.strings.telegram_use_global))
                             }
                         }
                         TextButton(

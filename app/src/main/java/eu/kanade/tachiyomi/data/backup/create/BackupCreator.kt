@@ -172,9 +172,20 @@ class BackupCreator(
     private fun backupAppPreferences(options: BackupOptions): List<BackupPreference> {
         if (!options.appSettings) return emptyList()
 
+        val novelPrefs = if (options.novelReaderSettings) {
+            context.getSharedPreferences(
+                eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.PREFS_NAME,
+                Context.MODE_PRIVATE,
+            ).all
+        } else {
+            emptyMap()
+        }
+
         return preferenceBackupCreator.createApp(
             includePrivatePreferences = options.privateSettings,
             includeTelegramCloudData = options.telegramCloudData,
+            includeNovelReaderSettings = options.novelReaderSettings,
+            novelReaderPrefs = novelPrefs,
         )
     }
 

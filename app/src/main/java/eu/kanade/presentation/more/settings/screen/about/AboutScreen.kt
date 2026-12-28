@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.LogoHeader
@@ -30,6 +31,7 @@ import eu.kanade.presentation.util.LocalBackPress
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
+import eu.kanade.tachiyomi.data.updater.GITHUB_REPO
 import eu.kanade.tachiyomi.data.updater.RELEASE_URL
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.util.CrashLogUtil
@@ -42,17 +44,21 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import logcat.LogPriority
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.release.interactor.ReleaseErrorReason
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.icons.CustomIcons
 import tachiyomi.presentation.core.icons.Discord
 import tachiyomi.presentation.core.icons.Github
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.time.Instant
@@ -70,6 +76,18 @@ object AboutScreen : Screen() {
         val handleBack = LocalBackPress.current
         val navigator = LocalNavigator.currentOrThrow
         var isCheckingUpdates by remember { mutableStateOf(false) }
+        val basePreferences = remember { Injekt.get<BasePreferences>() }
+        val lastCheckTimestamp by basePreferences.lastAppUpdateCheckTimestamp.collectAsState()
+        val lastCheckSubtitle = remember(lastCheckTimestamp) {
+            if (lastCheckTimestamp > 0L) {
+                val dateFormat = UiPreferences.dateFormat(Injekt.get<UiPreferences>().dateFormat.get())
+                Instant.fromEpochMilliseconds(lastCheckTimestamp)
+                    .toLocalDateTime(TimeZone.currentSystemDefault())
+                    .toDateTimestampString(dateFormat)
+            } else {
+                null
+            }
+        }
 
         Scaffold(
             topBar = { scrollBehavior ->
@@ -104,6 +122,9 @@ object AboutScreen : Screen() {
                     item {
                         TextPreferenceWidget(
                             title = stringResource(MR.strings.check_for_updates),
+                            subtitle = lastCheckSubtitle?.let {
+                                stringResource(ATMR.strings.update_check_last_checked, it)
+                            },
                             widget = {
                                 AnimatedVisibility(visible = isCheckingUpdates) {
                                     CircularProgressIndicator(
@@ -139,13 +160,20 @@ object AboutScreen : Screen() {
                     }
                 }
 
-                if (!BuildConfig.DEBUG) {
-                    item {
-                        TextPreferenceWidget(
-                            title = stringResource(MR.strings.whats_new),
-                            onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
-                        )
+                item {
+                    val releasesUrl = if (BuildConfig.DEBUG) {
+                        "https://github.com/$GITHUB_REPO/releases"
+                    } else {
+                        RELEASE_URL
                     }
+                    TextPreferenceWidget(
+                        title = if (BuildConfig.DEBUG) {
+                            stringResource(ATMR.strings.update_check_open_releases)
+                        } else {
+                            stringResource(MR.strings.whats_new)
+                        },
+                        onPreferenceClick = { uriHandler.openUri(releasesUrl) },
+                    )
                 }
 
                 item {
@@ -202,13 +230,50 @@ object AboutScreen : Screen() {
                     is GetApplicationRelease.Result.OsTooOld -> {
                         context.toast(MR.strings.update_check_eol)
                     }
+                    is GetApplicationRelease.Result.Error -> {
+                        val message = formatUpdateError(context, result)
+                        context.toast(message)
+                        logcat(LogPriority.WARN) {
+                            "Manual update check failed: ${result.reason} (${result.message})"
+                        }
+                    }
                 }
             } catch (e: Exception) {
-                context.toast(e.message)
+                context.toast(context.stringResource(ATMR.strings.update_check_error_unknown, e.javaClass.simpleName))
                 logcat(LogPriority.ERROR, e)
             } finally {
                 onFinish()
             }
+        }
+    }
+
+    private fun formatUpdateError(context: Context, error: GetApplicationRelease.Result.Error): String {
+        return when (error.reason) {
+            ReleaseErrorReason.RATE_LIMITED -> {
+                val wait = error.retryAfterSeconds
+                if (wait != null && wait > 0L) {
+                    val waitLabel = if (wait >= 60L) {
+                        "${(wait + 59L) / 60L} min"
+                    } else {
+                        "${wait}s"
+                    }
+                    context.stringResource(ATMR.strings.update_check_error_rate_limited_retry, waitLabel)
+                } else {
+                    context.stringResource(ATMR.strings.update_check_error_rate_limited)
+                }
+            }
+            ReleaseErrorReason.FORBIDDEN -> context.stringResource(
+                ATMR.strings.update_check_error_forbidden,
+                error.message ?: "403",
+            )
+            ReleaseErrorReason.SERVER_ERROR -> context.stringResource(ATMR.strings.update_check_error_server)
+            ReleaseErrorReason.NETWORK -> context.stringResource(ATMR.strings.update_check_error_network)
+            ReleaseErrorReason.INVALID_RESPONSE -> context.stringResource(ATMR.strings.update_check_error_invalid_response)
+            ReleaseErrorReason.NO_COMPATIBLE_APK -> context.stringResource(ATMR.strings.update_check_error_no_apk)
+            ReleaseErrorReason.UNKNOWN -> context.stringResource(
+                ATMR.strings.update_check_error_unknown,
+                error.message ?: "unknown",
+            )
         }
     }
 

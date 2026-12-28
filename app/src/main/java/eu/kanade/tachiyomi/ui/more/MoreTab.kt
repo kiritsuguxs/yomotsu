@@ -38,10 +38,15 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 import androidx.compose.ui.util.fastDistinctBy
+import eu.kanade.domain.manga.resolveEntryContentType
 import eu.kanade.tachiyomi.data.profile.ProfilePreferences
+import eu.kanade.tachiyomi.data.profile.ProfileXpCalculator
 import eu.kanade.tachiyomi.data.profile.YomotsuLevelManager
 import eu.kanade.tachiyomi.data.profile.YomotsuTitle
+import kotlinx.coroutines.Job
 import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.repository.EntryMediaTypeRepository
+import tachiyomi.domain.merge.model.ContentType
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -83,9 +88,21 @@ data object MoreTab : Tab {
         val animeDownloadQueueState by viewModel.animeDownloadQueueState.collectAsState()
         val novelDownloadQueueState by viewModel.novelDownloadQueueState.collectAsState()
         val profileSummary by viewModel.profileSummary.collectAsState()
+        val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+        var skippedFirstResume by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
 
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            viewModel.loadProfile()
+        androidx.compose.runtime.DisposableEffect(lifecycleOwner, viewModel) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    if (skippedFirstResume) {
+                        viewModel.loadProfile()
+                    } else {
+                        skippedFirstResume = true
+                    }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
         MoreScreen(
@@ -114,6 +131,7 @@ class MoreViewModel(
     private val animeDownloadManager: AnimeDownloadManager = Injekt.get(),
     private val profilePreferences: ProfilePreferences = Injekt.get(),
     private val getLibraryManga: GetLibraryManga = Injekt.get(),
+    private val entryMediaTypeRepository: EntryMediaTypeRepository = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
     preferences: BasePreferences = Injekt.get(),
 ) : ViewModel() {
@@ -133,6 +151,8 @@ class MoreViewModel(
 
     private var _profileSummary: MutableStateFlow<HunterProfileSummary?> = MutableStateFlow(null)
     val profileSummary: StateFlow<HunterProfileSummary?> = _profileSummary.asStateFlow()
+
+    private var loadProfileJob: Job? = null
 
     init {
         loadProfile()
@@ -179,45 +199,45 @@ class MoreViewModel(
     }
 
     fun loadProfile() {
-        viewModelScope.launchIO {
+        loadProfileJob?.cancel()
+        loadProfileJob = viewModelScope.launchIO {
             val libraryManga = getLibraryManga.await()
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
+            val storedTypes = entryMediaTypeRepository.all()
 
-            val animeList = distinctLibraryManga.filter { item ->
-                val s = sourceManager.get(item.manga.source)
-                s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true
+            val mediaTypeById = distinctLibraryManga.associate { item ->
+                item.manga.id to resolveEntryContentType(
+                    sourceManager.get(item.manga.source),
+                    storedTypes[item.manga.id],
+                )
             }
-            val novelList = distinctLibraryManga.filter { item ->
-                val s = sourceManager.get(item.manga.source)
-                s is eu.kanade.tachiyomi.source.INovelSource
-            }
-            val mangaList = distinctLibraryManga.filter { item ->
-                val s = sourceManager.get(item.manga.source)
-                !(s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true) &&
-                    s !is eu.kanade.tachiyomi.source.INovelSource
+            val animeList = distinctLibraryManga.filter { mediaTypeById[it.manga.id] == ContentType.ANIME }
+            val novelList = distinctLibraryManga.filter { mediaTypeById[it.manga.id] == ContentType.NOVEL }
+            val mangaList = distinctLibraryManga.filter {
+                val t = mediaTypeById[it.manga.id]
+                t != ContentType.ANIME && t != ContentType.NOVEL
             }
 
             val readChapterCount = mangaList.sumOf { it.readCount }.toInt() + novelList.sumOf { it.readCount }.toInt()
             val downloadCount = downloadManager.getDownloadCount()
             val novelDownloadCount = novelList.sumOf {
-                eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager.getDownloadCount(it.manga.id)
+                NovelDownloadManager.getDownloadCount(it.manga.id)
             }
             val watchedEpisodesCount = animeList.sumOf { it.readCount }.toInt()
             val animeDownloadCount = animeDownloadManager.getDownloadCount()
 
-            val totalXp = (readChapterCount * YomotsuLevelManager.XP_PER_CHAPTER_READ.toLong()) +
-                          ((downloadCount + novelDownloadCount) * YomotsuLevelManager.XP_PER_CHAPTER_DOWNLOAD.toLong()) +
-                          (watchedEpisodesCount * YomotsuLevelManager.XP_PER_EPISODE_WATCHED.toLong()) +
-                          (animeDownloadCount * YomotsuLevelManager.XP_PER_EPISODE_DOWNLOAD.toLong())
-
-            val currentLevel = YomotsuLevelManager.calculateLevelFromXp(totalXp)
-            val currentLevelXp = YomotsuLevelManager.getXpRequiredForLevel(currentLevel)
-            val nextLevelXp = YomotsuLevelManager.getXpRequiredForLevel(currentLevel + 1)
-            val progress = if (nextLevelXp > currentLevelXp) {
-                (totalXp - currentLevelXp).toFloat() / (nextLevelXp - currentLevelXp).toFloat()
-            } else {
-                1f
-            }
+            val milestones = profilePreferences.syncDownloadHighWaterMarks(
+                currentManga = downloadCount,
+                currentAnime = animeDownloadCount,
+                currentNovel = novelDownloadCount,
+            )
+            val xpSummary = ProfileXpCalculator.calculateXpSummary(
+                chaptersRead = readChapterCount,
+                episodesWatched = watchedEpisodesCount,
+                milestones = milestones,
+            )
+            val currentLevel = xpSummary.level
+            val progress = xpSummary.progress
 
             val unlockedTitles = YomotsuLevelManager.getUnlockedTitles(currentLevel)
             val savedTitleId = profilePreferences.getEquippedTitleId()

@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.updater
 
+import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.util.system.isFossBuildType
 import eu.kanade.tachiyomi.util.system.isPreviewBuildType
@@ -10,10 +11,11 @@ import uy.kohesive.injekt.injectLazy
 class AppUpdateChecker {
 
     private val getApplicationRelease: GetApplicationRelease by injectLazy()
+    private val basePreferences: BasePreferences by injectLazy()
 
     suspend fun checkForUpdate(forceCheck: Boolean = false): GetApplicationRelease.Result {
         return withIOContext {
-            getApplicationRelease.await(
+            val result = getApplicationRelease.await(
                 GetApplicationRelease.Arguments(
                     isFossBuildType,
                     isPreviewBuildType,
@@ -23,6 +25,10 @@ class AppUpdateChecker {
                     forceCheck,
                 ),
             )
+            if (result is GetApplicationRelease.Result.NewUpdate || result is GetApplicationRelease.Result.NoNewUpdate) {
+                basePreferences.lastAppUpdateCheckTimestamp.set(System.currentTimeMillis())
+            }
+            result
         }
     }
 }

@@ -464,7 +464,16 @@ class AnimeDownloader(
             DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = AnimeDownload.State.DOWNLOADED
-            scope.launch { eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(context) }
+            scope.launch {
+                runCatching {
+                    uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.profile.ProfilePreferences>()
+                        .recordDownloadAward(
+                            eu.kanade.tachiyomi.data.profile.ProfilePreferences.MEDIA_ANIME,
+                            "${download.anime.id}:${download.episode.id}",
+                        )
+                    eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(context)
+                }
+            }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             // If the video threw, it will resume here

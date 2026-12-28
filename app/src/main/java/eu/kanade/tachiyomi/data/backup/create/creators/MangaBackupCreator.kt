@@ -38,12 +38,34 @@ class MangaBackupCreator(
             .awaitAsList()
 
         if (options.chapters) {
+            val novelPrefs = if (options.novelReaderSettings) {
+                runCatching {
+                    uy.kohesive.injekt.Injekt.get<android.app.Application>()
+                        .getSharedPreferences(
+                            eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.PREFS_NAME,
+                            android.content.Context.MODE_PRIVATE,
+                        )
+                }.getOrNull()
+            } else {
+                null
+            }
             // Backup all the chapters
             database.chaptersQueries
                 .getChaptersByMangaId(
                     mangaId = manga.id,
                     applyScanlatorFilter = 0, // false
-                    mapper = backupChapterMapper,
+                    mapper = { id, mangaId, url, name, scanlator, read, bookmark, lastPageRead, chapterNumber, sourceOrder, dateFetch, dateUpload, lastModifiedAt, version, isSyncing, memo ->
+                        backupChapterMapper(
+                            id, mangaId, url, name, scanlator, read, bookmark, lastPageRead,
+                            chapterNumber, sourceOrder, dateFetch, dateUpload, lastModifiedAt,
+                            version, isSyncing, memo,
+                        ).apply {
+                            if (novelPrefs != null) {
+                                novelScrollPosition = novelPrefs.getString("pos_$id", null)
+                                    ?.takeIf { it.isNotBlank() }
+                            }
+                        }
+                    },
                 )
                 .awaitAsList()
                 .takeUnless(List<BackupChapter>::isEmpty)

@@ -31,6 +31,11 @@ class ProfilePreferences(
     private val bannerCustomBase64Pref = preferenceStore.getString("yomotsu_profile_banner_custom_base64", "")
 
     private val notifiedAchievementsPref = preferenceStore.getStringSet("yomotsu_profile_notified_achievements", emptySet())
+    private val unlockedAchievementsPref = preferenceStore.getStringSet("yomotsu_profile_unlocked_achievements", emptySet())
+    private val maxMangaDownloadsPref = preferenceStore.getInt("yomotsu_profile_max_manga_downloads", 0)
+    private val maxAnimeDownloadsPref = preferenceStore.getInt("yomotsu_profile_max_anime_downloads", 0)
+    private val maxNovelDownloadsPref = preferenceStore.getInt("yomotsu_profile_max_novel_downloads", 0)
+    private val awardedDownloadKeysPref = preferenceStore.getStringSet("yomotsu_profile_awarded_download_keys", emptySet())
 
     init {
         migrateLegacyPreferences()
@@ -195,6 +200,70 @@ class ProfilePreferences(
     fun getNotifiedAchievements(): Set<String> = notifiedAchievementsPref.get()
     fun setNotifiedAchievements(ids: Set<String>) = notifiedAchievementsPref.set(ids)
 
+    fun getUnlockedAchievements(): Set<String> {
+        val unlocked = unlockedAchievementsPref.get()
+        val notified = notifiedAchievementsPref.get()
+        if (notified.isEmpty()) return unlocked
+        return unlocked + notified
+    }
+
+    fun mergeUnlockedAchievements(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val current = unlockedAchievementsPref.get()
+        val merged = current + ids
+        if (merged.size != current.size) {
+            unlockedAchievementsPref.set(merged)
+        }
+    }
+
+    fun recordDownloadAward(mediaPrefix: String, stableItemKey: String) {
+        val fullKey = "$mediaPrefix:$stableItemKey"
+        val currentKeys = awardedDownloadKeysPref.get()
+        if (fullKey !in currentKeys) {
+            val updated = currentKeys + fullKey
+            awardedDownloadKeysPref.set(updated)
+            val prefix = "$mediaPrefix:"
+            val prefixCount = updated.count { it.startsWith(prefix) }
+            when (mediaPrefix) {
+                MEDIA_MANGA -> if (prefixCount > maxMangaDownloadsPref.get()) maxMangaDownloadsPref.set(prefixCount)
+                MEDIA_ANIME -> if (prefixCount > maxAnimeDownloadsPref.get()) maxAnimeDownloadsPref.set(prefixCount)
+                MEDIA_NOVEL -> if (prefixCount > maxNovelDownloadsPref.get()) maxNovelDownloadsPref.set(prefixCount)
+            }
+        }
+    }
+
+    fun syncDownloadHighWaterMarks(
+        currentManga: Int,
+        currentAnime: Int,
+        currentNovel: Int,
+    ): ProfileDownloadMilestones {
+        val keys = awardedDownloadKeysPref.get()
+        val awardedManga = keys.count { it.startsWith("$MEDIA_MANGA:") }
+        val awardedAnime = keys.count { it.startsWith("$MEDIA_ANIME:") }
+        val awardedNovel = keys.count { it.startsWith("$MEDIA_NOVEL:") }
+        val milestones = ProfileXpCalculator.resolveDownloadMilestones(
+            currentManga = currentManga,
+            currentAnime = currentAnime,
+            currentNovel = currentNovel,
+            storedMaxManga = maxMangaDownloadsPref.get(),
+            storedMaxAnime = maxAnimeDownloadsPref.get(),
+            storedMaxNovel = maxNovelDownloadsPref.get(),
+            awardedMangaCount = awardedManga,
+            awardedAnimeCount = awardedAnime,
+            awardedNovelCount = awardedNovel,
+        )
+        if (milestones.maxMangaDownloads > maxMangaDownloadsPref.get()) {
+            maxMangaDownloadsPref.set(milestones.maxMangaDownloads)
+        }
+        if (milestones.maxAnimeDownloads > maxAnimeDownloadsPref.get()) {
+            maxAnimeDownloadsPref.set(milestones.maxAnimeDownloads)
+        }
+        if (milestones.maxNovelDownloads > maxNovelDownloadsPref.get()) {
+            maxNovelDownloadsPref.set(milestones.maxNovelDownloads)
+        }
+        return milestones
+    }
+
     fun compressFileToBase64(file: File, maxDimension: Int, quality: Int): String? {
         return try {
             if (!file.exists()) return null
@@ -256,6 +325,9 @@ class ProfilePreferences(
     }
 
     companion object {
+        const val MEDIA_MANGA = "manga"
+        const val MEDIA_ANIME = "anime"
+        const val MEDIA_NOVEL = "novel"
         private const val MAX_GIF_BACKUP_BYTES = 384 * 1024L
         private const val MAX_BASE64_PREF_CHARS = 524_288
     }

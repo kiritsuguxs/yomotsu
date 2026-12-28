@@ -79,3 +79,12 @@ WHERE chapter_id = :chapterId;
 getReadDuration:
 SELECT coalesce(sum(time_read), 0)
 FROM history;
+
+getDurationByManga:
+SELECT
+    C.manga_id,
+    coalesce(sum(H.time_read), 0) AS total_duration
+FROM history H
+INNER JOIN chapters C
+ON H.chapter_id = C._id
+GROUP BY C.manga_id;

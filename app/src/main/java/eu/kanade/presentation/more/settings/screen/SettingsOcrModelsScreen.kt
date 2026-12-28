@@ -277,7 +277,8 @@ object SettingsOcrModelsScreen : Screen {
                                                 remoteModelManager.deleteDownloadedModel(TranslateRemoteModel.Builder(item.code).build()).await()
                                             }
                                             if (result.isFailure) {
-                                                val message = result.exceptionOrNull()?.localizedMessage ?: "Falha ao remover pacote de idioma."
+                                                val message = result.exceptionOrNull()?.localizedMessage
+                                                    ?: context.getString(ATMR.strings.ocr_models_lang_remove_failed.resourceId)
                                                 translatePacks = translatePacks.map {
                                                     if (it.code == item.code) it.copy(errorMessage = message) else it
                                                 }
@@ -303,7 +304,8 @@ object SettingsOcrModelsScreen : Screen {
                                                 ).await()
                                             }
                                             if (result.isFailure) {
-                                                val message = result.exceptionOrNull()?.localizedMessage ?: "Falha ao baixar pacote de idioma."
+                                                val message = result.exceptionOrNull()?.localizedMessage
+                                                    ?: context.getString(ATMR.strings.ocr_models_lang_download_failed.resourceId)
                                                 translatePacks = translatePacks.map {
                                                     if (it.code == item.code) it.copy(errorMessage = message) else it
                                                 }
@@ -352,12 +354,12 @@ internal fun ModelPackCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "Tamanho: $formattedTotal ($formattedInstalled local) • SHA-256: ${pack.sha256Label}",
+                text = stringResource(ATMR.strings.ocr_models_size_sha_label, formattedTotal, formattedInstalled, pack.sha256Label),
                 style = MaterialTheme.typography.labelSmall,
             )
             if (!pack.compatibleWithDevice) {
                 Text(
-                    text = "Compatibilidade: requer dispositivo ARM64 (arm64-v8a).",
+                    text = stringResource(ATMR.strings.ocr_models_arm64_required),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )

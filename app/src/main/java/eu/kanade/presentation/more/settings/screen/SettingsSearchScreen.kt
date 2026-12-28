@@ -262,14 +262,25 @@ private fun SearchResult(
 
 @Composable
 @NonRestartableComposable
-private fun getIndex() = settingScreens
-    .map { screen ->
+private fun getIndex(): List<SettingsData> {
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val playerRootTitle = stringResource(tachiyomi.i18n.aniyomi.AYMR.strings.label_player_settings)
+    val general = settingScreens.map { screen ->
         SettingsData(
             title = stringResource(screen.getTitleRes()),
             route = screen,
             contents = screen.getPreferences(),
         )
     }
+    val player = playerSettingScreens.map { screen ->
+        SettingsData(
+            title = getLocalizedBreadcrumb(playerRootTitle, stringResource(screen.getTitleRes()), isLtr),
+            route = screen,
+            contents = screen.getPreferences(),
+        )
+    }
+    return general + player
+}
 
 private fun getLocalizedBreadcrumb(path: String, node: String?, isLtr: Boolean): String {
     return if (node == null) {
@@ -299,6 +310,15 @@ private val settingScreens = listOf(
     SettingsDataScreen,
     SettingsSecurityScreen,
     SettingsAdvancedScreen,
+)
+
+private val playerSettingScreens = listOf(
+    eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPlayerScreen,
+    eu.kanade.presentation.more.settings.screen.player.PlayerSettingsDecoderScreen,
+    eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSubtitleScreen,
+    eu.kanade.presentation.more.settings.screen.player.PlayerSettingsAudioScreen,
+    eu.kanade.presentation.more.settings.screen.player.PlayerSettingsGesturesScreen,
+    eu.kanade.presentation.more.settings.screen.player.PlayerSettingsAdvancedScreen,
 )
 
 private data class SettingsData(

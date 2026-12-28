@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.extension.novel.epub
 
+import tachiyomi.core.common.i18n.stringResource
+
 import android.content.Context
 import android.content.Intent
 import com.hippo.unifile.UniFile
@@ -167,7 +169,7 @@ object NovelEpubExporter {
         val missing = requested.filterNot { it.id in included }
         withContext(Dispatchers.Main) {
             val names = missing.take(3).joinToString { it.name }
-            context.toast("Exportação parcial · ${missing.size} ausente(s): $names")
+            context.toast(context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_partial_toast, missing.size, names))
         }
     }
 
@@ -239,7 +241,7 @@ object NovelEpubExporter {
             )
 
             if (availableChapters.isEmpty()) {
-                throw IllegalStateException("Nenhum capítulo baixado ou carregado para exportar em EPUB.")
+                throw IllegalStateException(context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_no_chapters))
             }
 
             val sourceLang = runCatching { sourceManager.get(manga.source)?.lang }.getOrNull()
@@ -316,7 +318,7 @@ p {
                 // 4. Write each chapter XHTML
                 availableChapters.forEachIndexed { index, (chapter, paragraphs) ->
                     val chapterFileName = "chapter_${index + 1}.xhtml"
-                    val chapterTitle = escapeXml(chapter.name.ifBlank { "Capítulo ${index + 1}" })
+                    val chapterTitle = escapeXml(chapter.name.ifBlank { context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_chapter_fallback, index + 1) })
                     val bodyHtml = paragraphs.joinToString("\n") { line ->
                         "  <p>${escapeXml(line)}</p>"
                     }
@@ -339,7 +341,7 @@ $bodyHtml
                 // 5. OEBPS/toc.ncx
                 val navPoints = availableChapters.mapIndexed { index, (chapter, _) ->
                     val num = index + 1
-                    val title = escapeXml(chapter.name.ifBlank { "Capítulo $num" })
+                    val title = escapeXml(chapter.name.ifBlank { context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_chapter_fallback, num) })
                     """    <navPoint id="navPoint-$num" playOrder="$num">
       <navLabel><text>$title</text></navLabel>
       <content src="chapter_$num.xhtml"/>
@@ -393,15 +395,15 @@ $spineItems
             }
 
             if (!epubFile.inputStream().use { validateEpubZip(it, availableChapters.size) }) {
-                throw IOException("O EPUB gerado está incompleto ou inválido.")
+                throw IOException(context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_invalid_output))
             }
 
             // Save only the validated .epub atomically; keep independent .html/.txt files untouched.
             val folderSaveResult = runCatching {
                 val source = sourceManager.get(manga.source)
-                    ?: throw IOException("Fonte indisponível para localizar a pasta de novels.")
+                    ?: throw IOException(context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_source_unavailable))
                 val mangaDir = NovelDownloadManager.getNovelDir(source, manga.title)
-                    ?: throw IOException("Pasta de novels indisponível.")
+                    ?: throw IOException(context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_folder_unavailable))
                 saveValidatedEpubAtomically(
                     dir = uniFileDirAdapter(context, mangaDir),
                     targetName = "$safeTitle.epub",
@@ -573,7 +575,7 @@ $spineItems
             )
 
             if (availableChapters.isEmpty()) {
-                throw IllegalStateException("Nenhum capítulo baixado ou carregado para exportar.")
+                throw IllegalStateException(context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_no_chapters_generic))
             }
 
             warnMissing(context, chapters, availableChapters)
@@ -593,7 +595,7 @@ $spineItems
                 targetLanguageCode = NovelTranslator.currentTargetLanguageCode(),
                 sourceLang = sourceLang,
             )
-            val htmlContent = buildStandaloneHtmlBook(bookTitle, bookAuthor, availableChapters, languageTag)
+            val htmlContent = buildStandaloneHtmlBook(bookTitle, bookAuthor, availableChapters, languageTag) { num -> context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_chapter_fallback, num) }
             htmlFile.writeText(htmlContent, Charsets.UTF_8)
             htmlFile
         }
@@ -604,17 +606,18 @@ $spineItems
         bookAuthor: String,
         availableChapters: List<Pair<Chapter, List<String>>>,
         languageTag: String = "und",
+        chapterLabel: (Int) -> String = { "Chapter $it" },
     ): String {
         val tocLinks = availableChapters.mapIndexed { idx, (chap, _) ->
             val num = idx + 1
-            "<li><a href=\"#chap-$num\">${escapeXml(chap.name.ifBlank { "Capítulo $num" })}</a></li>"
+            "<li><a href=\"#chap-$num\">${escapeXml(chap.name.ifBlank { chapterLabel(num) })}</a></li>"
         }.joinToString("\n")
 
         val chaptersHtml = availableChapters.mapIndexed { idx, (chap, paragraphs) ->
             val num = idx + 1
             val pTags = paragraphs.joinToString("\n") { "<p>${escapeXml(it)}</p>" }
             """<section id="chap-$num">
-<h2>${escapeXml(chap.name.ifBlank { "Capítulo $num" })}</h2>
+<h2>${escapeXml(chap.name.ifBlank { chapterLabel(num) })}</h2>
 $pTags
 </section><hr/>"""
         }.joinToString("\n")
@@ -652,6 +655,7 @@ $chaptersHtml
     private fun buildStandaloneTxtBook(
         title: String,
         availableChapters: List<Pair<Chapter, List<String>>>,
+        chapterLabel: (Int) -> String = { "Chapter $it" },
     ): String {
         return buildString {
             append("\uFEFF") // UTF-8 BOM so built-in Android/Xiaomi text viewers never misdetect encoding
@@ -659,7 +663,7 @@ $chaptersHtml
             appendLine("=".repeat(title.length.coerceAtLeast(10)))
             appendLine()
             availableChapters.forEachIndexed { idx, (chap, paragraphs) ->
-                appendLine("## ${chap.name.ifBlank { "Capítulo ${idx + 1}" }}")
+                appendLine("## ${chap.name.ifBlank { chapterLabel(idx + 1) }}")
                 appendLine()
                 paragraphs.forEach { p ->
                     appendLine(p)
@@ -689,7 +693,7 @@ $chaptersHtml
             }
             context.startActivity(Intent.createChooser(shareIntent, file.name))
         } catch (e: Exception) {
-            context.toast(e.message ?: "Erro ao compartilhar arquivo")
+            context.toast(e.message ?: context.stringResource(tachiyomi.i18n.at.ATMR.strings.novel_epub_share_error))
         }
     }
 

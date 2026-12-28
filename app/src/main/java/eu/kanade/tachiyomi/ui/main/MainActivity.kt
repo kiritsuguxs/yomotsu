@@ -139,8 +139,8 @@ class MainActivity : BaseActivity() {
 
     private val getIncognitoState: GetIncognitoState by injectLazy()
 
-    // To be checked by splash screen. If true then splash screen will be removed.
-    var ready = false
+    // To be checked by splash screen and ReportDrawnWhen. If true then splash screen will be removed.
+    var ready by mutableStateOf(false)
 
     private var navigator: Navigator? = null
 
@@ -166,6 +166,7 @@ class MainActivity : BaseActivity() {
 
         setComposeContent {
             val context = LocalContext.current
+            androidx.activity.compose.ReportDrawnWhen { ready }
 
             var incognito by remember { mutableStateOf(preferences.incognitoMode.get()) }
             val downloadOnly by preferences.downloadedOnly.collectAsState()
@@ -335,18 +336,24 @@ class MainActivity : BaseActivity() {
             kotlinx.coroutines.delay(3_000L)
             if (updaterEnabled) {
                 try {
-                    val result = AppUpdateChecker().checkForUpdate()
-                    if (
-                        result is GetApplicationRelease.Result.NewUpdate &&
-                        result.release.version != preferences.skippedAppUpdate.get()
-                    ) {
-                        val updateScreen = NewUpdateScreen(
-                            versionName = result.release.version,
-                            changelogInfo = result.release.info,
-                            releaseLink = result.release.releaseLink,
-                            downloadLink = result.release.downloadLink,
-                        )
-                        navigator.push(updateScreen)
+                    when (val result = AppUpdateChecker().checkForUpdate()) {
+                        is GetApplicationRelease.Result.NewUpdate -> {
+                            if (result.release.version != preferences.skippedAppUpdate.get()) {
+                                val updateScreen = NewUpdateScreen(
+                                    versionName = result.release.version,
+                                    changelogInfo = result.release.info,
+                                    releaseLink = result.release.releaseLink,
+                                    downloadLink = result.release.downloadLink,
+                                )
+                                navigator.push(updateScreen)
+                            }
+                        }
+                        is GetApplicationRelease.Result.Error -> {
+                            logcat(LogPriority.WARN) {
+                                "Background app update check failed: ${result.reason} (${result.message})"
+                            }
+                        }
+                        else -> Unit
                     }
                 } catch (e: Exception) {
                     logcat(LogPriority.ERROR, e)

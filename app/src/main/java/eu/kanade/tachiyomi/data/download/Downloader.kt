@@ -440,7 +440,16 @@ class Downloader(
             DiskUtil.createNoMediaFile(tmpDir, context)
 
             download.status = Download.State.DOWNLOADED
-            scope.launch { eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(context) }
+            scope.launch {
+                runCatching {
+                    uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.profile.ProfilePreferences>()
+                        .recordDownloadAward(
+                            eu.kanade.tachiyomi.data.profile.ProfilePreferences.MEDIA_MANGA,
+                            "${download.manga.id}:${download.chapter.id}",
+                        )
+                    eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(context)
+                }
+            }
 
             val chapterFile = mangaDir.findFile("$chapterDirname.cbz") ?: mangaDir.findFile(chapterDirname)
             if (chapterFile != null) {

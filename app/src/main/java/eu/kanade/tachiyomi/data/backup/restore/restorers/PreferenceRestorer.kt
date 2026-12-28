@@ -34,11 +34,27 @@ class PreferenceRestorer(
         preferences: List<BackupPreference>,
         backupCategories: List<BackupCategory>?,
     ) {
+        val (appPrefs, novelReaderPrefs) =
+            eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.partitionPreferences(preferences)
         restorePreferences(
-            preferences,
+            appPrefs,
             preferenceStore,
             backupCategories,
         )
+        if (novelReaderPrefs.isNotEmpty()) {
+            val novelStore = AndroidPreferenceStore(
+                context,
+                context.getSharedPreferences(
+                    eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.PREFS_NAME,
+                    Context.MODE_PRIVATE,
+                ),
+            )
+            restorePreferences(
+                novelReaderPrefs,
+                novelStore,
+                backupCategories = null,
+            )
+        }
 
         LibraryUpdateJob.setupTask(context)
         BackupCreateJob.setupTask(context)

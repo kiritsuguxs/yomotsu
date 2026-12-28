@@ -25,10 +25,14 @@ class PreferenceBackupCreator(
     fun createApp(
         includePrivatePreferences: Boolean,
         includeTelegramCloudData: Boolean = false,
+        includeNovelReaderSettings: Boolean = false,
+        novelReaderPrefs: Map<String, *> = emptyMap<String, Any?>(),
     ): List<BackupPreference> {
-        return preferenceStore.getAll().toBackupPreferences()
+        val basePrefs = preferenceStore.getAll().toBackupPreferences()
             .withPrivatePreferences(includePrivatePreferences)
             .withTelegramCloudData(includeTelegramCloudData)
+        if (!includeNovelReaderSettings || novelReaderPrefs.isEmpty()) return basePrefs
+        return basePrefs + eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.exportReaderPreferences(novelReaderPrefs)
     }
 
     fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {

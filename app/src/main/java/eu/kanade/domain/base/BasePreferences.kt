@@ -56,4 +56,9 @@ class BasePreferences(
         Preference.appStateKey("skipped_app_update"),
         "",
     )
+
+    val lastAppUpdateCheckTimestamp: Preference<Long> = preferenceStore.getLong(
+        Preference.appStateKey("last_app_update_check_timestamp"),
+        0L,
+    )
 }

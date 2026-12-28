@@ -200,6 +200,35 @@ class MangaRestorer(
 
         insertNewChapters(newChapters)
         updateExistingChapters(existingChapters)
+
+        val positionsByUrl = backupChapters.mapNotNull { bc ->
+            val pos = bc.novelScrollPosition?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            bc.url to pos
+        }
+        if (positionsByUrl.isNotEmpty()) {
+            val prefs = runCatching {
+                Injekt.get<android.app.Application>()
+                    .getSharedPreferences(
+                        eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.PREFS_NAME,
+                        android.content.Context.MODE_PRIVATE,
+                    )
+            }.getOrNull()
+            if (prefs != null) {
+                val refreshedByUrl = getChaptersByMangaId.await(manga.id).associateBy { it.url }
+                val editor = prefs.edit()
+                var changed = false
+                for ((url, backupRaw) in positionsByUrl) {
+                    val chapter = refreshedByUrl[url] ?: continue
+                    val key = "pos_${chapter.id}"
+                    val localRaw = prefs.getString(key, null)
+                    if (eu.kanade.tachiyomi.data.backup.NovelReaderBackupHelper.shouldOverwriteLocalScrollPos(localRaw, backupRaw)) {
+                        editor.putString(key, backupRaw)
+                        changed = true
+                    }
+                }
+                if (changed) editor.apply()
+            }
+        }
     }
 
     private fun Chapter.forComparison() =

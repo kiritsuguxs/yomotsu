@@ -1,9 +1,15 @@
 package eu.kanade.tachiyomi.ui.profile
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -18,9 +24,21 @@ class YomotsuProfileScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = viewModel<UserProfileViewModel>()
         val state by viewModel.state.collectAsState()
+        val lifecycleOwner = LocalLifecycleOwner.current
+        var skippedFirstResume by remember { mutableStateOf(false) }
 
-        LaunchedEffect(Unit) {
-            viewModel.loadProfile()
+        DisposableEffect(lifecycleOwner, viewModel) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    if (skippedFirstResume) {
+                        viewModel.loadProfile()
+                    } else {
+                        skippedFirstResume = true
+                    }
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
         when (val currentState = state) {
@@ -52,6 +70,7 @@ class YomotsuProfileScreen : Screen() {
                     trackerNames = currentState.trackerNames,
                     totalReadDurationMs = currentState.totalReadDurationMs,
                     totalWatchDurationMs = currentState.totalWatchDurationMs,
+                    hasUnmeasuredWatchHistory = currentState.hasUnmeasuredWatchHistory,
                     unlockedAchievements = currentState.unlockedAchievements,
                     lockedAchievements = currentState.lockedAchievements,
                     achievementStats = currentState.achievementStats,

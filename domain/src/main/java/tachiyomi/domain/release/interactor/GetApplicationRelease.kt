@@ -1,13 +1,46 @@
 package tachiyomi.domain.release.interactor
 
+import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
+
+enum class ReleaseErrorReason {
+    RATE_LIMITED,
+    FORBIDDEN,
+    SERVER_ERROR,
+    NETWORK,
+    INVALID_RESPONSE,
+    NO_COMPATIBLE_APK,
+    UNKNOWN,
+}
+
+class ReleaseCheckException(
+    val reason: ReleaseErrorReason,
+    override val message: String? = null,
+    val retryAfterSeconds: Long? = null,
+    cause: Throwable? = null,
+) : Exception(message, cause)
 
 class GetApplicationRelease(
     private val service: ReleaseService,
 ) {
     suspend fun await(arguments: Arguments): Result {
-        val release = service.latest(arguments) ?: return Result.NoNewUpdate
+        val release = try {
+            service.latest(arguments)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ReleaseCheckException) {
+            return Result.Error(
+                reason = e.reason,
+                message = e.message,
+                retryAfterSeconds = e.retryAfterSeconds,
+            )
+        } catch (e: Exception) {
+            return Result.Error(
+                reason = ReleaseErrorReason.UNKNOWN,
+                message = e.message,
+            )
+        } ?: return Result.Error(reason = ReleaseErrorReason.NO_COMPATIBLE_APK)
 
         // Check if latest version is different from current version
         val isNewVersion = isNewVersion(
@@ -72,5 +105,10 @@ class GetApplicationRelease(
         data class NewUpdate(val release: Release) : Result
         data object NoNewUpdate : Result
         data object OsTooOld : Result
+        data class Error(
+            val reason: ReleaseErrorReason,
+            val message: String? = null,
+            val retryAfterSeconds: Long? = null,
+        ) : Result
     }
 }

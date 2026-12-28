@@ -530,6 +530,16 @@ object NovelDownloadManager {
 
             queueStore.markSuccess(chapter.id)
             syncQueueFlows()
+            scope.launch {
+                runCatching {
+                    uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.profile.ProfilePreferences>()
+                        .recordDownloadAward(
+                            eu.kanade.tachiyomi.data.profile.ProfilePreferences.MEDIA_NOVEL,
+                            "${manga.id}:${chapter.id}",
+                        )
+                    eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(app)
+                }
+            }
             true
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

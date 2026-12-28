@@ -3,12 +3,18 @@ package tachiyomi.data.release
 import android.os.Build
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import okhttp3.CacheControl
 import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.release.interactor.ReleaseCheckException
+import tachiyomi.domain.release.interactor.ReleaseErrorReason
 import tachiyomi.domain.release.model.Release
 import tachiyomi.domain.release.service.ReleaseService
+import java.io.IOException
 
 class ReleaseServiceImpl(
     private val networkService: NetworkHelper,
@@ -16,14 +22,40 @@ class ReleaseServiceImpl(
 ) : ReleaseService {
 
     override suspend fun latest(arguments: GetApplicationRelease.Arguments): Release? {
-        val release = with(json) {
-            networkService.client
-                .newCall(GET("https://api.github.com/repos/${arguments.repository}/releases/latest"))
-                .awaitSuccess()
-                .parseAs<GithubRelease>()
+        val releaseUrl = "https://api.github.com/repos/${arguments.repository}/releases/latest"
+        val request = if (arguments.forceCheck) {
+            GET(url = releaseUrl, cache = CacheControl.FORCE_NETWORK)
+        } else {
+            GET(url = releaseUrl)
+        }
+        val release = try {
+            networkService.client.newCall(request).await().use { response ->
+                if (!response.isSuccessful) {
+                    throw classifyHttpFailure(
+                        code = response.code,
+                        rateLimitRemaining = response.header("X-RateLimit-Remaining"),
+                        rateLimitResetEpochSeconds = response.header("X-RateLimit-Reset")?.toLongOrNull(),
+                        retryAfterHeader = response.header("Retry-After"),
+                    )
+                }
+                with(json) {
+                    response.parseAs<GithubRelease>()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ReleaseCheckException) {
+            throw e
+        } catch (e: SerializationException) {
+            throw ReleaseCheckException(ReleaseErrorReason.INVALID_RESPONSE, e.message, cause = e)
+        } catch (e: IllegalArgumentException) {
+            throw ReleaseCheckException(ReleaseErrorReason.INVALID_RESPONSE, e.message, cause = e)
+        } catch (e: IOException) {
+            throw ReleaseCheckException(ReleaseErrorReason.NETWORK, e.message, cause = e)
         }
 
-        val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return null
+        val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss)
+            ?: throw ReleaseCheckException(ReleaseErrorReason.NO_COMPATIBLE_APK)
 
         return Release(
             version = release.version,
@@ -33,6 +65,58 @@ class ReleaseServiceImpl(
             releaseLink = release.releaseLink,
             downloadLink = downloadLink,
         )
+    }
+
+    fun classifyHttpFailure(
+        code: Int,
+        rateLimitRemaining: String?,
+        rateLimitResetEpochSeconds: Long?,
+        retryAfterHeader: String?,
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+    ): ReleaseCheckException {
+        val retryAfterSeconds = parseRetryAfterSeconds(
+            retryAfterHeader = retryAfterHeader,
+            rateLimitResetEpochSeconds = rateLimitResetEpochSeconds,
+            nowEpochSeconds = nowEpochSeconds,
+        )
+        return when {
+            code == 429 -> ReleaseCheckException(
+                reason = ReleaseErrorReason.RATE_LIMITED,
+                message = "HTTP 429",
+                retryAfterSeconds = retryAfterSeconds,
+            )
+            code == 403 && rateLimitRemaining == "0" -> ReleaseCheckException(
+                reason = ReleaseErrorReason.RATE_LIMITED,
+                message = "HTTP 403 rate limited",
+                retryAfterSeconds = retryAfterSeconds,
+            )
+            code == 403 -> ReleaseCheckException(
+                reason = ReleaseErrorReason.FORBIDDEN,
+                message = "HTTP 403",
+            )
+            code in 500..599 -> ReleaseCheckException(
+                reason = ReleaseErrorReason.SERVER_ERROR,
+                message = "HTTP $code",
+                retryAfterSeconds = retryAfterSeconds,
+            )
+            else -> ReleaseCheckException(
+                reason = ReleaseErrorReason.UNKNOWN,
+                message = "HTTP $code",
+            )
+        }
+    }
+
+    private fun parseRetryAfterSeconds(
+        retryAfterHeader: String?,
+        rateLimitResetEpochSeconds: Long?,
+        nowEpochSeconds: Long,
+    ): Long? {
+        retryAfterHeader?.trim()?.toLongOrNull()?.takeIf { it > 0L }?.let { return it }
+        rateLimitResetEpochSeconds?.let { reset ->
+            val delta = reset - nowEpochSeconds
+            if (delta > 0L) return delta
+        }
+        return null
     }
 
     private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {

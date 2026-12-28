@@ -4,20 +4,25 @@ import android.app.Application
 import android.net.Uri
 import androidx.compose.ui.util.fastDistinctBy
 import androidx.lifecycle.viewModelScope
+import eu.kanade.domain.manga.resolveEntryContentType
 import eu.kanade.tachiyomi.data.animedownload.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.profile.AchievementStats
 import eu.kanade.tachiyomi.data.profile.ProfilePreferences
+import eu.kanade.tachiyomi.data.profile.ProfileXpCalculator
 import eu.kanade.tachiyomi.data.profile.YomotsuAchievement
 import eu.kanade.tachiyomi.data.profile.YomotsuAchievementManager
 import eu.kanade.tachiyomi.data.profile.YomotsuLevelManager
 import eu.kanade.tachiyomi.data.profile.YomotsuTitle
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.update
 import mihon.core.viewmodel.StateViewModel
 import tachiyomi.core.common.util.lang.launchIO
-import tachiyomi.domain.history.interactor.GetTotalReadDuration
+import tachiyomi.domain.history.interactor.GetDurationByManga
 import tachiyomi.domain.manga.interactor.GetLibraryManga
+import tachiyomi.domain.manga.repository.EntryMediaTypeRepository
+import tachiyomi.domain.merge.model.ContentType
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
@@ -63,6 +68,7 @@ sealed interface UserProfileState {
         val bannerType: String,
         val totalReadDurationMs: Long,
         val totalWatchDurationMs: Long,
+        val hasUnmeasuredWatchHistory: Boolean = false,
     ) : UserProfileState
 }
 
@@ -71,39 +77,46 @@ class UserProfileViewModel(
     private val animeDownloadManager: AnimeDownloadManager = Injekt.get(),
     private val sourceManager: SourceManager = Injekt.get(),
     private val getLibraryManga: GetLibraryManga = Injekt.get(),
-    private val getTotalReadDuration: GetTotalReadDuration = Injekt.get(),
+    private val getDurationByManga: GetDurationByManga = Injekt.get(),
+    private val entryMediaTypeRepository: EntryMediaTypeRepository = Injekt.get(),
     private val getTracks: GetTracks = Injekt.get(),
     private val trackerManager: TrackerManager = Injekt.get(),
     private val profilePreferences: ProfilePreferences = Injekt.get(),
     private val context: Application = Injekt.get()
 ) : StateViewModel<UserProfileState>(UserProfileState.Loading) {
 
+    private var loadJob: Job? = null
+
     init {
         loadProfile()
     }
 
     fun loadProfile() {
-        viewModelScope.launchIO {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launchIO {
             val libraryManga = getLibraryManga.await()
             val distinctLibraryManga = libraryManga.fastDistinctBy { it.id }
+            val storedTypes = entryMediaTypeRepository.all()
 
-            val animeList = distinctLibraryManga.filter { item ->
-                val s = sourceManager.get(item.manga.source)
-                s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true
+            val mediaTypeById = HashMap<Long, ContentType>(distinctLibraryManga.size + storedTypes.size)
+            mediaTypeById.putAll(storedTypes)
+            for (item in distinctLibraryManga) {
+                mediaTypeById[item.manga.id] = resolveEntryContentType(
+                    sourceManager.get(item.manga.source),
+                    storedTypes[item.manga.id],
+                )
             }
-            val novelList = distinctLibraryManga.filter { item ->
-                val s = sourceManager.get(item.manga.source)
-                s is eu.kanade.tachiyomi.novelsource.NovelSource || s is eu.kanade.tachiyomi.source.INovelSource || s?.javaClass?.name?.contains("novel", ignoreCase = true) == true
-            }
-            val mangaList = distinctLibraryManga.filter { item ->
-                val s = sourceManager.get(item.manga.source)
-                !(s is eu.kanade.tachiyomi.animesource.AnimeSource || s?.javaClass?.name?.contains("anime", ignoreCase = true) == true) &&
-                !(s is eu.kanade.tachiyomi.novelsource.NovelSource || s is eu.kanade.tachiyomi.source.INovelSource || s?.javaClass?.name?.contains("novel", ignoreCase = true) == true)
+
+            val animeList = distinctLibraryManga.filter { mediaTypeById[it.manga.id] == ContentType.ANIME }
+            val novelList = distinctLibraryManga.filter { mediaTypeById[it.manga.id] == ContentType.NOVEL }
+            val mangaList = distinctLibraryManga.filter {
+                val t = mediaTypeById[it.manga.id]
+                t != ContentType.ANIME && t != ContentType.NOVEL
             }
 
             val totalMangas = mangaList.size
             val completedMangas = mangaList.count { it.manga.status.toInt() == eu.kanade.tachiyomi.source.model.SManga.COMPLETED && it.unreadCount == 0L }
-            
+
             val totalNovels = novelList.size
             val completedNovels = novelList.count { it.manga.status.toInt() == eu.kanade.tachiyomi.source.model.SManga.COMPLETED && it.unreadCount == 0L }
 
@@ -121,15 +134,28 @@ class UserProfileViewModel(
 
             val totalDownloads = downloadCount + novelDownloadCount + animeDownloadCount
 
-            val totalReadDurationMs = getTotalReadDuration.await()
-            val totalWatchDurationMs = watchedEpisodesCount * 23L * 60 * 1000L
+            val durationByManga = getDurationByManga.await()
+            val (totalReadDurationMs, totalWatchDurationMs) = ProfileXpCalculator.partitionDurations(
+                durationByManga = durationByManga,
+                mediaTypeByManga = mediaTypeById,
+            )
+            val hasUnmeasuredWatchHistory = ProfileXpCalculator.hasUnmeasuredWatchHistory(
+                watchedEpisodesCount = watchedEpisodesCount,
+                watchDurationMs = totalWatchDurationMs,
+            )
 
-            val totalXp = (readChapterCount * YomotsuLevelManager.XP_PER_CHAPTER_READ.toLong()) +
-                          ((downloadCount + novelDownloadCount) * YomotsuLevelManager.XP_PER_CHAPTER_DOWNLOAD.toLong()) +
-                          (watchedEpisodesCount * YomotsuLevelManager.XP_PER_EPISODE_WATCHED.toLong()) +
-                          (animeDownloadCount * YomotsuLevelManager.XP_PER_EPISODE_DOWNLOAD.toLong())
-
-            val currentLevel = YomotsuLevelManager.calculateLevelFromXp(totalXp)
+            val milestones = profilePreferences.syncDownloadHighWaterMarks(
+                currentManga = downloadCount,
+                currentAnime = animeDownloadCount,
+                currentNovel = novelDownloadCount,
+            )
+            val xpSummary = ProfileXpCalculator.calculateXpSummary(
+                chaptersRead = readChapterCount,
+                episodesWatched = watchedEpisodesCount,
+                milestones = milestones,
+            )
+            val totalXp = xpSummary.totalXp
+            val currentLevel = xpSummary.level
             val unlockedTitles = YomotsuLevelManager.getUnlockedTitles(currentLevel)
 
             val savedTitleId = profilePreferences.getEquippedTitleId()
@@ -140,20 +166,27 @@ class UserProfileViewModel(
             val stats = AchievementStats(
                 chaptersRead = readChapterCount,
                 mangasInLibrary = totalMangas,
-                downloads = downloadCount,
+                downloads = milestones.maxMangaDownloads,
                 episodesWatched = watchedEpisodesCount,
                 animesInLibrary = totalAnimes,
                 novelsInLibrary = totalNovels,
                 novelChaptersRead = novelList.sumOf { it.readCount }.toInt(),
-                novelDownloads = novelDownloadCount,
-                animeDownloads = animeDownloadCount
+                novelDownloads = milestones.maxNovelDownloads,
+                animeDownloads = milestones.maxAnimeDownloads,
             )
 
+            val unlockedIds = ProfileXpCalculator.resolveUnlockedAchievementIds(
+                stats = stats,
+                persistedUnlocked = profilePreferences.getUnlockedAchievements(),
+                persistedNotified = profilePreferences.getNotifiedAchievements(),
+            )
+            profilePreferences.mergeUnlockedAchievements(unlockedIds)
+
             val unlocked = YomotsuAchievementManager.ALL_ACHIEVEMENTS.filter {
-                it.isUnlocked(stats)
+                it.id in unlockedIds
             }
             val locked = YomotsuAchievementManager.ALL_ACHIEVEMENTS.filterNot {
-                it.isUnlocked(stats)
+                it.id in unlockedIds
             }
 
             val loggedInTrackers = trackerManager.loggedInTrackers()
@@ -217,41 +250,50 @@ class UserProfileViewModel(
                     bannerType = profilePreferences.getBannerType(),
                     totalReadDurationMs = totalReadDurationMs,
                     totalWatchDurationMs = totalWatchDurationMs,
+                    hasUnmeasuredWatchHistory = hasUnmeasuredWatchHistory,
                 )
             }
         }
     }
 
+    private inline fun updateSuccessState(transform: (UserProfileState.Success) -> UserProfileState.Success) {
+        mutableState.update { current ->
+            if (current is UserProfileState.Success) transform(current) else current
+        }
+    }
+
     fun setEquippedTitle(title: YomotsuTitle) {
         profilePreferences.setEquippedTitleId(title.name)
-        loadProfile()
+        updateSuccessState { it.copy(equippedTitle = title) }
     }
 
     fun setAvatarBorder(borderId: String) {
         profilePreferences.setAvatarBorder(borderId)
-        loadProfile()
+        updateSuccessState { it.copy(avatarBorder = borderId) }
     }
 
     fun setUsername(name: String) {
         profilePreferences.setUsername(name)
-        loadProfile()
+        updateSuccessState { it.copy(username = name.ifBlank { "Veterano Yomotsu" }) }
     }
 
     fun setAvatarPreset(presetId: String) {
         profilePreferences.setAvatarPreset(presetId)
-        loadProfile()
+        updateSuccessState { it.copy(avatarType = "preset", avatarPreset = presetId, avatarUri = null) }
     }
 
     fun setBannerPreset(presetId: String) {
         profilePreferences.setBannerPreset(presetId)
-        loadProfile()
+        updateSuccessState { it.copy(bannerType = "preset", bannerPreset = presetId, bannerUri = null) }
     }
 
     fun setAvatarCustom(uriString: String?) {
         viewModelScope.launchIO {
             if (uriString == null) {
                 profilePreferences.setAvatarPreset("preset_sung_jinwoo")
-                loadProfile()
+                updateSuccessState {
+                    it.copy(avatarType = "preset", avatarPreset = "preset_sung_jinwoo", avatarUri = null)
+                }
                 return@launchIO
             }
             val oldUri = profilePreferences.getAvatarUri()
@@ -262,8 +304,8 @@ class UserProfileViewModel(
             val localPath = copyUriToLocal(uriString, "avatar_${System.currentTimeMillis()}.$ext")
             if (localPath != null) {
                 profilePreferences.setAvatarCustom(localPath)
+                updateSuccessState { it.copy(avatarType = "custom", avatarUri = localPath) }
             }
-            loadProfile()
         }
     }
 
@@ -271,7 +313,9 @@ class UserProfileViewModel(
         viewModelScope.launchIO {
             if (uriString == null) {
                 profilePreferences.setBannerPreset("banner_abyss")
-                loadProfile()
+                updateSuccessState {
+                    it.copy(bannerType = "preset", bannerPreset = "banner_abyss", bannerUri = null)
+                }
                 return@launchIO
             }
             val oldUri = profilePreferences.getBannerUri()
@@ -282,8 +326,8 @@ class UserProfileViewModel(
             val localPath = copyUriToLocal(uriString, "banner_${System.currentTimeMillis()}.$ext")
             if (localPath != null) {
                 profilePreferences.setBannerCustom(localPath)
+                updateSuccessState { it.copy(bannerType = "custom", bannerUri = localPath) }
             }
-            loadProfile()
         }
     }
 

@@ -454,7 +454,7 @@ class PlayerActivity : BaseActivity() {
                                 finish()
                             },
                             title = {
-                                Text(text = "Erro no Player")
+                                Text(text = tachiyomi.presentation.core.i18n.stringResource(tachiyomi.i18n.at.ATMR.strings.player_error_dialog_title))
                             },
                             text = {
                                 Text(text = errorDialogMessage ?: "")
@@ -466,7 +466,7 @@ class PlayerActivity : BaseActivity() {
                                         finish()
                                     },
                                 ) {
-                                    Text(text = "Fechar")
+                                    Text(text = tachiyomi.presentation.core.i18n.stringResource(tachiyomi.i18n.MR.strings.action_close))
                                 }
                             },
                         )
@@ -1197,7 +1197,9 @@ class PlayerActivity : BaseActivity() {
 
             val parsedUrl = parseVideoUrl(video.videoUrl)
             if (parsedUrl.isNullOrEmpty()) {
-                throw IllegalStateException("URL do vídeo está vazia")
+                throw IllegalStateException(
+                    stringResource(tachiyomi.i18n.at.ATMR.strings.player_video_url_empty),
+                )
             }
             loadFile(parsedUrl, video.mpvArgs)
 
@@ -1213,7 +1215,7 @@ class PlayerActivity : BaseActivity() {
     private fun openInExternalPlayer(video: Video, position: Long? = null) {
         val videoUrl = video.videoUrl
         if (videoUrl.isBlank()) {
-            showToast("URL do vídeo está vazia")
+            showToast(stringResource(tachiyomi.i18n.at.ATMR.strings.player_video_url_empty))
             finish()
             return
         }
@@ -1292,7 +1294,7 @@ class PlayerActivity : BaseActivity() {
         }
 
         if (!launched) {
-            showToast("Player externo não encontrado, abrindo no MPV...")
+            showToast(stringResource(tachiyomi.i18n.at.ATMR.strings.player_external_not_found_mpv))
             loadInternalVideo(video, position)
         }
     }

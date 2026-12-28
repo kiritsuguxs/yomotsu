@@ -186,7 +186,7 @@ object SettingsAppearanceScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.panoramaCover,
-                    title = "Capa panorâmica na tela de detalhes",
+                    title = stringResource(tachiyomi.i18n.at.ATMR.strings.pref_panoramic_cover_details),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.groupUpdatesByTitle,

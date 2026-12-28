@@ -16,6 +16,7 @@ data class BackupOptions(
     val sourceSettings: Boolean = true,
     val privateSettings: Boolean = false,
     val telegramCloudData: Boolean = false,
+    val novelReaderSettings: Boolean = true,
 ) {
 
     fun asBooleanArray() = booleanArrayOf(
@@ -30,6 +31,7 @@ data class BackupOptions(
         sourceSettings,
         privateSettings,
         telegramCloudData,
+        novelReaderSettings,
     )
 
     fun canCreate() = libraryEntries || categories || appSettings || extensionStores || sourceSettings
@@ -89,6 +91,12 @@ data class BackupOptions(
                 setter = { options, enabled -> options.copy(sourceSettings = enabled) },
             ),
             Entry(
+                label = ATMR.strings.backup_novel_reader_settings,
+                getter = BackupOptions::novelReaderSettings,
+                setter = { options, enabled -> options.copy(novelReaderSettings = enabled) },
+                enabled = { it.appSettings },
+            ),
+            Entry(
                 label = ATMR.strings.backup_telegram_destinations_history,
                 getter = BackupOptions::telegramCloudData,
                 setter = { options, enabled -> options.copy(telegramCloudData = enabled) },
@@ -114,6 +122,7 @@ data class BackupOptions(
             sourceSettings = array.getOrNull(8) ?: false,
             privateSettings = array.getOrNull(9) ?: false,
             telegramCloudData = array.getOrNull(10) ?: false,
+            novelReaderSettings = array.getOrNull(11) ?: false,
         )
     }
 
