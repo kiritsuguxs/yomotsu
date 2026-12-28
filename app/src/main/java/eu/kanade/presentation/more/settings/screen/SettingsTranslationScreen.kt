@@ -146,7 +146,6 @@ object SettingsTranslationScreen : SearchableSettings {
             ),
             getAutoTranslationGroup(
                 translationPreferences = translationPreferences,
-                onOpenRules = { navigator.push(SettingsAutoTranslateRulesScreen) },
             ),
             getTranslatedCbzGroup(translationPreferences),
             getOcrEngineGroup(translationPreferences, installedOptionalOcr),
@@ -163,7 +162,6 @@ object SettingsTranslationScreen : SearchableSettings {
     @Composable
     private fun getAutoTranslationGroup(
         translationPreferences: TranslationPreferences,
-        onOpenRules: () -> Unit,
     ): Preference.PreferenceGroup {
         val sourceLanguages = linkedMapOf(
             "en" to stringResource(ATMR.strings.language_english),
@@ -198,11 +196,6 @@ object SettingsTranslationScreen : SearchableSettings {
                         8 to "8",
                         10 to "10",
                     ).toImmutableMap(),
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringResource(ATMR.strings.auto_translate_rules_title),
-                    subtitle = stringResource(ATMR.strings.auto_translate_rules_summary),
-                    onClick = onOpenRules,
                 ),
             ),
         )
