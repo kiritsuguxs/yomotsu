@@ -71,17 +71,9 @@ private val CoverPlaceholderColor = Color(0x1F888888)
 
 @Composable
 private fun skeleton(): Modifier {
-    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "coverLoading")
-    val intensity = pulse.animateFloat(
-        initialValue = .04f, targetValue = .13f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(740), androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "placeholder",
-    )
     val tint = MaterialTheme.colorScheme.onSurface
     return Modifier.drawWithContent {
         drawContent()
-        drawRect(tint, alpha = intensity.value)
+        drawRect(tint, alpha = 0.08f)
     }
 }

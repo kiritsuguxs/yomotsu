@@ -16,6 +16,9 @@ import eu.kanade.tachiyomi.data.profile.YomotsuLevelManager
 import eu.kanade.tachiyomi.data.profile.YomotsuTitle
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import mihon.core.viewmodel.StateViewModel
 import tachiyomi.core.common.util.lang.launchIO
@@ -89,6 +92,17 @@ class UserProfileViewModel(
 
     init {
         loadProfile()
+        observeLibraryChanges()
+    }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun observeLibraryChanges() {
+        viewModelScope.launchIO {
+            getLibraryManga.subscribe()
+                .drop(1)
+                .debounce(300L)
+                .collectLatest { loadProfile() }
+        }
     }
 
     fun loadProfile() {

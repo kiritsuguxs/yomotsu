@@ -1298,23 +1298,23 @@ class NovelReaderActivity : ComponentActivity() {
             val novelUseGlass = novelEffectiveGlass != tachiyomi.presentation.core.components.material.GlassMode.OFF
             val uiBgColor = when (readerTheme) {
                 ReaderTheme.DEFAULT -> if (isDark) {
-                    Color(if (novelUseGlass) 0xF2181818 else 0xFF181818)
-                } else {
-                    Color(if (novelUseGlass) 0xF5FFFFFF else 0xFFFFFFFF)
-                }
-                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xF5FFFFFF else 0xFFFFFFFF)
-                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF5FBF0D9 else 0xFFFBF0D9)
-                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xF7000000 else 0xFF000000)
-            }
-            val uiSurfaceColor = when (readerTheme) {
-                ReaderTheme.DEFAULT -> if (isDark) {
-                    Color(if (novelUseGlass) 0xF7202020 else 0xFF222222)
+                    Color(if (novelUseGlass) 0xF7181818 else 0xFF181818)
                 } else {
                     Color(if (novelUseGlass) 0xF7FFFFFF else 0xFFFFFFFF)
                 }
                 ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xF7FFFFFF else 0xFFFFFFFF)
-                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF7F7EEDB else 0xFFF7EEDB)
-                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xFA141414 else 0xFF161616)
+                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xF7FBF0D9 else 0xFFFBF0D9)
+                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xFA000000 else 0xFF000000)
+            }
+            val uiSurfaceColor = when (readerTheme) {
+                ReaderTheme.DEFAULT -> if (isDark) {
+                    Color(if (novelUseGlass) 0xFA202020 else 0xFF222222)
+                } else {
+                    Color(if (novelUseGlass) 0xFAFFFFFF else 0xFFFFFFFF)
+                }
+                ReaderTheme.LIGHT -> Color(if (novelUseGlass) 0xFAFFFFFF else 0xFFFFFFFF)
+                ReaderTheme.SEPIA -> Color(if (novelUseGlass) 0xFAF7EEDB else 0xFFF7EEDB)
+                ReaderTheme.AMOLED -> Color(if (novelUseGlass) 0xFC141414 else 0xFF161616)
             }
             val uiTextColor = when (readerTheme) {
                 ReaderTheme.DEFAULT -> if (isDark) Color(0xFFEDEDED) else Color(0xFF1C1B1F)
@@ -1557,12 +1557,15 @@ class NovelReaderActivity : ComponentActivity() {
                                     )
                                 }
 
-                                // Standardized hierarchy matching Manga: Work title on top, Chapter title below
+                                // Standardized hierarchy matching Manga: Work title on top, Chapter index & title below (tap to jump)
+                                val topChapterIdx = allChapters.indexOfFirst { it.id == currentVisibleChapter?.id }
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = allChapters.size > 1) { showJumpChapterDialog = true }
                                         .clipToBounds()
-                                        .padding(horizontal = 4.dp),
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
                                 ) {
                                     Text(
                                         text = manga?.title ?: stringResource(ATMR.strings.novels),
@@ -1572,9 +1575,17 @@ class NovelReaderActivity : ComponentActivity() {
                                         fontWeight = FontWeight.SemiBold,
                                         color = uiTextColor,
                                     )
-                                    currentVisibleChapter?.name?.takeIf { it.isNotBlank() }?.let { chapTitle ->
+                                    val chapTitle = currentVisibleChapter?.name?.takeIf { it.isNotBlank() }
+                                    val subtitleText = when {
+                                        allChapters.isNotEmpty() && topChapterIdx != -1 && chapTitle != null ->
+                                            "Cap. ${topChapterIdx + 1}/${allChapters.size} · $chapTitle"
+                                        allChapters.isNotEmpty() && topChapterIdx != -1 ->
+                                            "Cap. ${topChapterIdx + 1}/${allChapters.size}"
+                                        else -> chapTitle
+                                    }
+                                    subtitleText?.let {
                                         Text(
-                                            text = chapTitle,
+                                            text = it,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.bodySmall,
@@ -1718,8 +1729,29 @@ class NovelReaderActivity : ComponentActivity() {
                 ) {
                     val currentChapter = currentVisibleChapter
                     val currentIdx = allChapters.indexOfFirst { it.id == currentChapter?.id }
-                    val safeIdx = currentIdx.coerceAtLeast(0)
-                    var sliderValue by remember(safeIdx) { mutableFloatStateOf(safeIdx.toFloat()) }
+                    val chapterProgress by remember(currentChapter?.id) {
+                        derivedStateOf {
+                            val entries = renderEntries
+                            val activeId = currentChapter?.id ?: return@derivedStateOf Triple(0, 1, 0)
+                            val firstBlockIdx = entries.indexOfFirst {
+                                it is NovelRenderEntry.Block && it.chapterState.chapter.id == activeId
+                            }
+                            if (firstBlockIdx == -1) {
+                                Triple(0, 1, 0)
+                            } else {
+                                val firstVisible = entries.getOrNull(lazyListState.firstVisibleItemIndex)
+                                val blockCount = (entries[firstBlockIdx] as NovelRenderEntry.Block).totalBlocks.coerceAtLeast(1)
+                                val currentBlock = if (firstVisible is NovelRenderEntry.Block && firstVisible.chapterState.chapter.id == activeId) {
+                                    firstVisible.blockIndex.coerceIn(0, blockCount - 1)
+                                } else {
+                                    0
+                                }
+                                Triple(currentBlock, blockCount, firstBlockIdx)
+                            }
+                        }
+                    }
+                    val (activeBlockIdx, activeBlockCount, activeFirstBlockEntryIdx) = chapterProgress
+                    var sliderValue by remember(currentChapter?.id, activeBlockIdx) { mutableFloatStateOf(activeBlockIdx.toFloat()) }
 
                     Column(
                         modifier = Modifier
@@ -1728,7 +1760,7 @@ class NovelReaderActivity : ComponentActivity() {
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // Row 1: Floating Chapter Navigator Pill
+                        // Row 1: Floating Current-Chapter Progress Pill (matches Manga Reader)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1767,44 +1799,49 @@ class NovelReaderActivity : ComponentActivity() {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    val counterText = if (allChapters.isNotEmpty() && currentIdx != -1) {
-                                        val displayed = (sliderValue.toInt().coerceIn(0, allChapters.size - 1)) + 1
-                                        "$displayed / ${allChapters.size}"
-                                    } else {
-                                        currentChapter?.name ?: ""
+                                    val displayedBlock = (sliderValue.roundToInt().coerceIn(0, activeBlockCount - 1)) + 1
+                                    Box(contentAlignment = Alignment.CenterEnd) {
+                                        Text(
+                                            text = displayedBlock.toString(),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = uiTextColor,
+                                        )
+                                        // Reserve max width so slider does not shift as digits grow
+                                        Text(
+                                            text = activeBlockCount.toString(),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.Transparent,
+                                        )
                                     }
-                                    Text(
-                                        text = counterText,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = uiTextColor,
-                                        maxLines = 1,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable(enabled = allChapters.size > 1) { showJumpChapterDialog = true }
-                                            .background(uiSubtextColor.copy(alpha = 0.12f))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    )
 
-                                    if (allChapters.size > 1) {
+                                    if (activeBlockCount > 1) {
                                         val activeColor = MaterialTheme.colorScheme.primary
                                         val inactiveColor = uiSubtextColor.copy(alpha = 0.25f)
-                                        val chapterSliderState = androidx.compose.runtime.key(allChapters.size) {
+                                        val maxBlockIndex = (activeBlockCount - 1).toFloat()
+                                        val safeSliderVal = sliderValue.coerceIn(0f, maxBlockIndex)
+                                        val chapterSliderState = androidx.compose.runtime.key(currentChapter?.id, activeBlockCount) {
                                             androidx.compose.material3.rememberSliderState(
-                                                value = sliderValue,
-                                                trackRange = 0f..(allChapters.size - 1).toFloat(),
-                                            ).also { it.value = sliderValue }
+                                                value = safeSliderVal,
+                                                trackRange = 0f..maxBlockIndex,
+                                            ).also { it.value = safeSliderVal }
                                         }
                                         Slider(
                                             state = chapterSliderState,
                                             onValueChange = { sliderValue = it },
                                             onValueChangeFinished = {
-                                                val targetIdx = sliderValue.toInt().coerceIn(0, allChapters.size - 1)
-                                                navigateToChapter(allChapters[targetIdx])
+                                                val targetBlock = sliderValue.roundToInt().coerceIn(0, activeBlockCount - 1)
+                                                val targetEntry = activeFirstBlockEntryIdx + targetBlock
+                                                scope.launch {
+                                                    if (targetEntry in renderEntries.indices) {
+                                                        lazyListState.scrollToItem(targetEntry)
+                                                    }
+                                                }
                                             },
                                             modifier = Modifier.weight(1f),
                                             thumb = {
@@ -1850,7 +1887,15 @@ class NovelReaderActivity : ComponentActivity() {
                                                 }
                                             },
                                         )
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
                                     }
+
+                                    Text(
+                                        text = activeBlockCount.toString(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = uiSubtextColor,
+                                    )
                                 }
                             }
 

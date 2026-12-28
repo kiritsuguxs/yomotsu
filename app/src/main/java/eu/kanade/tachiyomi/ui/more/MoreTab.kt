@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -89,16 +91,15 @@ data object MoreTab : Tab {
         val novelDownloadQueueState by viewModel.novelDownloadQueueState.collectAsState()
         val profileSummary by viewModel.profileSummary.collectAsState()
         val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        var skippedFirstResume by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+        androidx.compose.runtime.LaunchedEffect(viewModel) {
+            viewModel.loadProfile()
+        }
 
         androidx.compose.runtime.DisposableEffect(lifecycleOwner, viewModel) {
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                    if (skippedFirstResume) {
-                        viewModel.loadProfile()
-                    } else {
-                        skippedFirstResume = true
-                    }
+                    viewModel.loadProfile()
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -156,6 +157,7 @@ class MoreViewModel(
 
     init {
         loadProfile()
+        observeLibraryChanges()
         // Anime Handle running/paused status change and queue progress updating
         viewModelScope.launchIO {
             combine(
@@ -195,6 +197,16 @@ class MoreViewModel(
                     pausedWorkCount = snapshot.pausedMangaIds.size,
                 )
             }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun observeLibraryChanges() {
+        viewModelScope.launchIO {
+            getLibraryManga.subscribe()
+                .drop(1)
+                .debounce(300L)
+                .collectLatest { loadProfile() }
         }
     }
 

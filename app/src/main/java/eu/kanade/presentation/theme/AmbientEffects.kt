@@ -59,26 +59,47 @@ internal fun WithEffects(content: @Composable () -> Unit) {
                 level = intensity,
                 clock = clock,
                 preview = false,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(),
             )
         }
+    }
+}
+
+private object PowerSaveMonitor {
+    @Volatile
+    private var receiverRegistered = false
+    private val state = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    fun observe(context: Context): kotlinx.coroutines.flow.StateFlow<Boolean> {
+        if (!receiverRegistered) {
+            synchronized(this) {
+                if (!receiverRegistered) {
+                    val appContext = context.applicationContext
+                    val power = appContext.getSystemService(PowerManager::class.java)
+                    state.value = power?.isPowerSaveMode == true
+                    val receiver = object : BroadcastReceiver() {
+                        override fun onReceive(ctx: Context, intent: Intent) {
+                            state.value = power?.isPowerSaveMode == true
+                        }
+                    }
+                    runCatching {
+                        appContext.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+                        receiverRegistered = true
+                    }
+                }
+            }
+        }
+        return state
     }
 }
 
 @Composable
 internal fun powerSaving(): Boolean {
     val context = LocalContext.current
-    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
-    var saving by remember { mutableStateOf(power?.isPowerSaveMode == true) }
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                saving = power?.isPowerSaveMode == true
-            }
-        }
-        context.registerReceiver(receiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
-        onDispose { context.unregisterReceiver(receiver) }
-    }
+    val flow = remember(context) { PowerSaveMonitor.observe(context) }
+    val saving by flow.collectAsState()
     return saving
 }
 
@@ -93,8 +114,8 @@ internal fun effectClock(saving: Boolean = powerSaving()): State<Float> {
                 val now = withFrameNanos { it }
                 if (last != 0L) seconds.floatValue += (now - last).coerceAtMost(80_000_000L) / 1e9f
                 last = now
-                // ~30 FPS keeps drifting atmospheric effects smooth while halving CPU/GPU/battery work.
-                delay(33)
+                // ~25 FPS keeps drifting atmospheric effects fluid while reducing idle/scroll GPU overhead.
+                delay(40)
             }
         }
     }

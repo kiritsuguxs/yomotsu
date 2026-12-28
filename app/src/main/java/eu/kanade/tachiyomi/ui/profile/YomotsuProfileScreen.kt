@@ -25,16 +25,15 @@ class YomotsuProfileScreen : Screen() {
         val viewModel = viewModel<UserProfileViewModel>()
         val state by viewModel.state.collectAsState()
         val lifecycleOwner = LocalLifecycleOwner.current
-        var skippedFirstResume by remember { mutableStateOf(false) }
+
+        androidx.compose.runtime.LaunchedEffect(viewModel) {
+            viewModel.loadProfile()
+        }
 
         DisposableEffect(lifecycleOwner, viewModel) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
-                    if (skippedFirstResume) {
-                        viewModel.loadProfile()
-                    } else {
-                        skippedFirstResume = true
-                    }
+                    viewModel.loadProfile()
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
