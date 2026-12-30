@@ -79,18 +79,26 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import dev.icerock.moko.resources.StringResource
 import org.jsoup.parser.Parser
 import androidx.core.view.WindowCompat
@@ -102,7 +110,14 @@ import androidx.core.view.WindowInsetsControllerCompat
 import eu.kanade.tachiyomi.extension.novel.NovelSourceWrapper
 import eu.kanade.tachiyomi.extension.novel.download.NovelDownloadManager
 import eu.kanade.tachiyomi.extension.novel.translation.NovelTranslator
+import eu.kanade.tachiyomi.extension.novel.tts.NovelTtsChunk
+import eu.kanade.tachiyomi.extension.novel.tts.NovelTtsChunkPlanner
+import eu.kanade.tachiyomi.extension.novel.tts.NovelTtsEntryDescriptor
+import eu.kanade.tachiyomi.extension.novel.tts.NovelTtsStartTarget
+import eu.kanade.tachiyomi.extension.novel.tts.PausedTtsResumeKey
+import eu.kanade.tachiyomi.extension.novel.tts.VisibleListItemSnapshot
 import eu.kanade.tachiyomi.source.INovelSource
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -122,6 +137,8 @@ import uy.kohesive.injekt.api.get
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.history.model.HistoryUpdate
 import eu.kanade.domain.track.interactor.TrackChapter
+import android.app.Application
+import android.os.PowerManager
 import android.view.KeyEvent
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
@@ -142,8 +159,8 @@ import org.jsoup.Jsoup
 import tachiyomi.core.common.util.system.logcat
 import java.net.URI
 import java.util.Date
+import kotlin.math.abs
 import kotlin.math.roundToInt
-import android.app.Application
 
 class NovelReaderActivity : ComponentActivity() {
 
@@ -346,12 +363,11 @@ class NovelReaderActivity : ComponentActivity() {
             .trim()
     }
 
-    private fun stripImageTokensForTts(text: String): String {
-        return text
-            .lineSequence()
-            .filterNot { it.trim().startsWith("[[IMG:") }
-            .joinToString("\n")
-    }
+    private data class PausedTtsSession(
+        val resumeKey: PausedTtsResumeKey,
+        val chunks: List<NovelTtsChunk>,
+        val pausedChunkIndex: Int,
+    )
 
     private var audioPlayer: NovelAudioPlayer? = null
 
@@ -379,6 +395,7 @@ class NovelReaderActivity : ComponentActivity() {
         val updateChapter: UpdateChapter = Injekt.get()
         val sourceManager: SourceManager = Injekt.get()
         val translationPreferences: TranslationPreferences = Injekt.get()
+        val readerPreferences: ReaderPreferences = Injekt.get()
         val upsertHistory: UpsertHistory = Injekt.get()
         val trackChapter: TrackChapter = Injekt.get()
         val downloadPreferences: tachiyomi.domain.download.service.DownloadPreferences = Injekt.get()
@@ -388,6 +405,7 @@ class NovelReaderActivity : ComponentActivity() {
         val getIncognitoState: eu.kanade.domain.source.interactor.GetIncognitoState = Injekt.get()
         val trackPreferences: eu.kanade.domain.track.service.TrackPreferences = Injekt.get()
         val appContext: Application = Injekt.get()
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
 
         val prefs = getSharedPreferences("novel_reader_prefs", Context.MODE_PRIVATE)
 
@@ -416,11 +434,19 @@ class NovelReaderActivity : ComponentActivity() {
             var sleepTimerMinutes by remember {
                 mutableIntStateOf(0)
             }
-            var activeTtsSnippet by remember {
-                mutableStateOf("")
-            }
+            var activeTtsChapterId by remember { mutableStateOf<Long?>(null) }
+            var activeTtsBlockStart by remember { mutableIntStateOf(-1) }
+            var activeTtsBlockEnd by remember { mutableIntStateOf(-1) }
+            var activeTtsChunks by remember { mutableStateOf<List<NovelTtsChunk>>(emptyList()) }
+            var pausedTtsSession by remember { mutableStateOf<PausedTtsSession?>(null) }
+            var pendingAutoPlayTtsChapterId by remember { mutableStateOf<Long?>(null) }
+            var pendingScreenSyncTarget by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+            var ttsFollowSuppressed by remember { mutableStateOf(false) }
 
             var menuVisible by remember { mutableStateOf(false) }
+            val hideThresholdPref by readerPreferences.readerHideThreshold.changes()
+                .collectAsState(initial = readerPreferences.readerHideThreshold.get())
+            val hideThresholdPx = hideThresholdPref.threshold.toFloat()
 
             var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_size", 17f)) }
             var lineHeightMultiplier by remember { mutableFloatStateOf(prefs.getFloat("line_height_mult", 1.6f)) }
@@ -525,8 +551,179 @@ class NovelReaderActivity : ComponentActivity() {
                 WindowCompat.getInsetsController(window, window.decorView)
             }
 
+            fun blocksForChapter(state: ChapterItemState): List<String> {
+                return if (isTranslated && state.translatedBlocks.isNotEmpty()) {
+                    state.translatedBlocks
+                } else {
+                    state.originalBlocks
+                }
+            }
+
+            fun markChaptersFinishedInMemory(
+                newlyFinishedItems: List<ChapterItemState>,
+                effectiveIncognito: Boolean,
+            ) {
+                newlyFinishedItems.forEach { finished ->
+                    finished.chapter = finished.chapter.copy(read = true, lastPageRead = 0L)
+                    if (NovelSessionPersistencePolicy.shouldPersistScrollPrefs(effectiveIncognito)) {
+                        prefs.edit().remove("pos_${finished.chapter.id}").apply()
+                    }
+                }
+                if (newlyFinishedItems.isNotEmpty()) {
+                    val newlyFinishedIds = newlyFinishedItems.mapTo(HashSet()) { it.chapter.id }
+                    allChapters = allChapters.map { ch ->
+                        if (ch.id in newlyFinishedIds) ch.copy(read = true, lastPageRead = 0L) else ch
+                    }
+                }
+            }
+
+            suspend fun persistFinishedChaptersToDb(
+                newlyFinishedItems: List<ChapterItemState>,
+                effectiveIncognito: Boolean,
+            ) {
+                if (newlyFinishedItems.isEmpty()) return
+                withContext(Dispatchers.IO) {
+                    val autoUpdateTrack = trackPreferences.autoUpdateTrack.get()
+                    val removeSlots = downloadPreferences.removeAfterReadSlots.get()
+                    val removeBookmarked = downloadPreferences.removeBookmarkedChapters.get()
+                    val excludedCategoryIds = downloadPreferences.removeExcludeCategories.get()
+                        .mapNotNull(String::toLongOrNull)
+                        .toSet()
+
+                    newlyFinishedItems.forEach { finished ->
+                        val finishedChapter = finished.chapter
+                        val finishedManga = mangaById[finishedChapter.mangaId] ?: manga
+                        val finishedIncognito = effectiveIncognito || getIncognitoState.await(finishedManga?.source)
+                        if (!NovelSessionPersistencePolicy.shouldPersistProgress(finishedIncognito)) {
+                            return@forEach
+                        }
+                        updateChapter.await(
+                            ChapterUpdate(
+                                id = finishedChapter.id,
+                                read = true,
+                                lastPageRead = 0L,
+                            ),
+                        )
+                        if (currentStitch.isNotEmpty()) {
+                            val siblingIds = eu.kanade.domain.merge.expandToUnits(setOf(finishedChapter.id), currentStitch) - finishedChapter.id
+                            if (siblingIds.isNotEmpty()) {
+                                updateChapter.awaitAll(siblingIds.map { ChapterUpdate(id = it, read = true, lastPageRead = 0L) })
+                            }
+                        }
+                        if (NovelSessionPersistencePolicy.shouldSyncTrack(finishedIncognito, autoUpdateTrack)) {
+                            val trackedMergedIds = if (mangaById.size > 1) {
+                                mangaById.keys.filter { id -> getTracks.await(id).isNotEmpty() }
+                            } else {
+                                emptyList()
+                            }
+                            val targetTrackIds = NovelSessionPersistencePolicy.resolveTrackTargetIds(
+                                primaryMangaId = mangaId,
+                                mergedMangaIdsWithTracks = trackedMergedIds,
+                                isMerged = mangaById.size > 1,
+                            )
+                            targetTrackIds.forEach { targetId ->
+                                trackChapter.await(appContext, targetId, finishedChapter.chapterNumber.toDouble())
+                            }
+                        }
+
+                        if (NovelSessionPersistencePolicy.shouldAutoDeleteAfterRead(finishedIncognito)) {
+                            val candidate = eu.kanade.tachiyomi.extension.novel.download.NovelAutoDeletePolicy
+                                .selectAutoDeletableChapter(
+                                    removeAfterReadSlots = removeSlots,
+                                    finishedChapterId = finishedChapter.id,
+                                    allChapters = allChapters,
+                                    mangaById = mangaById,
+                                    defaultManga = manga,
+                                    removeBookmarkedChapters = removeBookmarked,
+                                    excludedCategoryIds = excludedCategoryIds,
+                                    mangaCategoryIds = { id -> getCategories.await(id).map { it.id } },
+                                    isDownloaded = { mId, cId -> NovelDownloadManager.isChapterDownloaded(mId, cId) },
+                                    finishedChapter = finishedChapter,
+                                )
+                            if (candidate != null) {
+                                NovelDownloadManager.deleteAutoReadChapter(candidate.first, candidate.second)
+                            }
+                        }
+                    }
+
+                    if (NovelSessionPersistencePolicy.shouldCheckAchievements(effectiveIncognito)) {
+                        eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(appContext)
+                    }
+                }
+            }
+
+            fun currentVisibleReadingTarget(): NovelTtsStartTarget? {
+                val entries = renderEntries
+                if (entries.isEmpty()) return null
+                val descriptors = entries.map { entry ->
+                    val item = entry.chapterState
+                    NovelTtsEntryDescriptor(
+                        chapterId = item.chapter.id,
+                        blockIndex = (entry as? NovelRenderEntry.Block)?.blockIndex,
+                        isImage = (entry as? NovelRenderEntry.Block)?.isImage == true,
+                        isReady = !item.isLoading && !item.isTranslating && item.error == null,
+                    )
+                }
+                val visibleSnapshots = lazyListState.layoutInfo.visibleItemsInfo.map {
+                    VisibleListItemSnapshot(entryIndex = it.index, offset = it.offset, size = it.size)
+                }
+                return NovelTtsChunkPlanner.resolveVisibleReadingTarget(
+                    visibleItems = visibleSnapshots,
+                    firstVisibleItemIndex = lazyListState.firstVisibleItemIndex,
+                    entries = descriptors,
+                )
+            }
+
+            fun startTtsChunks(
+                chapterId: Long,
+                chunks: List<NovelTtsChunk>,
+                startChunkIndex: Int = 0,
+            ) {
+                val player = audioPlayer ?: return
+                val firstChunk = chunks.getOrNull(startChunkIndex) ?: return
+                pausedTtsSession = null
+                pendingAutoPlayTtsChapterId = null
+                activeTtsChapterId = chapterId
+                activeTtsChunks = chunks
+                activeTtsBlockStart = firstChunk.startBlockIndex
+                activeTtsBlockEnd = firstChunk.endBlockIndex
+                ttsFollowSuppressed = false
+                pendingScreenSyncTarget = chapterId to firstChunk.startBlockIndex
+                player.playChunks(
+                    chunks = chunks,
+                    voice = selectedVoice,
+                    speed = speechSpeed,
+                    isPortuguese = isTranslated,
+                    startChunkIndex = startChunkIndex,
+                )
+            }
+
+            fun startTtsForChapter(state: ChapterItemState, startBlockIndex: Int = 0): Boolean {
+                val blocks = blocksForChapter(state)
+                val chunks = NovelTtsChunkPlanner.buildChunksFromBlocks(
+                    blocks = blocks,
+                    startBlockIndex = startBlockIndex,
+                )
+                if (chunks.isNotEmpty()) {
+                    startTtsChunks(state.chapter.id, chunks, startChunkIndex = 0)
+                    return true
+                }
+                val fallbackBlock = NovelTtsChunkPlanner.findLastSpeakableBlockIndex(blocks, startBlockIndex)
+                val fallbackChunks = fallbackBlock?.let {
+                    NovelTtsChunkPlanner.buildChunksFromBlocks(blocks, startBlockIndex = it)
+                }.orEmpty()
+                if (fallbackChunks.isNotEmpty()) {
+                    startTtsChunks(state.chapter.id, fallbackChunks, startChunkIndex = 0)
+                    return true
+                }
+                return false
+            }
+
             // Function to load a specific chapter's text
             fun loadChapterContent(state: ChapterItemState, autoPlayTtsWhenReady: Boolean = false) {
+                if (autoPlayTtsWhenReady) {
+                    pendingAutoPlayTtsChapterId = state.chapter.id
+                }
                 scope.launch(Dispatchers.IO) {
                     try {
                         val m = mangaById[state.chapter.mangaId]
@@ -607,25 +804,6 @@ class NovelReaderActivity : ComponentActivity() {
                                 state.isLoading = false
                             }
                         }
-
-                        if (autoPlayTtsWhenReady) {
-                            withContext(Dispatchers.Main) {
-                                val textToSpeak = if (isTranslated && !state.translatedText.isNullOrBlank()) {
-                                    state.translatedText
-                                } else {
-                                    state.originalText
-                                }
-                                if (!textToSpeak.isNullOrBlank()) {
-                                    audioPlayer?.play(
-                                        text = stripImageTokensForTts(textToSpeak),
-                                        voice = selectedVoice,
-                                        speed = speechSpeed,
-                                        isPortuguese = isTranslated,
-                                        startChunkIndex = 0,
-                                    )
-                                }
-                            }
-                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -633,6 +811,9 @@ class NovelReaderActivity : ComponentActivity() {
                             state.error = e.message ?: "Erro ao carregar texto"
                             state.isTranslating = false
                             state.isLoading = false
+                            if (pendingAutoPlayTtsChapterId == state.chapter.id) {
+                                pendingAutoPlayTtsChapterId = null
+                            }
                         }
                     }
                 }
@@ -640,6 +821,14 @@ class NovelReaderActivity : ComponentActivity() {
 
             fun navigateToChapter(targetChapter: Chapter, autoStartTts: Boolean = false) {
                 audioPlayer?.stop(resetProgress = true)
+                pausedTtsSession = null
+                activeTtsChapterId = null
+                activeTtsBlockStart = -1
+                activeTtsBlockEnd = -1
+                activeTtsChunks = emptyList()
+                pendingScreenSyncTarget = null
+                pendingAutoPlayTtsChapterId = if (autoStartTts) targetChapter.id else null
+
                 val existingIndex = loadedChapters.indexOfFirst { it.chapter.id == targetChapter.id }
                 if (existingIndex != -1) {
                     pendingScrollRestoreChapterId = null
@@ -652,24 +841,16 @@ class NovelReaderActivity : ComponentActivity() {
                     }
                     if (autoStartTts) {
                         val existing = loadedChapters[existingIndex]
-                        val textToSpeak = if (isTranslated && !existing.translatedText.isNullOrBlank()) {
-                            existing.translatedText
-                        } else {
-                            existing.originalText
-                        }
-                        if (!textToSpeak.isNullOrBlank()) {
-                            audioPlayer?.play(
-                                text = stripImageTokensForTts(textToSpeak),
-                                voice = selectedVoice,
-                                speed = speechSpeed,
-                                isPortuguese = isTranslated,
-                                startChunkIndex = 0,
-                            )
+                        if (!existing.isLoading && (!isTranslated || !existing.isTranslating) && existing.error == null) {
+                            pendingAutoPlayTtsChapterId = null
+                            if (!startTtsForChapter(existing, startBlockIndex = 0)) {
+                                toast(ATMR.strings.novel_tts_wait_chapter)
+                            }
                         }
                     }
                 } else {
                     pendingRatioRestore = null
-                    pendingScrollRestoreChapterId = targetChapter.id
+                    pendingScrollRestoreChapterId = if (autoStartTts) null else targetChapter.id
                     loadedChapters.clear()
                     val newItem = ChapterItemState(chapter = targetChapter)
                     loadedChapters.add(newItem)
@@ -681,53 +862,275 @@ class NovelReaderActivity : ComponentActivity() {
             fun toggleTtsPlayback() {
                 val player = audioPlayer ?: return
                 if (player.isPlaying) {
+                    val target = currentVisibleReadingTarget()
+                    val currentChunk = player.currentChunkBlock
+                    val playingChapterId = activeTtsChapterId ?: target?.chapterId
+                    if (playingChapterId != null && activeTtsChunks.isNotEmpty() && currentChunk != null) {
+                        pausedTtsSession = PausedTtsSession(
+                            resumeKey = PausedTtsResumeKey(
+                                chapterId = playingChapterId,
+                                isTranslated = isTranslated,
+                                anchorBlockIndex = target?.blockIndex ?: currentChunk.startBlockIndex,
+                                chunkStartBlockIndex = currentChunk.startBlockIndex,
+                                chunkEndBlockIndex = currentChunk.endBlockIndex,
+                            ),
+                            chunks = activeTtsChunks,
+                            pausedChunkIndex = player.currentChunkIndex,
+                        )
+                    }
                     player.stop(resetProgress = false)
                 } else {
-                    val activeChapter = loadedChapters.getOrNull(activeChapterIndex()) ?: loadedChapters.firstOrNull()
-                    val textToSpeak = if (isTranslated && !activeChapter?.translatedText.isNullOrBlank()) {
-                        activeChapter?.translatedText
-                    } else {
-                        activeChapter?.originalText
-                    }
-                    if (!textToSpeak.isNullOrBlank()) {
-                        player.play(
-                            text = stripImageTokensForTts(textToSpeak),
-                            voice = selectedVoice,
-                            speed = speechSpeed,
-                            isPortuguese = isTranslated,
-                        )
-                    } else {
+                    pendingAutoPlayTtsChapterId = null
+                    val target = currentVisibleReadingTarget()
+                    val targetChapterState = loadedChapters.firstOrNull {
+                        it.chapter.id == (target?.chapterId ?: currentVisibleChapter?.id)
+                    } ?: loadedChapters.firstOrNull()
+
+                    if (targetChapterState == null ||
+                        targetChapterState.isLoading ||
+                        (isTranslated && targetChapterState.isTranslating)
+                    ) {
+                        if (targetChapterState != null && (targetChapterState.isLoading || targetChapterState.isTranslating)) {
+                            pendingAutoPlayTtsChapterId = targetChapterState.chapter.id
+                        }
                         toast(ATMR.strings.novel_tts_wait_chapter)
+                        return
+                    }
+
+                    val targetBlockIndex = target?.blockIndex ?: 0
+                    val paused = pausedTtsSession
+                    if (paused != null &&
+                        NovelTtsChunkPlanner.shouldResumePausedSession(
+                            pausedKey = paused.resumeKey,
+                            currentChapterId = targetChapterState.chapter.id,
+                            currentBlockIndex = targetBlockIndex,
+                            currentIsTranslated = isTranslated,
+                        )
+                    ) {
+                        startTtsChunks(
+                            chapterId = paused.resumeKey.chapterId,
+                            chunks = paused.chunks,
+                            startChunkIndex = paused.pausedChunkIndex,
+                        )
+                        return
+                    }
+
+                    val blocks = blocksForChapter(targetChapterState)
+                    val chunksFromSpot = NovelTtsChunkPlanner.buildChunksFromBlocks(
+                        blocks = blocks,
+                        startBlockIndex = targetBlockIndex,
+                    )
+                    if (chunksFromSpot.isNotEmpty()) {
+                        startTtsChunks(targetChapterState.chapter.id, chunksFromSpot, startChunkIndex = 0)
+                    } else {
+                        val currAllIdx = allChapters.indexOfFirst { it.id == targetChapterState.chapter.id }
+                        val nextChapter = if (autoAdvanceTts && currAllIdx != -1 && currAllIdx + 1 < allChapters.size) {
+                            allChapters[currAllIdx + 1]
+                        } else {
+                            null
+                        }
+                        if (nextChapter != null) {
+                            navigateToChapter(nextChapter, autoStartTts = true)
+                        } else if (!startTtsForChapter(targetChapterState, startBlockIndex = targetBlockIndex)) {
+                            toast(ATMR.strings.novel_tts_wait_chapter)
+                        }
                     }
                 }
             }
 
-            DisposableEffect(audioPlayer, autoAdvanceTts, allChapters) {
-                audioPlayer?.onStateChanged = { playing ->
-                    isTtsPlaying = playing
-                    if (!playing) activeTtsSnippet = ""
+            val currentOnTtsStateChanged by rememberUpdatedState { playing: Boolean ->
+                if (!playing) {
+                    val currentChunk = audioPlayer?.currentChunkBlock
+                    val playingChapterId = activeTtsChapterId
+                    if (pausedTtsSession == null &&
+                        playingChapterId != null &&
+                        activeTtsChunks.isNotEmpty() &&
+                        currentChunk != null
+                    ) {
+                        val target = currentVisibleReadingTarget()
+                        pausedTtsSession = PausedTtsSession(
+                            resumeKey = PausedTtsResumeKey(
+                                chapterId = playingChapterId,
+                                isTranslated = isTranslated,
+                                anchorBlockIndex = target?.blockIndex ?: currentChunk.startBlockIndex,
+                                chunkStartBlockIndex = currentChunk.startBlockIndex,
+                                chunkEndBlockIndex = currentChunk.endBlockIndex,
+                            ),
+                            chunks = activeTtsChunks,
+                            pausedChunkIndex = audioPlayer?.currentChunkIndex ?: 0,
+                        )
+                    }
                 }
-                audioPlayer?.onChunkChanged = { _, chunkText ->
-                    activeTtsSnippet = chunkText.take(64).trim()
+                isTtsPlaying = playing
+            }
+
+            val currentOnTtsChunkBlockChanged by rememberUpdatedState { _: Int, chunk: NovelTtsChunk ->
+                val spokenChapterId = activeTtsChapterId ?: return@rememberUpdatedState
+                val prevStart = activeTtsBlockStart
+                activeTtsBlockStart = chunk.startBlockIndex
+                activeTtsBlockEnd = chunk.endBlockIndex
+                pendingScreenSyncTarget = spokenChapterId to chunk.startBlockIndex
+
+                val entries = renderEntries
+                val targetEntryIdx = entries.indexOfFirst {
+                    it is NovelRenderEntry.Block &&
+                        it.chapterState.chapter.id == spokenChapterId &&
+                        it.blockIndex == chunk.startBlockIndex
+                }
+                val interactive = powerManager?.isInteractive != false &&
+                    this@NovelReaderActivity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+                if (interactive && targetEntryIdx != -1) {
+                    val layoutInfo = lazyListState.layoutInfo
+                    val visibleItems = layoutInfo.visibleItemsInfo
+                    val targetVisible = visibleItems.firstOrNull { it.index == targetEntryIdx }
+                    val prevEntryIdx = if (prevStart >= 0) {
+                        entries.indexOfFirst {
+                            it is NovelRenderEntry.Block &&
+                                it.chapterState.chapter.id == spokenChapterId &&
+                                it.blockIndex == prevStart
+                        }
+                    } else {
+                        -1
+                    }
+                    val wasPrevNearby = prevEntryIdx == -1 || visibleItems.any {
+                        abs(it.index - prevEntryIdx) <= 4
+                    }
+                    if (targetVisible != null || wasPrevNearby) {
+                        ttsFollowSuppressed = false
+                    }
+                    if (!ttsFollowSuppressed && !lazyListState.isScrollInProgress) {
+                        val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(400)
+                        val isComfortablyVisible = targetVisible != null &&
+                            targetVisible.offset >= 0 &&
+                            (targetVisible.offset + targetVisible.size) <= (viewportHeight * 0.78f).toInt()
+                        if (!isComfortablyVisible) {
+                            scope.launch {
+                                lazyListState.animateScrollToItem(targetEntryIdx)
+                            }
+                        }
+                        pendingScreenSyncTarget = null
+                    } else if (targetVisible != null) {
+                        pendingScreenSyncTarget = null
+                    }
+                } else if (!interactive) {
+                    val targetItem = loadedChapters.firstOrNull { it.chapter.id == spokenChapterId }
+                    if (targetItem != null && !targetItem.chapter.read) {
+                        val totalBlocks = blocksForChapter(targetItem).size.coerceAtLeast(1)
+                        val denom = (totalBlocks - 1).coerceAtLeast(1)
+                        val ratio = (chunk.startBlockIndex.toFloat() / denom.toFloat()).coerceIn(0f, 1f)
+                        val pct = if (chunk.startBlockIndex == 0) {
+                            0L
+                        } else {
+                            (ratio * 100f).roundToInt().coerceIn(1, 99).toLong()
+                        }
+                        targetItem.chapter = targetItem.chapter.copy(lastPageRead = pct)
+                        scope.launch(Dispatchers.IO) {
+                            val chapterManga = mangaById[targetItem.chapter.mangaId] ?: manga
+                            val effectiveIncognito = incognitoMode || getIncognitoState.await(chapterManga?.source)
+                            if (NovelSessionPersistencePolicy.shouldPersistProgress(effectiveIncognito)) {
+                                if (NovelSessionPersistencePolicy.shouldPersistScrollPrefs(effectiveIncognito)) {
+                                    if (pct == 0L) {
+                                        prefs.edit().remove("pos_$spokenChapterId").apply()
+                                    } else {
+                                        prefs.edit()
+                                            .putString("pos_$spokenChapterId", "$ratio|0|${System.currentTimeMillis()}")
+                                            .apply()
+                                    }
+                                }
+                                runCatching {
+                                    updateChapter.await(
+                                        ChapterUpdate(
+                                            id = spokenChapterId,
+                                            read = targetItem.chapter.read,
+                                            lastPageRead = pct,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val currentOnTtsChapterFinished by rememberUpdatedState {
+                val finishedChapterId = activeTtsChapterId
+                val finishedItem = finishedChapterId?.let { id ->
+                    loadedChapters.firstOrNull { it.chapter.id == id }
+                }
+                if (finishedItem != null && !finishedItem.chapter.read && finishedItem.originalBlocks.isNotEmpty()) {
+                    scope.launch {
+                        val chapterManga = mangaById[finishedItem.chapter.mangaId] ?: manga
+                        val effectiveIncognito = incognitoMode || getIncognitoState.await(chapterManga?.source)
+                        if (NovelSessionPersistencePolicy.shouldPersistProgress(effectiveIncognito)) {
+                            markChaptersFinishedInMemory(listOf(finishedItem), effectiveIncognito)
+                            persistFinishedChaptersToDb(listOf(finishedItem), effectiveIncognito)
+                        }
+                    }
+                }
+                activeTtsChapterId = null
+                activeTtsBlockStart = -1
+                activeTtsBlockEnd = -1
+                activeTtsChunks = emptyList()
+                pausedTtsSession = null
+                pendingScreenSyncTarget = null
+
+                if (autoAdvanceTts && allChapters.isNotEmpty()) {
+                    val lookupId = finishedChapterId ?: loadedChapters.getOrNull(activeChapterIndex())?.chapter?.id
+                    val allIdx = allChapters.indexOfFirst { it.id == lookupId }
+                    if (allIdx != -1 && allIdx + 1 < allChapters.size) {
+                        navigateToChapter(allChapters[allIdx + 1], autoStartTts = true)
+                    }
+                }
+            }
+
+            DisposableEffect(audioPlayer) {
+                audioPlayer?.onStateChanged = { playing ->
+                    currentOnTtsStateChanged(playing)
+                }
+                audioPlayer?.onChunkBlockChanged = { idx, chunk ->
+                    currentOnTtsChunkBlockChanged(idx, chunk)
                 }
                 audioPlayer?.onSleepTimerChanged = { mins ->
                     sleepTimerMinutes = mins
                 }
                 audioPlayer?.onChapterFinished = {
-                    if (autoAdvanceTts && allChapters.isNotEmpty()) {
-                        val activeChapter = loadedChapters.getOrNull(activeChapterIndex())?.chapter
-                            ?: loadedChapters.lastOrNull()?.chapter
-                        val allIdx = allChapters.indexOfFirst { it.id == activeChapter?.id }
-                        if (allIdx != -1 && allIdx + 1 < allChapters.size) {
-                            navigateToChapter(allChapters[allIdx + 1], autoStartTts = true)
-                        }
-                    }
+                    currentOnTtsChapterFinished()
                 }
                 onDispose {
                     audioPlayer?.onStateChanged = null
                     audioPlayer?.onChunkChanged = null
+                    audioPlayer?.onChunkBlockChanged = null
                     audioPlayer?.onSleepTimerChanged = null
                     audioPlayer?.onChapterFinished = null
+                }
+            }
+
+            // Sync visible position when returning from background/locked-screen TTS playback
+            DisposableEffect(this@NovelReaderActivity) {
+                val lifecycleOwner = this@NovelReaderActivity
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        val syncTarget = pendingScreenSyncTarget
+                        if (syncTarget != null && !ttsFollowSuppressed) {
+                            val (chapId, blockIdx) = syncTarget
+                            val targetEntryIdx = renderEntries.indexOfFirst {
+                                it is NovelRenderEntry.Block &&
+                                    it.chapterState.chapter.id == chapId &&
+                                    it.blockIndex == blockIdx
+                            }
+                            if (targetEntryIdx != -1) {
+                                scope.launch {
+                                    lazyListState.scrollToItem(targetEntryIdx)
+                                }
+                            }
+                            pendingScreenSyncTarget = null
+                        }
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
                 }
             }
 
@@ -868,6 +1271,27 @@ class NovelReaderActivity : ComponentActivity() {
                     lazyListState.scrollToItem(firstBlockEntryIdx + blockOffset, restoreOffsetPx)
                 }
                 pendingScrollRestoreChapterId = null
+            }
+
+            // Start queued TTS only after chapter load, translation, and any scroll restoration have settled
+            LaunchedEffect(
+                renderEntries,
+                pendingScrollRestoreChapterId,
+                pendingRatioRestore,
+                pendingAutoPlayTtsChapterId,
+                isTranslated,
+            ) {
+                val targetId = pendingAutoPlayTtsChapterId ?: return@LaunchedEffect
+                if (pendingScrollRestoreChapterId != null || pendingRatioRestore != null) return@LaunchedEffect
+                val targetItem = loadedChapters.firstOrNull { it.chapter.id == targetId } ?: return@LaunchedEffect
+                if (targetItem.isLoading || (isTranslated && targetItem.isTranslating)) return@LaunchedEffect
+                pendingAutoPlayTtsChapterId = null
+                if (targetItem.error != null) return@LaunchedEffect
+                val visibleTarget = currentVisibleReadingTarget()
+                val startBlock = if (visibleTarget?.chapterId == targetId) visibleTarget.blockIndex else 0
+                if (!startTtsForChapter(targetItem, startBlockIndex = startBlock)) {
+                    toast(ATMR.strings.novel_tts_wait_chapter)
+                }
             }
 
             // Infinite Scroll: seamlessly prefetch and append next chapter before user reaches bottom
@@ -1035,18 +1459,7 @@ class NovelReaderActivity : ComponentActivity() {
                     }.distinctBy { it.chapter.id }
 
                     // Optimistically flip in-memory read flag before IO suspension so rapid scroll ticks never double-fire trackers
-                    newlyFinishedItems.forEach { finished ->
-                        finished.chapter = finished.chapter.copy(read = true, lastPageRead = 0L)
-                        if (NovelSessionPersistencePolicy.shouldPersistScrollPrefs(effectiveIncognito)) {
-                            prefs.edit().remove("pos_${finished.chapter.id}").apply()
-                        }
-                    }
-                    if (newlyFinishedItems.isNotEmpty()) {
-                        val newlyFinishedIds = newlyFinishedItems.mapTo(HashSet()) { it.chapter.id }
-                        allChapters = allChapters.map { ch ->
-                            if (ch.id in newlyFinishedIds) ch.copy(read = true, lastPageRead = 0L) else ch
-                        }
-                    }
+                    markChaptersFinishedInMemory(newlyFinishedItems, effectiveIncognito)
 
                     val isCurrentAtBottom = reachedEnd &&
                         currentChapterIdx == lastChapterIdx &&
@@ -1082,74 +1495,9 @@ class NovelReaderActivity : ComponentActivity() {
                         }
                     }
 
+                    persistFinishedChaptersToDb(newlyFinishedItems, effectiveIncognito)
+
                     withContext(Dispatchers.IO) {
-                        val autoUpdateTrack = trackPreferences.autoUpdateTrack.get()
-                        val removeSlots = downloadPreferences.removeAfterReadSlots.get()
-                        val removeBookmarked = downloadPreferences.removeBookmarkedChapters.get()
-                        val excludedCategoryIds = downloadPreferences.removeExcludeCategories.get()
-                            .mapNotNull(String::toLongOrNull)
-                            .toSet()
-
-                        newlyFinishedItems.forEach { finished ->
-                            val finishedChapter = finished.chapter
-                            val finishedManga = mangaById[finishedChapter.mangaId] ?: manga
-                            val finishedIncognito = effectiveIncognito || getIncognitoState.await(finishedManga?.source)
-                            if (!NovelSessionPersistencePolicy.shouldPersistProgress(finishedIncognito)) {
-                                return@forEach
-                            }
-                            updateChapter.await(
-                                ChapterUpdate(
-                                    id = finishedChapter.id,
-                                    read = true,
-                                    lastPageRead = 0L,
-                                ),
-                            )
-                            if (currentStitch.isNotEmpty()) {
-                                val siblingIds = eu.kanade.domain.merge.expandToUnits(setOf(finishedChapter.id), currentStitch) - finishedChapter.id
-                                if (siblingIds.isNotEmpty()) {
-                                    updateChapter.awaitAll(siblingIds.map { ChapterUpdate(id = it, read = true, lastPageRead = 0L) })
-                                }
-                            }
-                            if (NovelSessionPersistencePolicy.shouldSyncTrack(finishedIncognito, autoUpdateTrack)) {
-                                val trackedMergedIds = if (mangaById.size > 1) {
-                                    mangaById.keys.filter { id -> getTracks.await(id).isNotEmpty() }
-                                } else {
-                                    emptyList()
-                                }
-                                val targetTrackIds = NovelSessionPersistencePolicy.resolveTrackTargetIds(
-                                    primaryMangaId = mangaId,
-                                    mergedMangaIdsWithTracks = trackedMergedIds,
-                                    isMerged = mangaById.size > 1,
-                                )
-                                targetTrackIds.forEach { targetId ->
-                                    trackChapter.await(appContext, targetId, finishedChapter.chapterNumber.toDouble())
-                                }
-                            }
-
-                            if (NovelSessionPersistencePolicy.shouldAutoDeleteAfterRead(finishedIncognito)) {
-                                val candidate = eu.kanade.tachiyomi.extension.novel.download.NovelAutoDeletePolicy
-                                    .selectAutoDeletableChapter(
-                                        removeAfterReadSlots = removeSlots,
-                                        finishedChapterId = finishedChapter.id,
-                                        allChapters = allChapters,
-                                        mangaById = mangaById,
-                                        defaultManga = manga,
-                                        removeBookmarkedChapters = removeBookmarked,
-                                        excludedCategoryIds = excludedCategoryIds,
-                                        mangaCategoryIds = { id -> getCategories.await(id).map { it.id } },
-                                        isDownloaded = { mId, cId -> NovelDownloadManager.isChapterDownloaded(mId, cId) },
-                                        finishedChapter = finishedChapter,
-                                    )
-                                if (candidate != null) {
-                                    NovelDownloadManager.deleteAutoReadChapter(candidate.first, candidate.second)
-                                }
-                            }
-                        }
-
-                        if (newlyFinishedItems.isNotEmpty() && NovelSessionPersistencePolicy.shouldCheckAchievements(effectiveIncognito)) {
-                            eu.kanade.tachiyomi.data.profile.ProfileChecker.checkAchievements(appContext)
-                        }
-
                         if (newlyFinishedItems.none { it.chapter.id == currentItem.chapter.id }) {
                             val targetChapter = currentItem.chapter
                             runCatching {
@@ -1205,6 +1553,9 @@ class NovelReaderActivity : ComponentActivity() {
             // Persist exact scroll position immediately on exit even if user presses Back before debounce fires
             DisposableEffect(Unit) {
                 onDispose {
+                    if (isTtsPlaying && pendingScreenSyncTarget != null) {
+                        return@onDispose
+                    }
                     val firstIdx = lazyListState.firstVisibleItemIndex
                     val scrollOffset = lazyListState.firstVisibleItemScrollOffset.coerceAtLeast(0)
                     val firstEntry = renderEntries.getOrNull(firstIdx) ?: return@onDispose
@@ -1367,148 +1718,219 @@ class NovelReaderActivity : ComponentActivity() {
                             textAlign = if (justifyText) TextAlign.Justify else TextAlign.Start,
                         )
                     }
-                    val activeSnippetPrefix = remember(isTtsPlaying, activeTtsSnippet) {
-                        if (isTtsPlaying && activeTtsSnippet.length >= 12) activeTtsSnippet.take(28) else ""
+                    val currentMenuVisible by rememberUpdatedState(menuVisible)
+                    val currentHideThresholdPx by rememberUpdatedState(hideThresholdPx)
+                    val currentIsTtsPlaying by rememberUpdatedState(isTtsPlaying)
+                    val currentActiveTtsChapterId by rememberUpdatedState(activeTtsChapterId)
+                    val currentActiveTtsBlockStart by rememberUpdatedState(activeTtsBlockStart)
+                    var accumulatedUserScrollY by remember { mutableFloatStateOf(0f) }
+
+                    LaunchedEffect(menuVisible) {
+                        if (!menuVisible) {
+                            accumulatedUserScrollY = 0f
+                        }
                     }
 
-                    LazyColumn(
-                        state = lazyListState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                menuVisible = !menuVisible
-                            },
-                        contentPadding = PaddingValues(
-                            top = 48.dp,
-                            bottom = 96.dp,
-                        ),
-                    ) {
-                        items(
-                            items = renderEntries,
-                            key = { it.key },
-                            contentType = { it.contentType },
-                        ) { entry ->
-                            when (entry) {
-                                is NovelRenderEntry.Header -> {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = horizontalMarginDp.dp)
-                                            .padding(top = 16.dp, bottom = 20.dp),
-                                    ) {
-                                        if (entry.showTopDivider) {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(vertical = 32.dp),
-                                                color = resolvedTextColor.copy(alpha = 0.2f),
-                                            )
-                                        }
-                                        Text(
-                                            text = entry.chapterState.chapter.name,
-                                            style = MaterialTheme.typography.titleLarge.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = fontFamilyChoice.family,
-                                            ),
-                                            color = if (readerTheme == ReaderTheme.DEFAULT) MaterialTheme.colorScheme.primary else resolvedTextColor,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            textAlign = TextAlign.Center,
-                                        )
+                    val menuHideNestedScroll = remember {
+                        object : NestedScrollConnection {
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource,
+                            ): Offset {
+                                if (source == NestedScrollSource.UserInput) {
+                                    val hideResult = NovelSessionPersistencePolicy.evaluateScrollMenuHide(
+                                        menuVisible = currentMenuVisible,
+                                        accumulatedDeltaPx = accumulatedUserScrollY,
+                                        deltaYPx = consumed.y,
+                                        thresholdPx = currentHideThresholdPx,
+                                    )
+                                    accumulatedUserScrollY = hideResult.nextAccumulatedDeltaPx
+                                    if (hideResult.shouldHideMenu) {
+                                        menuVisible = false
                                     }
-                                }
-
-                                is NovelRenderEntry.Status -> {
-                                    val item = entry.chapterState
-                                    val errorMessage = item.error
-                                    when {
-                                        item.isLoading || item.isTranslating -> {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = horizontalMarginDp.dp, vertical = 40.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                CircularProgressIndicator()
-                                                Spacer(modifier = Modifier.height(12.dp))
-                                                Text(
-                                                    text = if (item.isTranslating) {
-                                                        stringResource(ATMR.strings.novel_translating_chapter)
-                                                    } else {
-                                                        stringResource(ATMR.strings.novel_loading_chapter)
-                                                    },
-                                                    color = resolvedTextColor,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                )
-                                            }
-                                        }
-                                        errorMessage != null -> {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = horizontalMarginDp.dp, vertical = 24.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                Text(
-                                                    text = stringResource(ATMR.strings.novel_reader_error_prefix, errorMessage),
-                                                    color = MaterialTheme.colorScheme.error,
-                                                )
-                                                Spacer(modifier = Modifier.height(8.dp))
-                                                Button(onClick = {
-                                                    item.isLoading = true
-                                                    item.error = null
-                                                    loadChapterContent(item)
-                                                }) {
-                                                    Text(stringResource(MR.strings.action_retry))
+                                    if (abs(consumed.y) > 4f) {
+                                        pendingScreenSyncTarget = null
+                                        if (currentIsTtsPlaying) {
+                                            val chapId = currentActiveTtsChapterId
+                                            val blkStart = currentActiveTtsBlockStart
+                                            if (chapId != null && blkStart >= 0) {
+                                                val activeIdx = renderEntries.indexOfFirst {
+                                                    it is NovelRenderEntry.Block &&
+                                                        it.chapterState.chapter.id == chapId &&
+                                                        it.blockIndex == blkStart
+                                                }
+                                                val activeVisible = activeIdx != -1 &&
+                                                    lazyListState.layoutInfo.visibleItemsInfo.any { it.index == activeIdx }
+                                                if (!activeVisible) {
+                                                    ttsFollowSuppressed = true
                                                 }
                                             }
                                         }
                                     }
                                 }
+                                return Offset.Zero
+                            }
 
-                                is NovelRenderEntry.Block -> {
-                                    val blockText = entry.text
-                                    if (entry.isImage) {
-                                        val imgUrl = blockText.removePrefix("[[IMG:").removeSuffix("]]").trim()
-                                        AsyncImage(
-                                            model = imgUrl,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.FillWidth,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(
-                                                    horizontal = horizontalMarginDp.dp,
-                                                    vertical = (paragraphSpacingDp / 2f).dp,
-                                                )
-                                                .clip(RoundedCornerShape(8.dp)),
-                                        )
-                                    } else {
-                                        val isTtsHighlighted = activeSnippetPrefix.isNotEmpty() &&
-                                            blockText.contains(activeSnippetPrefix, ignoreCase = true)
-                                        val bottomPad = if (entry.blockIndex == entry.totalBlocks - 1) {
-                                            (paragraphSpacingDp + 16f).dp
-                                        } else {
-                                            paragraphSpacingDp.dp
-                                        }
-                                        Text(
-                                            text = blockText,
-                                            style = paragraphTextStyle,
-                                            color = resolvedTextColor,
+                            override suspend fun onPreFling(available: Velocity): Velocity {
+                                if (currentMenuVisible &&
+                                    abs(available.y) > 150f &&
+                                    (lazyListState.canScrollForward || lazyListState.canScrollBackward)
+                                ) {
+                                    accumulatedUserScrollY = 0f
+                                    menuVisible = false
+                                }
+                                return Velocity.Zero
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(menuHideNestedScroll),
+                    ) {
+                        LazyColumn(
+                            state = lazyListState,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
+                                    menuVisible = !menuVisible
+                                },
+                            contentPadding = PaddingValues(
+                                top = 48.dp,
+                                bottom = 96.dp,
+                            ),
+                        ) {
+                            items(
+                                items = renderEntries,
+                                key = { it.key },
+                                contentType = { it.contentType },
+                            ) { entry ->
+                                when (entry) {
+                                    is NovelRenderEntry.Header -> {
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = horizontalMarginDp.dp)
-                                                .then(
-                                                    if (isTtsHighlighted) {
-                                                        Modifier
-                                                            .clip(RoundedCornerShape(6.dp))
-                                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-                                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                                    } else {
-                                                        Modifier
-                                                    },
+                                                .padding(top = 16.dp, bottom = 20.dp),
+                                        ) {
+                                            if (entry.showTopDivider) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(vertical = 32.dp),
+                                                    color = resolvedTextColor.copy(alpha = 0.2f),
                                                 )
-                                                .padding(bottom = bottomPad),
-                                        )
+                                            }
+                                            Text(
+                                                text = entry.chapterState.chapter.name,
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = fontFamilyChoice.family,
+                                                ),
+                                                color = if (readerTheme == ReaderTheme.DEFAULT) MaterialTheme.colorScheme.primary else resolvedTextColor,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                textAlign = TextAlign.Center,
+                                            )
+                                        }
+                                    }
+
+                                    is NovelRenderEntry.Status -> {
+                                        val item = entry.chapterState
+                                        val errorMessage = item.error
+                                        when {
+                                            item.isLoading || item.isTranslating -> {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = horizontalMarginDp.dp, vertical = 40.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                ) {
+                                                    CircularProgressIndicator()
+                                                    Spacer(modifier = Modifier.height(12.dp))
+                                                    Text(
+                                                        text = if (item.isTranslating) {
+                                                            stringResource(ATMR.strings.novel_translating_chapter)
+                                                        } else {
+                                                            stringResource(ATMR.strings.novel_loading_chapter)
+                                                        },
+                                                        color = resolvedTextColor,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                    )
+                                                }
+                                            }
+                                            errorMessage != null -> {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = horizontalMarginDp.dp, vertical = 24.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(ATMR.strings.novel_reader_error_prefix, errorMessage),
+                                                        color = MaterialTheme.colorScheme.error,
+                                                    )
+                                                    Spacer(modifier = Modifier.height(8.dp))
+                                                    Button(onClick = {
+                                                        item.isLoading = true
+                                                        item.error = null
+                                                        loadChapterContent(item)
+                                                    }) {
+                                                        Text(stringResource(MR.strings.action_retry))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    is NovelRenderEntry.Block -> {
+                                        val blockText = entry.text
+                                        if (entry.isImage) {
+                                            val imgUrl = blockText.removePrefix("[[IMG:").removeSuffix("]]").trim()
+                                            AsyncImage(
+                                                model = imgUrl,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.FillWidth,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(
+                                                        horizontal = horizontalMarginDp.dp,
+                                                        vertical = (paragraphSpacingDp / 2f).dp,
+                                                    )
+                                                    .clip(RoundedCornerShape(8.dp)),
+                                            )
+                                        } else {
+                                            val isTtsHighlighted = isTtsPlaying &&
+                                                entry.chapterState.chapter.id == activeTtsChapterId &&
+                                                activeTtsBlockStart >= 0 &&
+                                                entry.blockIndex in activeTtsBlockStart..activeTtsBlockEnd
+                                            val bottomPad = if (entry.blockIndex == entry.totalBlocks - 1) {
+                                                (paragraphSpacingDp + 16f).dp
+                                            } else {
+                                                paragraphSpacingDp.dp
+                                            }
+                                            Text(
+                                                text = blockText,
+                                                style = paragraphTextStyle,
+                                                color = resolvedTextColor,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = horizontalMarginDp.dp)
+                                                    .then(
+                                                        if (isTtsHighlighted) {
+                                                            Modifier
+                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                        } else {
+                                                            Modifier
+                                                        },
+                                                    )
+                                                    .padding(bottom = bottomPad),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1538,7 +1960,11 @@ class NovelReaderActivity : ComponentActivity() {
                         color = uiBgColor,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(width = 0.dp, color = Color.Transparent),
+                            .border(width = 0.dp, color = Color.Transparent)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {},
                     ) {
                         Column {
                             Row(
@@ -1630,6 +2056,15 @@ class NovelReaderActivity : ComponentActivity() {
                                                 shape = RoundedCornerShape(50),
                                             )
                                             .clickable {
+                                                if (isTtsPlaying || pausedTtsSession != null) {
+                                                    audioPlayer?.stop(resetProgress = true)
+                                                    pausedTtsSession = null
+                                                    activeTtsChapterId = null
+                                                    activeTtsBlockStart = -1
+                                                    activeTtsBlockEnd = -1
+                                                    activeTtsChunks = emptyList()
+                                                    pendingScreenSyncTarget = null
+                                                }
                                                 val firstEntry = renderEntries.getOrNull(lazyListState.firstVisibleItemIndex)
                                                 if (firstEntry is NovelRenderEntry.Block) {
                                                     val denom = (firstEntry.totalBlocks - 1).coerceAtLeast(1)
@@ -1837,6 +2272,10 @@ class NovelReaderActivity : ComponentActivity() {
                                             onValueChangeFinished = {
                                                 val targetBlock = sliderValue.roundToInt().coerceIn(0, activeBlockCount - 1)
                                                 val targetEntry = activeFirstBlockEntryIdx + targetBlock
+                                                pendingScreenSyncTarget = null
+                                                if (isTtsPlaying && (currentChapter?.id != activeTtsChapterId || targetBlock !in activeTtsBlockStart..activeTtsBlockEnd)) {
+                                                    ttsFollowSuppressed = true
+                                                }
                                                 scope.launch {
                                                     if (targetEntry in renderEntries.indices) {
                                                         lazyListState.scrollToItem(targetEntry)

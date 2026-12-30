@@ -68,10 +68,10 @@ class NovelAudioPlayer(
                 if (pausedByTransientLoss) {
                     pausedByTransientLoss = false
                     val voiceToResume = lastVoice
-                    if (voiceToResume != null && lastRawText.isNotBlank()) {
+                    if (voiceToResume != null && lastChunks.isNotEmpty()) {
                         scope.launch(Dispatchers.Main) {
-                            play(
-                                text = lastRawText,
+                            playInternal(
+                                chunks = lastChunks,
                                 voice = voiceToResume,
                                 speed = lastSpeed,
                                 isPortuguese = lastIsPortuguese,
@@ -134,7 +134,11 @@ class NovelAudioPlayer(
     var currentChunkText: String? = null
         private set
 
+    val currentChunkBlock: NovelTtsChunk?
+        get() = lastChunks.getOrNull(currentChunkIndex)
+
     private var lastRawText: String = ""
+    private var lastChunks: List<NovelTtsChunk> = emptyList()
     private var currentChunks: List<String> = emptyList()
 
     var sleepTimerRemainingMinutes: Int = 0
@@ -142,6 +146,7 @@ class NovelAudioPlayer(
 
     var onStateChanged: ((Boolean) -> Unit)? = null
     var onChunkChanged: ((Int, String) -> Unit)? = null
+    var onChunkBlockChanged: ((Int, NovelTtsChunk) -> Unit)? = null
     var onChapterFinished: (() -> Unit)? = null
     var onSleepTimerChanged: ((Int) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
@@ -209,6 +214,7 @@ class NovelAudioPlayer(
                             val chunkStr = currentChunks.getOrNull(idx).orEmpty()
                             currentChunkText = chunkStr
                             onChunkChanged?.invoke(idx, chunkStr)
+                            lastChunks.getOrNull(idx)?.let { onChunkBlockChanged?.invoke(idx, it) }
                         }
                     }
                     override fun onDone(utteranceId: String?) {
@@ -308,28 +314,68 @@ class NovelAudioPlayer(
         startChunkIndex: Int? = null,
     ) {
         val resumeIndex = startChunkIndex ?: if (text == lastRawText && currentChunkIndex > 0) currentChunkIndex else 0
+        val chunks = NovelTtsChunkPlanner.buildChunksFromText(text)
+        if (chunks.isEmpty()) {
+            pausedByTransientLoss = false
+            stopInternal(resetProgress = false, abandonFocus = true)
+            onError?.invoke("Texto vazio para narração.")
+            return
+        }
+        lastRawText = text
+        playInternal(
+            chunks = chunks,
+            voice = voice,
+            speed = speed,
+            isPortuguese = isPortuguese,
+            startChunkIndex = resumeIndex,
+        )
+    }
+
+    fun playChunks(
+        chunks: List<NovelTtsChunk>,
+        voice: NovelTtsVoice,
+        speed: Float,
+        isPortuguese: Boolean,
+        startChunkIndex: Int = 0,
+    ) {
+        if (chunks.isEmpty()) {
+            pausedByTransientLoss = false
+            stopInternal(resetProgress = false, abandonFocus = true)
+            onError?.invoke("Texto vazio para narração.")
+            return
+        }
+        lastRawText = ""
+        playInternal(
+            chunks = chunks,
+            voice = voice,
+            speed = speed,
+            isPortuguese = isPortuguese,
+            startChunkIndex = startChunkIndex,
+        )
+    }
+
+    private fun playInternal(
+        chunks: List<NovelTtsChunk>,
+        voice: NovelTtsVoice,
+        speed: Float,
+        isPortuguese: Boolean,
+        startChunkIndex: Int,
+    ) {
         pausedByTransientLoss = false
         stopInternal(resetProgress = false, abandonFocus = false)
-        lastRawText = text
         lastVoice = voice
         lastSpeed = speed
         lastIsPortuguese = isPortuguese
+        lastChunks = chunks
 
-        val sanitized = NovelSpeechSanitizer.sanitize(text)
-        if (sanitized.isBlank()) {
+        val stringChunks = chunks.map { it.text }
+        currentChunks = stringChunks
+        if (stringChunks.isEmpty()) {
             abandonAudioFocus()
             onError?.invoke("Texto vazio para narração.")
             return
         }
-
-        val chunks = splitIntoChunks(sanitized)
-        currentChunks = chunks
-        if (chunks.isEmpty()) {
-            abandonAudioFocus()
-            onError?.invoke("Texto vazio para narração.")
-            return
-        }
-        val safeStartIndex = resumeIndex.coerceIn(0, chunks.lastIndex)
+        val safeStartIndex = startChunkIndex.coerceIn(0, stringChunks.lastIndex)
         currentChunkIndex = safeStartIndex
 
         if (!requestAudioFocus()) {
@@ -343,9 +389,9 @@ class NovelAudioPlayer(
         acquireWakeLock()
 
         if (voice.isOnline) {
-            playWithEdgeTts(generation, chunks, safeStartIndex, voice, speed, isPortuguese)
+            playWithEdgeTts(generation, stringChunks, safeStartIndex, voice, speed, isPortuguese)
         } else {
-            playWithNativeTts(generation, chunks, safeStartIndex, speed, isPortuguese)
+            playWithNativeTts(generation, stringChunks, safeStartIndex, speed, isPortuguese)
         }
     }
 
@@ -357,9 +403,9 @@ class NovelAudioPlayer(
         lastVoice = voice
         lastSpeed = speed
         lastIsPortuguese = isPortuguese
-        if (isPlaying && lastRawText.isNotBlank()) {
-            play(
-                text = lastRawText,
+        if (isPlaying && lastChunks.isNotEmpty()) {
+            playInternal(
+                chunks = lastChunks,
                 voice = voice,
                 speed = speed,
                 isPortuguese = isPortuguese,
@@ -460,6 +506,7 @@ class NovelAudioPlayer(
                     val chunkStr = chunks[chunkIdx]
                     currentChunkText = chunkStr
                     onChunkChanged?.invoke(chunkIdx, chunkStr)
+                    lastChunks.getOrNull(chunkIdx)?.let { onChunkBlockChanged?.invoke(chunkIdx, it) }
                 }
 
                 if (chunkIdx + 1 < chunks.size) getChunkDeferred(chunkIdx + 1)
@@ -567,6 +614,9 @@ class NovelAudioPlayer(
         if (resetProgress) {
             currentChunkIndex = 0
             currentChunkText = null
+            lastRawText = ""
+            lastChunks = emptyList()
+            currentChunks = emptyList()
             onChunkChanged?.invoke(-1, "")
         }
 
@@ -587,58 +637,13 @@ class NovelAudioPlayer(
 
     internal fun splitIntoChunks(
         text: String,
-        initialChunkMax: Int = 260,
-        subsequentChunkMax: Int = 850,
+        initialChunkMax: Int = NovelTtsChunkPlanner.DEFAULT_INITIAL_CHUNK_MAX,
+        subsequentChunkMax: Int = NovelTtsChunkPlanner.DEFAULT_SUBSEQUENT_CHUNK_MAX,
     ): List<String> {
-        val lines = text.split(Regex("\\r?\\n+")).map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.isEmpty()) return emptyList()
-
-        val chunks = mutableListOf<String>()
-        val current = StringBuilder()
-        var isFirstChunk = true
-
-        fun currentMax(): Int = if (isFirstChunk) initialChunkMax else subsequentChunkMax
-
-        fun flushCurrent() {
-            if (current.isNotEmpty()) {
-                chunks.add(current.toString().trim())
-                current.clear()
-                isFirstChunk = false
-            }
-        }
-
-        for (line in lines) {
-            val max = currentMax()
-            if (current.length + line.length + 1 > max) {
-                if (current.isNotEmpty()) {
-                    flushCurrent()
-                }
-
-                if (line.length > currentMax()) {
-                    var remaining = line
-                    while (remaining.length > currentMax()) {
-                        val limit = currentMax()
-                        val splitIdx = remaining.take(limit).lastIndexOfAny(charArrayOf('.', '!', '?', ';', ':', '—', '–', ',', ' '))
-                            .takeIf { it > 50 } ?: limit
-                        chunks.add(remaining.substring(0, splitIdx).trim())
-                        isFirstChunk = false
-                        remaining = remaining.substring(splitIdx).trim()
-                    }
-                    if (remaining.isNotEmpty()) {
-                        current.append(remaining)
-                    }
-                } else {
-                    current.append(line)
-                }
-            } else {
-                if (current.isNotEmpty()) current.append(" ")
-                current.append(line)
-                if (isFirstChunk && current.length >= 100 && (line.endsWith('.') || line.endsWith('!') || line.endsWith('?'))) {
-                    flushCurrent()
-                }
-            }
-        }
-        flushCurrent()
-        return chunks.filter { it.isNotBlank() }
+        return NovelTtsChunkPlanner.buildChunksFromText(
+            text = text,
+            initialChunkMax = initialChunkMax,
+            subsequentChunkMax = subsequentChunkMax,
+        ).map { it.text }
     }
 }

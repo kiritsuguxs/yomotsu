@@ -117,4 +117,47 @@ class NovelSessionPersistencePolicyTest {
         assertTrue(NovelSessionPersistencePolicy.shouldTrimLeadingChapter(loadedCount = 3, currentChapterIdx = 2))
         assertTrue(NovelSessionPersistencePolicy.shouldTrimLeadingChapter(loadedCount = 4, currentChapterIdx = 2))
     }
+
+    @Test
+    fun `evaluateScrollMenuHide accumulates directional scroll until threshold and resets on reversal`() {
+        // Menu hidden -> stays reset and false
+        val hidden = NovelSessionPersistencePolicy.evaluateScrollMenuHide(
+            menuVisible = false,
+            accumulatedDeltaPx = 10f,
+            deltaYPx = -40f,
+            thresholdPx = 31f,
+        )
+        assertFalse(hidden.shouldHideMenu)
+        assertEquals(0f, hidden.nextAccumulatedDeltaPx)
+
+        // Two small downward drags accumulate past threshold 31px
+        val step1 = NovelSessionPersistencePolicy.evaluateScrollMenuHide(
+            menuVisible = true,
+            accumulatedDeltaPx = 0f,
+            deltaYPx = -18f,
+            thresholdPx = 31f,
+        )
+        assertFalse(step1.shouldHideMenu)
+        assertEquals(-18f, step1.nextAccumulatedDeltaPx)
+
+        // Reversing direction resets prior accumulation instead of canceling out slowly
+        val reversed = NovelSessionPersistencePolicy.evaluateScrollMenuHide(
+            menuVisible = true,
+            accumulatedDeltaPx = step1.nextAccumulatedDeltaPx,
+            deltaYPx = 12f,
+            thresholdPx = 31f,
+        )
+        assertFalse(reversed.shouldHideMenu)
+        assertEquals(12f, reversed.nextAccumulatedDeltaPx)
+
+        // Continuing upward crosses threshold -> signals menu hide and resets
+        val crossed = NovelSessionPersistencePolicy.evaluateScrollMenuHide(
+            menuVisible = true,
+            accumulatedDeltaPx = reversed.nextAccumulatedDeltaPx,
+            deltaYPx = 20f,
+            thresholdPx = 31f,
+        )
+        assertTrue(crossed.shouldHideMenu)
+        assertEquals(0f, crossed.nextAccumulatedDeltaPx)
+    }
 }

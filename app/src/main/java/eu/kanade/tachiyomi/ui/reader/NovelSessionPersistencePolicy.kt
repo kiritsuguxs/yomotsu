@@ -63,4 +63,39 @@ object NovelSessionPersistencePolicy {
     ): Boolean {
         return currentChapterIdx > minKeepPrevious && loadedCount > minKeepPrevious + 1
     }
+
+    data class ScrollMenuHideResult(
+        val nextAccumulatedDeltaPx: Float,
+        val shouldHideMenu: Boolean,
+    )
+
+    /**
+     * Accumulates user scroll deltas in one direction and signals hiding floating reader bars
+     * once the configured threshold is reached. Reversing scroll direction resets accumulation.
+     */
+    fun evaluateScrollMenuHide(
+        menuVisible: Boolean,
+        accumulatedDeltaPx: Float,
+        deltaYPx: Float,
+        thresholdPx: Float,
+    ): ScrollMenuHideResult {
+        if (!menuVisible) {
+            return ScrollMenuHideResult(nextAccumulatedDeltaPx = 0f, shouldHideMenu = false)
+        }
+        if (deltaYPx == 0f) {
+            return ScrollMenuHideResult(nextAccumulatedDeltaPx = accumulatedDeltaPx, shouldHideMenu = false)
+        }
+        val safeThreshold = thresholdPx.coerceAtLeast(1f)
+        val base = if ((accumulatedDeltaPx > 0f && deltaYPx < 0f) || (accumulatedDeltaPx < 0f && deltaYPx > 0f)) {
+            0f
+        } else {
+            accumulatedDeltaPx
+        }
+        val next = base + deltaYPx
+        return if (kotlin.math.abs(next) >= safeThreshold) {
+            ScrollMenuHideResult(nextAccumulatedDeltaPx = 0f, shouldHideMenu = true)
+        } else {
+            ScrollMenuHideResult(nextAccumulatedDeltaPx = next, shouldHideMenu = false)
+        }
+    }
 }
