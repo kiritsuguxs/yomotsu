@@ -10,6 +10,8 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.extension.model.InstallStep
+import eu.kanade.tachiyomi.source.baseUrlOrNull
+import eu.kanade.tachiyomi.source.getHomeUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.coroutines.delay
@@ -121,8 +123,9 @@ class AnimeExtensionsViewModel(
                 when (extension) {
                     is Extension.Installed -> extension.sources.any { source ->
                         source.name.contains(subquery, ignoreCase = true) ||
-                            (source as? HttpSource)?.getHomeUrl()?.contains(subquery, ignoreCase = true) == true ||
-                            (source as? eu.kanade.tachiyomi.animesource.online.AnimeHttpSource)?.baseUrl?.contains(subquery, ignoreCase = true) == true ||
+                            (source as? HttpSource)?.getHomeUrlOrNull()?.contains(subquery, ignoreCase = true) == true ||
+                            (source as? eu.kanade.tachiyomi.animesource.online.AnimeHttpSource)?.baseUrlOrNull()
+                                ?.contains(subquery, ignoreCase = true) == true ||
                             (idQuery != null && runCatching { source.id == idQuery }.getOrDefault(false))
                     }
 

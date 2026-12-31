@@ -15,6 +15,8 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.source.baseUrlOrNull
+import eu.kanade.tachiyomi.source.getHomeUrlOrNull
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.coroutines.channels.Channel
@@ -116,7 +118,7 @@ class ExtensionDetailsViewModel(
 
         val urls = extension.sources
             .filterIsInstance<HttpSource>()
-            .flatMap { listOf(it.baseUrl, it.getHomeUrl()) }
+            .flatMap { listOfNotNull(it.baseUrlOrNull(), it.getHomeUrlOrNull()) }
             .filter { it.isNotEmpty() }
             .distinct()
 

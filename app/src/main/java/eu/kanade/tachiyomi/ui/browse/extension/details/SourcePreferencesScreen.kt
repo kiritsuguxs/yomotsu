@@ -38,6 +38,8 @@ import eu.kanade.tachiyomi.data.preference.SharedPreferencesDataStore
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.sourcePreferences
 import eu.kanade.tachiyomi.widget.TachiyomiTextInputEditText.Companion.setIncognito
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.screens.LoadingScreen
@@ -145,9 +147,15 @@ class SourcePreferencesFragment : PreferenceFragmentCompat() {
             val dataStore = SharedPreferencesDataStore(sourcePref)
             preferenceManager.preferenceDataStore = dataStore
 
-            when (source) {
-                is ConfigurableSource -> source.setupPreferenceScreen(sourceScreen)
-                is eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource -> source.setupPreferenceScreen(sourceScreen)
+            try {
+                when (source) {
+                    is ConfigurableSource -> source.setupPreferenceScreen(sourceScreen)
+                    is eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource -> source.setupPreferenceScreen(sourceScreen)
+                }
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) {
+                    "Failed to set up preference screen for ${source.name} (${source.lang}, ${source.id})"
+                }
             }
             sourceScreen.forEach { pref ->
                 pref.isIconSpaceReserved = false

@@ -30,6 +30,7 @@ import coil3.request.ImageRequest
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.data.coil.getBestColor
+import eu.kanade.tachiyomi.source.baseUrlOrNull
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import tachiyomi.presentation.core.util.collectAsState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -555,7 +556,7 @@ class MangaScreen(
             is HttpSource -> {
                 try {
                     source.getMangaUrl(manga.toSManga())
-                } catch (e: Exception) {
+                } catch (_: Throwable) {
                     null
                 }
             }
@@ -566,10 +567,18 @@ class MangaScreen(
                         title = manga.title
                     }
                 runCatching { source.getAnimeUrl(sAnime) }.getOrNull()
-                    ?: if (manga.url.startsWith("http://") || manga.url.startsWith("https://")) manga.url else "${source.baseUrl}/${manga.url.removePrefix("/")}"
+                    ?: if (manga.url.startsWith("http://") || manga.url.startsWith("https://")) {
+                        manga.url
+                    } else {
+                        source.baseUrlOrNull()?.let { "$it/${manga.url.removePrefix("/")}" }
+                    }
             }
             is eu.kanade.tachiyomi.novelsource.online.NovelHttpSource -> {
-                if (manga.url.startsWith("http://") || manga.url.startsWith("https://")) manga.url else "${source.baseUrl}/${manga.url.removePrefix("/")}"
+                if (manga.url.startsWith("http://") || manga.url.startsWith("https://")) {
+                    manga.url
+                } else {
+                    source.baseUrlOrNull()?.let { "$it/${manga.url.removePrefix("/")}" }
+                }
             }
             else -> null
         }

@@ -21,6 +21,7 @@ import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.source.getFilterListOrEmpty
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.coroutines.flow.SharingStarted
@@ -96,12 +97,12 @@ class BrowseSourceViewModel(
 
             if (listing is Listing.Search) {
                 query = listing.query
-                listing = Listing.Search(query, source.getFilterList())
+                listing = Listing.Search(query, source.getFilterListOrEmpty())
             }
 
             it.copy(
                 listing = listing,
-                filters = source.getFilterList(),
+                filters = source.getFilterListOrEmpty(),
                 toolbarQuery = query,
             )
         }
@@ -143,7 +144,7 @@ class BrowseSourceViewModel(
     }
 
     fun resetFilters() {
-        mutableState.update { it.copy(filters = source.getFilterList()) }
+        mutableState.update { it.copy(filters = source.getFilterListOrEmpty()) }
     }
 
     fun setListing(listing: Listing) {
@@ -160,7 +161,7 @@ class BrowseSourceViewModel(
 
     fun search(query: String? = null, filters: FilterList? = null) {
         val input = state.value.listing as? Listing.Search
-            ?: Listing.Search(query = null, filters = source.getFilterList())
+            ?: Listing.Search(query = null, filters = source.getFilterListOrEmpty())
 
         mutableState.update {
             it.copy(
@@ -174,7 +175,7 @@ class BrowseSourceViewModel(
     }
 
     fun searchGenre(genreName: String) {
-        val defaultFilters = source.getFilterList()
+        val defaultFilters = source.getFilterListOrEmpty()
         var genreExists = false
 
         filter@ for (sourceFilter in defaultFilters) {
