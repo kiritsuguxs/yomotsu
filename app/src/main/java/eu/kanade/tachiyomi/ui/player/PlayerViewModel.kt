@@ -405,6 +405,10 @@ class PlayerViewModel @JvmOverloads constructor(
             .onEach { onSubtitleTrackSelectChange() }
             .launchIn(viewModelScope)
 
+        mpv.propFlow<MPVNode>("aid")
+            .onEach { onAudioTrackSelectChange() }
+            .launchIn(viewModelScope)
+
         mpv.propFlow<Long>("user-data/current-anime/intro-length")
             .filterNotNull()
             .onEach(::setAnimeSkipIntroLength)
@@ -790,6 +794,16 @@ class PlayerViewModel @JvmOverloads constructor(
                         else -> -1
                     },
                 )
+            }
+        }
+    }
+
+    private fun onAudioTrackSelectChange() {
+        val id = mpv.getPropertyInt("aid")
+
+        _externalAudioTracks.update { audioTracks ->
+            audioTracks.map {
+                it.copy(mainSelection = if (it.id != null && it.id == id) 0 else -1)
             }
         }
     }
@@ -1323,7 +1337,19 @@ class PlayerViewModel @JvmOverloads constructor(
     private val eventChannel = Channel<Event>()
     val eventFlow = eventChannel.receiveAsFlow()
 
-    val incognitoMode: Boolean by lazy { getIncognitoState.await(currentSource.value?.id) }
+    var incognitoMode: Boolean = getIncognitoState.await(null)
+        private set
+
+    private fun resolveIncognitoMode(sourceId: Long?): Boolean {
+        if (getIncognitoState.await(sourceId)) return true
+        val baseSourceId = anime?.source
+        if (baseSourceId != null && baseSourceId != sourceId && getIncognitoState.await(baseSourceId)) {
+            return true
+        }
+        return mergedAnimeById.values.any { merged ->
+            merged.source != sourceId && getIncognitoState.await(merged.source)
+        }
+    }
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
     internal val relativeTime = uiPreferences.relativeTime.get()
@@ -1442,8 +1468,9 @@ class PlayerViewModel @JvmOverloads constructor(
      */
     fun onSaveInstanceStateNonConfigurationChange() {
         val currentEpisode = currentEpisode.value ?: return
+        val incognito = incognitoMode
         viewModelScope.launchNonCancellable {
-            saveEpisodeProgress(currentEpisode)
+            saveEpisodeProgress(currentEpisode, incognito)
         }
     }
 
@@ -1500,6 +1527,8 @@ class PlayerViewModel @JvmOverloads constructor(
 
                 _currentEpisode.update { _ -> episode }
                 _currentSource.update { _ -> source }
+                incognitoMode = resolveIncognitoMode(source.id)
+                saveEpisodeHistory(episode, incognito = incognitoMode)
 
                 updateEpisode(episode)
 
@@ -2051,9 +2080,12 @@ class PlayerViewModel @JvmOverloads constructor(
 
         _currentSource.update { _ -> source }
         _currentEpisode.update { _ -> chosenEpisode }
+        val incognito = resolveIncognitoMode(source.id)
+        incognitoMode = incognito
         updateEpisode(chosenEpisode)
 
         return withIOContext {
+            saveEpisodeHistory(chosenEpisode, incognito = incognito)
             try {
                 val currentEpisode =
                     currentEpisode.value
@@ -2552,9 +2584,10 @@ class PlayerViewModel @JvmOverloads constructor(
     ) {
         val durationDelta = pendingWatchDurationMs.coerceAtLeast(0L)
         pendingWatchDurationMs = 0L
+        val incognito = incognitoMode
         val block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit = {
-            saveEpisodeProgress(episode)
-            saveEpisodeHistory(episode, durationDelta, checkAchievements)
+            saveEpisodeProgress(episode, incognito)
+            saveEpisodeHistory(episode, durationDelta, checkAchievements, incognito)
         }
         if (useIndependentScope) {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch(block = block)
@@ -2565,10 +2598,13 @@ class PlayerViewModel @JvmOverloads constructor(
 
     /**
      * Saves this [episode] progress (last second seen and whether it's seen).
-     * If incognito mode isn't on
+     * If [incognito] mode isn't on
      */
-    private suspend fun saveEpisodeProgress(episode: Episode) {
-        if (!incognitoMode) {
+    private suspend fun saveEpisodeProgress(
+        episode: Episode,
+        incognito: Boolean = incognitoMode,
+    ) {
+        if (!incognito) {
             val epId = episode.id ?: return
             updateEpisode.await(
                 EpisodeUpdate(
@@ -2583,14 +2619,15 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Saves this [episode] last seen history if incognito mode isn't on.
+     * Saves this [episode] last seen history if [incognito] mode isn't on.
      */
     private suspend fun saveEpisodeHistory(
         episode: Episode,
         sessionDurationMs: Long = 0L,
         checkAchievements: Boolean = false,
+        incognito: Boolean = incognitoMode,
     ) {
-        if (!incognitoMode) {
+        if (!incognito) {
             val episodeId = episode.id ?: return
             val seenAt = Date()
             upsertHistory.await(
