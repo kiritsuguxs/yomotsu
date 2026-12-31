@@ -375,6 +375,18 @@ class MangaScreen(
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
 
+        val coverViewModel = viewModel<MangaCoverViewModel>(
+            factory = MangaCoverViewModel.Factory,
+            extras = CreationExtras {
+                set(MangaCoverViewModel.MANGA_ID_KEY, successState.manga.id)
+            },
+        )
+        val getCoverContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+            if (it == null) return@rememberLauncherForActivityResult
+            viewModel.showCoverDialog()
+            coverViewModel.editCover(context, it)
+        }
+
         val onDismissRequest = { viewModel.dismissDialog() }
         when (val dialog = successState.dialog) {
             null -> {}
@@ -468,28 +480,18 @@ class MangaScreen(
                 )
             }
             MangaViewModel.Dialog.FullCover -> {
-                val sm = viewModel<MangaCoverViewModel>(
-                    factory = MangaCoverViewModel.Factory,
-                    extras = CreationExtras {
-                        set(MangaCoverViewModel.MANGA_ID_KEY, successState.manga.id)
-                    },
-                )
-                val manga by sm.state.collectAsState()
+                val manga by coverViewModel.state.collectAsState()
                 if (manga != null) {
-                    val getContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
-                        if (it == null) return@rememberLauncherForActivityResult
-                        sm.editCover(context, it)
-                    }
                     MangaCoverDialog(
                         manga = manga!!,
-                        snackbarHostState = sm.snackbarHostState,
+                        snackbarHostState = coverViewModel.snackbarHostState,
                         isCustomCover = remember(manga) { manga!!.hasCustomCover() },
-                        onShareClick = { sm.shareCover(context) },
-                        onSaveClick = { sm.saveCover(context) },
+                        onShareClick = { coverViewModel.shareCover(context) },
+                        onSaveClick = { coverViewModel.saveCover(context) },
                         onEditClick = {
                             when (it) {
-                                EditCoverAction.EDIT -> getContent.launch("image/*")
-                                EditCoverAction.DELETE -> sm.deleteCustomCover(context)
+                                EditCoverAction.EDIT -> getCoverContent.launch("image/*")
+                                EditCoverAction.DELETE -> coverViewModel.deleteCustomCover(context)
                             }
                         },
                         onDismissRequest = onDismissRequest,

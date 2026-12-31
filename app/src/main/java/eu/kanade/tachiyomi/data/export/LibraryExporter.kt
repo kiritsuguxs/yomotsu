@@ -4,7 +4,14 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import okio.buffer
+import okio.source
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 object LibraryExporter {
 
@@ -22,11 +29,56 @@ object LibraryExporter {
         onExportComplete: () -> Unit,
     ) {
         withContext(Dispatchers.IO) {
-            context.contentResolver.openOutputStream(uri, "wt")?.use { outputStream ->
-                val csvData = generateCsvData(favorites, options)
-                outputStream.write(csvData.toByteArray())
-            }
+            val csvData = generateCsvData(favorites, options).toByteArray()
+            val resolver = context.contentResolver
+            replaceContent(
+                openInput = { resolver.openInputStream(uri) },
+                openTruncatedOutput = {
+                    resolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Can't write to $uri")
+                },
+                content = csvData,
+            )
             onExportComplete()
+        }
+    }
+
+    /** Kept in memory while exporting, since the storage may be full. */
+    private const val MAX_RESTORABLE_SIZE = 8L * 1024 * 1024
+
+    internal fun replaceContent(
+        openInput: () -> InputStream?,
+        openTruncatedOutput: () -> OutputStream,
+        content: ByteArray,
+    ) {
+        val previousContent = try {
+            openInput()?.source()?.buffer()?.use {
+                if (it.request(MAX_RESTORABLE_SIZE + 1)) null else it.readByteArray()
+            }
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Can't read existing export; it won't be restored if writing fails" }
+            null
+        }
+
+        var opened = false
+        try {
+            openTruncatedOutput().use {
+                opened = true
+                it.write(content)
+            }
+        } catch (e: Exception) {
+            if (previousContent != null) {
+                try {
+                    val isIntact = !opened &&
+                        runCatching { openInput()?.use { it.read() != -1 } ?: false }.getOrDefault(false)
+                    if (!isIntact) {
+                        openTruncatedOutput().use { it.write(previousContent) }
+                    }
+                } catch (restoreError: Exception) {
+                    e.addSuppressed(restoreError)
+                }
+            }
+            throw e
         }
     }
 

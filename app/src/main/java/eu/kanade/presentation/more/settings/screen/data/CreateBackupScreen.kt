@@ -12,11 +12,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
@@ -47,8 +55,17 @@ class CreateBackupScreen : Screen() {
     override fun Content() {
         val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
-        val viewModel = viewModel<CreateBackupViewModel>()
+        var savedOptions by rememberSaveable { mutableStateOf(BackupOptions().asBooleanArray()) }
+        val viewModel = viewModel<CreateBackupViewModel>(
+            factory = CreateBackupViewModel.Factory,
+            extras = MutableCreationExtras().apply {
+                set(CreateBackupViewModel.OPTIONS_KEY, BackupOptions.fromBooleanArray(savedOptions))
+            },
+        )
         val state by viewModel.state.collectAsState()
+        LaunchedEffect(state.options) {
+            savedOptions = state.options.asBooleanArray()
+        }
         val storageManager = remember { Injekt.get<StorageManager>() }
 
         val chooseBackupDir = rememberLauncherForActivityResult(
@@ -162,7 +179,21 @@ class CreateBackupScreen : Screen() {
     }
 }
 
-class CreateBackupViewModel : StateViewModel<CreateBackupViewModel.State>(State()) {
+class CreateBackupViewModel(
+    initialOptions: BackupOptions = BackupOptions(),
+) : StateViewModel<CreateBackupViewModel.State>(State(options = initialOptions)) {
+
+    companion object {
+        val OPTIONS_KEY = CreationExtras.Key<BackupOptions>()
+
+        val Factory = viewModelFactory {
+            initializer {
+                CreateBackupViewModel(
+                    initialOptions = get(OPTIONS_KEY) ?: BackupOptions(),
+                )
+            }
+        }
+    }
 
     fun toggle(setter: (BackupOptions, Boolean) -> BackupOptions, enabled: Boolean) {
         mutableState.update {

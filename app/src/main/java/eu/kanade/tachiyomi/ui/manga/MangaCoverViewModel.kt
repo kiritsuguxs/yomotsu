@@ -19,6 +19,8 @@ import eu.kanade.tachiyomi.data.saver.Location
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.system.getBitmapOrNull
 import eu.kanade.tachiyomi.util.system.toShareIntent
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
@@ -63,6 +65,9 @@ class MangaCoverViewModel(
         }
     }
 
+    /** Awaits loaded manga so picker results delivered immediately after process recreation still apply. */
+    private suspend fun awaitManga(): Manga = state.filterNotNull().first()
+
     fun saveCover(context: Context) {
         viewModelScope.launch {
             try {
@@ -105,7 +110,7 @@ class MangaCoverViewModel(
      * @return the uri to saved file
      */
     private suspend fun saveCoverInternal(context: Context, temp: Boolean): Uri? {
-        val manga = state.value ?: return null
+        val manga = awaitManga()
         val req = ImageRequest.Builder(context)
             .data(manga)
             .size(Size.ORIGINAL)
@@ -133,8 +138,8 @@ class MangaCoverViewModel(
      * @param data uri of the cover resource.
      */
     fun editCover(context: Context, data: Uri) {
-        val manga = state.value ?: return
         viewModelScope.launchIO {
+            val manga = awaitManga()
             try {
                 checkNotNull(context.contentResolver.openInputStream(data)).use {
                     manga.editCover(Injekt.get(), it, updateManga, coverCache)
@@ -147,8 +152,8 @@ class MangaCoverViewModel(
     }
 
     fun deleteCustomCover(context: Context) {
-        val mangaId = state.value?.id ?: return
         viewModelScope.launchIO {
+            val mangaId = awaitManga().id
             try {
                 coverCache.deleteCustomCover(mangaId)
                 updateManga.awaitUpdateCoverLastModified(mangaId)

@@ -170,9 +170,9 @@ class MigrationListViewModel(
             if (result != null && result.first.thumbnailUrl == null) {
                 try {
                     updateMangaFromRemote(result.first, fetchDetails = true, manualFetch = true).getOrThrow().manga
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (_: Exception) {
+                    // An extension timeout throws TimeoutCancellationException, which must only fail this call
+                    currentCoroutineContext().ensureActive()
                 }
             }
 
@@ -213,9 +213,9 @@ class MigrationListViewModel(
                 logcat(LogPriority.ERROR, e)
             }
             localManga to getChapterInfo(localManga.id)
-        } catch (e: CancellationException) {
-            throw e
         } catch (_: Exception) {
+            // An extension timeout throws TimeoutCancellationException and must not abort other sources
+            currentCoroutineContext().ensureActive()
             null
         }
     }

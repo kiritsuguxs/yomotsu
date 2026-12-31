@@ -14,7 +14,7 @@ class MangaKeyer : Keyer<DomainManga> {
         return if (data.hasCustomCover()) {
             "${data.id};${data.coverLastModified}"
         } else {
-            "${data.thumbnailUrl};${data.coverLastModified}"
+            "${data.thumbnailUrl.orKeyOf("cover-none", data.id)};${data.coverLastModified}"
         }
     }
 }
@@ -26,7 +26,15 @@ class MangaCoverKeyer(
         return if (coverCache.getCustomCoverFile(data.mangaId).exists()) {
             "${data.mangaId};${data.lastModified}"
         } else {
-            "${data.url};${data.lastModified}"
+            "${data.url.orKeyOf("cover-none", data.mangaId)};${data.lastModified}"
         }
     }
+}
+
+/**
+ * Entries without a cover URL would all resolve to the same cache key (`"null;0"`),
+ * causing Coil's memory/disk cache to serve an unrelated entry's image.
+ */
+private fun String?.orKeyOf(prefix: String, id: Long): String {
+    return if (isNullOrEmpty()) "$prefix;$id" else this
 }

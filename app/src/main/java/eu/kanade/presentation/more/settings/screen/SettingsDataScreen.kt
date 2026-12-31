@@ -33,6 +33,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -328,8 +330,8 @@ object SettingsDataScreen : SearchableSettings {
 
     @Composable
     private fun getExportGroup(): Preference.PreferenceGroup {
-        var showDialog by remember { mutableStateOf(false) }
-        var exportOptions by remember {
+        var showDialog by rememberSaveable { mutableStateOf(false) }
+        var exportOptions by rememberSaveable(stateSaver = exportOptionsSaver) {
             mutableStateOf(
                 ExportOptions(
                     includeTitle = true,
@@ -348,21 +350,28 @@ object SettingsDataScreen : SearchableSettings {
         }
 
         val saveFileLauncher = rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.CreateDocument("text/csv"),
+            contract = CreateCsvDocument,
         ) { uri ->
             uri?.let {
                 scope.launch {
-                    LibraryExporter.exportToCsv(
-                        context = context,
-                        uri = it,
-                        favorites = favorites,
-                        options = exportOptions,
-                        onExportComplete = {
-                            scope.launch(Dispatchers.Main) {
-                                context.toast(MR.strings.library_exported)
-                            }
-                        },
-                    )
+                    try {
+                        LibraryExporter.exportToCsv(
+                            context = context,
+                            uri = it,
+                            favorites = favorites,
+                            options = exportOptions,
+                            onExportComplete = {
+                                scope.launch(Dispatchers.Main) {
+                                    context.toast(MR.strings.library_exported)
+                                }
+                            },
+                        )
+                    } catch (e: Exception) {
+                        logcat(LogPriority.ERROR, e) { "Failed to export library" }
+                        scope.launch(Dispatchers.Main) {
+                            context.toast(e.message ?: context.stringResource(MR.strings.file_picker_error))
+                        }
+                    }
                 }
             }
         }
@@ -372,7 +381,11 @@ object SettingsDataScreen : SearchableSettings {
                 options = exportOptions,
                 onConfirm = { options ->
                     exportOptions = options
-                    saveFileLauncher.launch("yomotsu_library.csv")
+                    try {
+                        saveFileLauncher.launch("yomotsu_library.csv")
+                    } catch (_: ActivityNotFoundException) {
+                        context.toast(MR.strings.file_picker_error)
+                    }
                 },
                 onDismissRequest = { showDialog = false },
             )
@@ -389,15 +402,30 @@ object SettingsDataScreen : SearchableSettings {
         )
     }
 
+    /**
+     * Android labels existing .csv files "text/comma-separated-values", so asking for both MIME types
+     * lets users replace a previous export instead of leaving it greyed out in the picker.
+     */
+    private object CreateCsvDocument : ActivityResultContracts.CreateDocument("text/csv") {
+        override fun createIntent(context: Context, input: String): Intent =
+            super.createIntent(context, input)
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/csv", "text/comma-separated-values"))
+    }
+
+    private val exportOptionsSaver = listSaver<ExportOptions, Boolean>(
+        save = { listOf(it.includeTitle, it.includeAuthor, it.includeArtist) },
+        restore = { ExportOptions(includeTitle = it[0], includeAuthor = it[1], includeArtist = it[2]) },
+    )
+
     @Composable
     private fun ColumnSelectionDialog(
         options: ExportOptions,
         onConfirm: (ExportOptions) -> Unit,
         onDismissRequest: () -> Unit,
     ) {
-        var titleSelected by remember { mutableStateOf(options.includeTitle) }
-        var authorSelected by remember { mutableStateOf(options.includeAuthor) }
-        var artistSelected by remember { mutableStateOf(options.includeArtist) }
+        var titleSelected by rememberSaveable { mutableStateOf(options.includeTitle) }
+        var authorSelected by rememberSaveable { mutableStateOf(options.includeAuthor) }
+        var artistSelected by rememberSaveable { mutableStateOf(options.includeArtist) }
 
         AlertDialog(
             onDismissRequest = onDismissRequest,
