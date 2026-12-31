@@ -33,19 +33,14 @@ class LocalEpisodeThumbnailManager(
             return null
         }
 
+        val thumbnail = inputStream.use { it.readBytes() }
+
         val fileName = "${episode.name}-$DEFAULT_THUMBNAIL_NAME"
         val targetFile = find(anime.url, fileName) ?: directory.createFile(fileName)
-            // ANK -->
-            ?: run {
-                inputStream.close()
-                return null
-            }
-        // ANK <--
+            ?: return null
 
-        inputStream.use { input ->
-            targetFile.openOutputStream().use { output ->
-                input.copyTo(output)
-            }
+        targetFile.openOutputStream().use { output ->
+            output.write(thumbnail)
         }
 
         DiskUtil.createNoMediaFile(directory, context)
