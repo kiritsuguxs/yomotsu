@@ -429,10 +429,10 @@ private fun MangaAndSourceTitlesLarge(
     ) {
         val coverType = if (isPanorama) MangaCover.Panorama else MangaCover.Book
         coverType(
-            modifier = Modifier.fillMaxWidth(if (isPanorama) 0.96f else 0.65f).coverMotion(manga.id),
+            modifier = Modifier.fillMaxWidth(if (isPanorama) 0.94f else 0.65f).coverMotion(manga.id),
             data = manga,
             contentDescription = stringResource(MR.strings.manga_cover),
-            shape = if (isPanorama) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraSmall,
+            shape = if (isPanorama) RoundedCornerShape(18.dp) else MaterialTheme.shapes.extraSmall,
             onClick = onCoverClick,
             onLongClick = onCoverLongClick,
         )
@@ -699,6 +699,10 @@ private fun MangaSummary(
         animationSpec = tween(250),
         label = "summary",
     )
+    val glass = LocalGlassEnabled.current
+    val colors = MaterialTheme.colorScheme
+    val bg = colors.background
+    val fadeColors = remember(bg) { listOf(Color.Transparent, bg) }
     Layout(
         modifier = modifier.clipToBounds(),
         contents = listOf(
@@ -731,44 +735,69 @@ private fun MangaSummary(
                 }
             },
             {
-                val colors = listOf(Color.Transparent, MaterialTheme.colorScheme.background)
                 Box(
-                    modifier = Modifier.background(Brush.verticalGradient(colors = colors)),
+                    modifier = Modifier
+                        .alpha(1f - animProgress)
+                        .background(Brush.verticalGradient(colors = fadeColors)),
+                )
+            },
+            {
+                Box(
+                    modifier = Modifier.padding(top = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val pillShape = RoundedCornerShape(50)
                     val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_caret_down)
-                    Icon(
-                        painter = rememberAnimatedVectorPainter(image, !expanded),
-                        contentDescription = stringResource(
-                            if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
-                        ),
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.background(Brush.radialGradient(colors = colors.asReversed())),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 40.dp, height = 20.dp)
+                            .background(
+                                color = colors.onSurface.copy(alpha = if (glass) 0.10f else 0.08f),
+                                shape = pillShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = rememberAnimatedVectorPainter(image, !expanded),
+                            contentDescription = stringResource(
+                                if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
+                            ),
+                            tint = colors.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             },
         ),
-    ) { (shrunk, actual, scrim), constraints ->
+    ) { (shrunk, actual, fade, chevron), constraints ->
         val shrunkHeight = shrunk.single()
             .measure(constraints)
             .height
-        val scrimHeight = 24.dp.roundToPx()
+        val fadeHeight = 20.dp.roundToPx()
+        val chevronHeight = 26.dp.roundToPx()
 
         val actualPlaceable = actual.single()
             .measure(constraints)
-        val scrimPlaceable = scrim.single()
-            .measure(Constraints.fixed(width = constraints.maxWidth, height = scrimHeight))
+        val needsExpand = actualPlaceable.height > shrunkHeight
+        val activeChevronHeight = if (needsExpand) chevronHeight else 0
 
-        val expandedHeight = actualPlaceable.height + scrimHeight
-        val collapsedHeight = minOf(shrunkHeight, expandedHeight)
-        val currentHeight = constraints.constrainHeight(
-            collapsedHeight + ((expandedHeight - collapsedHeight) * animProgress).roundToInt(),
-        )
+        val fadePlaceable = fade.single()
+            .measure(Constraints.fixed(width = constraints.maxWidth, height = fadeHeight))
+        val chevronPlaceable = chevron.single()
+            .measure(Constraints.fixed(width = constraints.maxWidth, height = chevronHeight))
+
+        val collapsedTextHeight = minOf(shrunkHeight, actualPlaceable.height)
+        val textHeight = collapsedTextHeight +
+            ((actualPlaceable.height - collapsedTextHeight) * animProgress).roundToInt()
+        val currentHeight = constraints.constrainHeight(textHeight + activeChevronHeight)
+
         layout(constraints.maxWidth, currentHeight) {
             actualPlaceable.place(0, 0)
 
-            val scrimY = currentHeight - scrimHeight
-            scrimPlaceable.place(0, scrimY)
+            if (needsExpand) {
+                fadePlaceable.place(0, (textHeight - fadeHeight).coerceAtLeast(0))
+                chevronPlaceable.place(0, textHeight)
+            }
         }
     }
 }

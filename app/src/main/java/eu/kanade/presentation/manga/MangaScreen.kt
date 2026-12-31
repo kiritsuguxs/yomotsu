@@ -427,7 +427,8 @@ private fun MangaScreenSmallImpl(
                     contentPadding = PaddingValues(
                         start = contentPadding.calculateStartPadding(layoutDirection),
                         end = contentPadding.calculateEndPadding(layoutDirection),
-                        bottom = contentPadding.calculateBottomPadding(),
+                        bottom = contentPadding.calculateBottomPadding() +
+                            if (!isAnySelected && chapters.fastAny { !it.chapter.read }) 84.dp else 0.dp,
                     ),
                 ) {
                     item(

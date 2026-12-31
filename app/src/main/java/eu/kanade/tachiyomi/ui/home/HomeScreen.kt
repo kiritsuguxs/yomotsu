@@ -17,6 +17,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
@@ -68,8 +70,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEach
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -166,42 +170,70 @@ object HomeScreen : Screen() {
                                         .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    val shape = RoundedCornerShape(34.dp)
+                                    val shape = RoundedCornerShape(33.dp)
                                     val colors = MaterialTheme.colorScheme
+                                    val isDarkSurface = colors.surface.luminance() < 0.5f
                                     val glassSurfaceAlpha = when {
-                                        fullGlass -> .88f
-                                        useGlass -> .94f
+                                        fullGlass -> if (isDarkSurface) .90f else .92f
+                                        useGlass -> .95f
                                         else -> 1f
                                     }
-                                    val pillBorder = remember(useGlass, colors) {
+                                    val pillBorder = remember(useGlass, colors, isDarkSurface) {
                                         Brush.verticalGradient(
                                             if (useGlass) {
                                                 listOf(
-                                                    colors.onSurface.copy(alpha = .28f),
-                                                    colors.primary.copy(alpha = .16f),
+                                                    colors.onSurface.copy(alpha = if (isDarkSurface) .24f else .14f),
+                                                    colors.primary.copy(alpha = if (isDarkSurface) .18f else .14f),
                                                 )
                                             } else {
                                                 listOf(colors.outlineVariant, colors.outlineVariant)
                                             },
                                         )
                                     }
-                                    val pillSheen = remember(fullGlass, colors) {
-                                        if (fullGlass) {
+                                    val pillSheen = remember(useGlass, colors, isDarkSurface) {
+                                        if (useGlass) {
                                             Brush.verticalGradient(
                                                 listOf(
-                                                    colors.onSurface.copy(alpha = .075f),
-                                                    colors.primary.copy(alpha = .03f),
+                                                    colors.onSurface.copy(alpha = if (isDarkSurface) .065f else .04f),
                                                     Color.Transparent,
+                                                    colors.primary.copy(alpha = if (isDarkSurface) .035f else .02f),
                                                 ),
                                             )
                                         } else {
                                             null
                                         }
                                     }
+                                    val activeFillBrush = remember(colors, isDarkSurface) {
+                                        Brush.verticalGradient(
+                                            if (isDarkSurface) {
+                                                listOf(
+                                                    colors.primary.copy(alpha = .40f),
+                                                    colors.primary.copy(alpha = .24f),
+                                                )
+                                            } else {
+                                                listOf(
+                                                    colors.primary.copy(alpha = .18f),
+                                                    colors.primary.copy(alpha = .10f),
+                                                )
+                                            },
+                                        )
+                                    }
+                                    val activeBorderColor = if (isDarkSurface) {
+                                        colors.primary.copy(alpha = .48f)
+                                    } else {
+                                        colors.primary.copy(alpha = .26f)
+                                    }
+                                    val surfaceFill = colors.surfaceContainer.copy(alpha = glassSurfaceAlpha)
                                     Box(
                                         Modifier
                                             .fillMaxWidth()
-                                            .height(68.dp)
+                                            .height(66.dp)
+                                            .shadow(
+                                                elevation = if (useGlass) 14.dp else 4.dp,
+                                                shape = shape,
+                                                ambientColor = Color.Black.copy(alpha = .45f),
+                                                spotColor = Color.Black.copy(alpha = .55f),
+                                            )
                                             .clip(shape)
                                             .border(1.dp, pillBorder, shape),
                                     ) {
@@ -209,7 +241,7 @@ object HomeScreen : Screen() {
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .drawBehind {
-                                                    drawRect(colors.surface.copy(alpha = glassSurfaceAlpha))
+                                                    drawRect(surfaceFill)
                                                     if (pillSheen != null) {
                                                         drawRect(pillSheen)
                                                     }
@@ -219,12 +251,26 @@ object HomeScreen : Screen() {
                                                     } else {
                                                         activeTabAnim.value
                                                     }
+                                                    val vInset = 6.dp.toPx()
+                                                    val hInset = cell * .06f
+                                                    val indicatorTopLeft = Offset(index * cell + hInset, vInset)
+                                                    val indicatorSize = Size(cell - hInset * 2f, size.height - vInset * 2f)
+                                                    val corner = CornerRadius(27.dp.toPx())
                                                     drawRoundRect(
-                                                        colors.primary.copy(alpha = .20f),
-                                                        Offset((index + .07f) * cell, 4.dp.toPx()),
-                                                        Size(cell * .86f, size.height - 8.dp.toPx()),
-                                                        CornerRadius(28.dp.toPx()),
+                                                        brush = activeFillBrush,
+                                                        topLeft = indicatorTopLeft,
+                                                        size = indicatorSize,
+                                                        cornerRadius = corner,
                                                     )
+                                                    if (useGlass) {
+                                                        drawRoundRect(
+                                                            color = activeBorderColor,
+                                                            topLeft = indicatorTopLeft,
+                                                            size = indicatorSize,
+                                                            cornerRadius = corner,
+                                                            style = Stroke(width = 0.85.dp.toPx()),
+                                                        )
+                                                    }
                                                 }
                                                 .selectableGroup(),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -309,9 +355,18 @@ object HomeScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val scope = rememberCoroutineScope()
         val selected = tabNavigator.current::class == tab::class
+        val colors = MaterialTheme.colorScheme
+        val isDarkSurface = colors.surface.luminance() < 0.5f
+        val activeContentColor = if (isDarkSurface) Color.White else colors.primary
+        val inactiveContentColor = colors.onSurfaceVariant.copy(alpha = if (isDarkSurface) .74f else .80f)
         NavigationBarItem(
-            colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent,
-                selectedIconColor = MaterialTheme.colorScheme.primary),
+            colors = NavigationBarItemDefaults.colors(
+                indicatorColor = Color.Transparent,
+                selectedIconColor = activeContentColor,
+                selectedTextColor = activeContentColor,
+                unselectedIconColor = inactiveContentColor,
+                unselectedTextColor = inactiveContentColor,
+            ),
             selected = selected,
             onClick = {
                 if (!selected) {
@@ -324,7 +379,11 @@ object HomeScreen : Screen() {
             label = {
                 Text(
                     text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

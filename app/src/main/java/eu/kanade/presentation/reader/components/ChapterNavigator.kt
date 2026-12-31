@@ -253,11 +253,11 @@ fun HorizontalChapterNavigator(
                             thumb = {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .size(18.dp)
                                         .shadow(4.dp, RoundedCornerShape(50))
                                         .clip(RoundedCornerShape(50))
                                         .background(activeTrackColor)
-                                        .border(2.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(50)),
+                                        .border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(50)),
                                 )
                             },
                             track = { sliderState ->
@@ -271,7 +271,7 @@ fun HorizontalChapterNavigator(
                                 androidx.compose.foundation.Canvas(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(6.dp),
+                                        .height(4.dp),
                                 ) {
                                     val cy = size.height / 2f
                                     drawLine(
@@ -382,7 +382,7 @@ fun VerticalChapterNavigator(
                         shape = RoundedCornerShape(28.dp),
                     )
                     .background(backgroundColor)
-                    .padding(horizontal = 4.dp, vertical = 14.dp),
+                    .padding(horizontal = 2.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -402,11 +402,11 @@ fun VerticalChapterNavigator(
                     thumb = {
                         Box(
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(18.dp)
                                 .shadow(4.dp, RoundedCornerShape(50))
                                 .clip(RoundedCornerShape(50))
                                 .background(activeTrackColor)
-                                .border(2.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(50)),
+                                .border(2.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(50)),
                         )
                     },
                     track = { sliderState ->
@@ -420,7 +420,7 @@ fun VerticalChapterNavigator(
                         androidx.compose.foundation.Canvas(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .size(width = 6.dp, height = 1.dp),
+                                .size(width = 4.dp, height = 1.dp),
                         ) {
                             val cx = size.width / 2f
                             drawLine(

@@ -87,17 +87,17 @@ fun ReaderAppBars(
     val glassMode = tachiyomi.presentation.core.components.material.LocalGlassMode.current
     val useGlass = glassMode != tachiyomi.presentation.core.components.material.GlassMode.OFF
     val topBarBackgroundColor = if (useGlass) {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
     } else {
         MaterialTheme.colorScheme.surface
     }
     val glassBackgroundColor = if (useGlass) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.95f)
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val hairlineBorderColor = if (useGlass) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     }
