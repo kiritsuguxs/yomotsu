@@ -37,10 +37,15 @@ class MigrateSearchViewModel(
 
     private val migrationSources by lazy { sourcePreferences.migrationSources.get() }
 
+    // Each source's place in the migration list, found once instead of with indexOf() on every comparison
+    private val migrationSourceOrder by lazy {
+        buildMap<Long, Int> { migrationSources.forEachIndexed { index, id -> getOrPut(id) { index } } }
+    }
+
     override val sortComparator = { map: Map<Source, SearchItemResult> ->
         compareBy<Source>(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
-            { migrationSources.indexOf(it.id) },
+            { migrationSourceOrder[it.id] ?: -1 },
         )
     }
 

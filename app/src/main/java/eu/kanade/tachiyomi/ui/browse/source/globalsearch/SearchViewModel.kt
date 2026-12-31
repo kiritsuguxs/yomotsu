@@ -15,6 +15,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -26,10 +29,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import logcat.LogPriority
 import mihon.core.viewmodel.StateViewModel
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.preference.toggle
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -37,7 +42,9 @@ import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration.Companion.milliseconds
 
 abstract class SearchViewModel(
     initialState: State = State(),
@@ -59,6 +66,19 @@ abstract class SearchViewModel(
     protected val disabledSources = sourcePreferences.disabledSources.get()
     protected val pinnedSources = sourcePreferences.pinnedSources.get()
 
+    // Sort keys are built once per source: building them on every comparison of every sort pinned
+    // the CPU when hundreds of sources returned results
+    private val pinnedSourceIds = pinnedSources.mapNotNullTo(HashSet()) { it.toLongOrNull() }
+    private val disabledSourceIds = disabledSources.mapNotNullTo(HashSet()) { it.toLongOrNull() }
+    // Keyed by instance, not ID, so a source replaced by an extension update gets its new name
+    private val sourceSortNames = ConcurrentHashMap<Source, String>()
+
+    protected val Source.isPinned: Boolean
+        get() = id in pinnedSourceIds
+
+    private val Source.sortName: String
+        get() = sourceSortNames.getOrPut(this) { "${name.lowercase()} ($lang)" }
+
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
 
@@ -67,8 +87,8 @@ abstract class SearchViewModel(
     open val sortComparator = { map: Map<Source, SearchItemResult> ->
         compareBy<Source>(
             { (map[it] as? SearchItemResult.Success)?.isEmpty ?: true },
-            { "${it.id}" !in pinnedSources },
-            { "${it.name.lowercase()} (${it.lang})" },
+            { !it.isPinned },
+            { it.sortName },
             { it.id },
         )
     }
@@ -104,14 +124,12 @@ abstract class SearchViewModel(
         accepts: (Source) -> Boolean,
     ): List<Source> = sourceManager.getAll()
         .filter { source ->
-            val id = source.id.toString()
-            id !in disabledSources && (!pinnedOnly || id in pinnedSources) && accepts(source)
+            source.id !in disabledSourceIds && (!pinnedOnly || source.isPinned) && accepts(source)
         }
         .sortedWith(
             compareBy<Source>(
-                { it.id.toString() !in pinnedSources },
-                { it.name.lowercase() },
-                { it.lang },
+                { !it.isPinned },
+                { it.sortName },
                 { it.id },
             ),
         )
@@ -249,6 +267,9 @@ abstract class SearchViewModel(
         semaphore: Semaphore,
     ): Job {
         return viewModelScope.launch(ioDispatcher) {
+            // Sources hand their results to a single collector, which adds them to the state in batches
+            val results = Channel<Pair<Source, SearchItemResult>>(Channel.UNLIMITED)
+            launch { collectResults(results, generation) }
             sources.map { source ->
                 async {
                     executeSourceSearch(
@@ -256,9 +277,11 @@ abstract class SearchViewModel(
                         source = source,
                         query = query,
                         semaphore = semaphore,
+                        results = results,
                     )
                 }
             }.awaitAll()
+            results.close()
         }
     }
 
@@ -267,6 +290,7 @@ abstract class SearchViewModel(
         source: Source,
         query: String,
         semaphore: Semaphore,
+        results: SendChannel<Pair<Source, SearchItemResult>>? = null,
     ) {
         var attempt = 0
         while (true) {
@@ -300,13 +324,15 @@ abstract class SearchViewModel(
                 }
 
                 if (currentCoroutineContext().isActive && searchGeneration.get() == generation) {
-                    updateItemIfCurrent(generation, source, SearchItemResult.Success(titles))
+                    val result = SearchItemResult.Success(titles)
+                    results?.send(source to result) ?: updateItemIfCurrent(generation, source, result)
                 }
                 return
             } catch (e: CancellationException) {
                 if (e is TimeoutCancellationException) {
                     if (currentCoroutineContext().isActive && searchGeneration.get() == generation) {
-                        updateItemIfCurrent(generation, source, SearchItemResult.Error(e))
+                        val result = SearchItemResult.Error(e)
+                        results?.send(source to result) ?: updateItemIfCurrent(generation, source, result)
                     }
                     return
                 }
@@ -323,7 +349,14 @@ abstract class SearchViewModel(
                 if (attempt < maxRetriesForError && isTransientError(e)) {
                     shouldRetry = true
                 } else {
-                    updateItemIfCurrent(generation, source, SearchItemResult.Error(e))
+                    // Unlike a failed request, an Error is a bug in the extension or a mismatch with the app.
+                    if (e is Error) {
+                        logcat(LogPriority.ERROR, e) {
+                            "Search failed in ${source.name} (${source.lang}, ${source.id})"
+                        }
+                    }
+                    val result = SearchItemResult.Error(e)
+                    results?.send(source to result) ?: updateItemIfCurrent(generation, source, result)
                     return
                 }
             }
@@ -369,14 +402,34 @@ abstract class SearchViewModel(
         }
     }
 
-    private fun updateItemIfCurrent(generation: Long, source: Source, result: SearchItemResult) {
+    /**
+     * Adds each search result from [results] to the state until the channel is closed. Results that
+     * arrive together are sorted into the list at once, and the list changes at most once per
+     * [RESULTS_BATCH_INTERVAL]. [generation] is the search the results belong to.
+     */
+    private suspend fun collectResults(results: ReceiveChannel<Pair<Source, SearchItemResult>>, generation: Long) {
+        for ((source, result) in results) {
+            val batch = mutableMapOf(source to result)
+            while (true) {
+                batch += results.tryReceive().getOrNull() ?: break
+            }
+            putItemsIfCurrent(generation, batch)
+            delay(RESULTS_BATCH_INTERVAL)
+        }
+    }
+
+    private fun putItemsIfCurrent(generation: Long, results: Map<Source, SearchItemResult>) {
         mutableState.update { current ->
             if (searchGeneration.get() != generation) return@update current
-            val updatedItems = current.items + (source to result)
+            val updatedItems = current.items + results
             current.copy(
                 items = updatedItems.toSortedMap(sortComparator(updatedItems)),
             )
         }
+    }
+
+    private fun updateItemIfCurrent(generation: Long, source: Source, result: SearchItemResult) {
+        putItemsIfCurrent(generation, mapOf(source to result))
     }
 
     fun setMigrateDialog(currentId: Long, target: Manga) {
@@ -416,6 +469,7 @@ abstract class SearchViewModel(
         private const val MAX_FAST_TRANSIENT_RETRIES = 2
         private const val MAX_SLOW_TRANSIENT_RETRIES = 1
         private const val BASE_RETRY_DELAY_MS = 1_500L
+        internal val RESULTS_BATCH_INTERVAL = 200.milliseconds
     }
 }
 
