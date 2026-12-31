@@ -17,6 +17,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.at.ATMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
@@ -50,6 +51,11 @@ object SettingsDownloadScreen : SearchableSettings {
                 preference = downloadPreferences.splitTallImages,
                 title = stringResource(MR.strings.split_tall_images),
                 subtitle = stringResource(MR.strings.split_tall_images_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.ignoreBrokenTracks,
+                title = stringResource(ATMR.strings.pref_download_ignore_broken_tracks),
+                subtitle = stringResource(ATMR.strings.pref_download_ignore_broken_tracks_summary),
             ),
             Preference.PreferenceItem.SliderPreference(
                 value = parallelSourceLimit,

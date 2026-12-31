@@ -63,6 +63,11 @@ class DownloadPreferences(
     val useExternalDownloader: Preference<Boolean> = preferenceStore.getBoolean("pref_use_external_downloader_key", false)
     val externalDownloaderSelection: Preference<String> = preferenceStore.getString("pref_external_downloader_selection_key", "")
 
+    val ignoreBrokenTracks: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_download_ignore_broken_tracks",
+        false,
+    )
+
     companion object {
         private const val REMOVE_EXCLUDE_CATEGORIES_PREF_KEY = "remove_exclude_categories"
         private const val DOWNLOAD_NEW_CATEGORIES_PREF_KEY = "download_new_categories"

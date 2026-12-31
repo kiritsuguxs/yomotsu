@@ -455,4 +455,6 @@
     <string name="novel_jump_to_chapter_title">Go to chapter</string>
     <string name="novel_jump_to_chapter_hint">Chapter number (1–%1$d)</string>
     <string name="novel_jump_to_chapter_action">Go</string>
+    <string name="pref_download_ignore_broken_tracks">Skip broken external tracks</string>
+    <string name="pref_download_ignore_broken_tracks_summary">Ignore unreachable subtitle or audio URLs when downloading episodes</string>
 </resources>

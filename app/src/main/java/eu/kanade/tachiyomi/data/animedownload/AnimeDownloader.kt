@@ -632,7 +632,19 @@ class AnimeDownloader(
             ""
         }
 
-        val ffmpegOptions = getFFmpegOptions(video, headersValue, ffmpegFilename)
+        val effectiveVideo = if (preferences.ignoreBrokenTracks.get()) {
+            val validSubtitles = filterReachableTracks(video.subtitleTracks, headers, client)
+            val validAudio = filterReachableTracks(video.audioTracks, headers, client)
+            if (validSubtitles.size == video.subtitleTracks.size && validAudio.size == video.audioTracks.size) {
+                video
+            } else {
+                video.copy(subtitleTracks = validSubtitles, audioTracks = validAudio)
+            }
+        } else {
+            video
+        }
+
+        val ffmpegOptions = getFFmpegOptions(effectiveVideo, headersValue, ffmpegFilename)
 
         var duration = 0L
         var nextLineIsDuration = false
@@ -1067,6 +1079,38 @@ class AnimeDownloader(
         const val WARNING_NOTIF_TIMEOUT_MS = 30_000L
         const val EPISODES_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 10
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 20
+
+        internal suspend fun filterReachableTracks(
+            tracks: List<Track>,
+            headers: Headers,
+            client: OkHttpClient,
+        ): List<Track> {
+            if (tracks.isEmpty()) return tracks
+            return withIOContext {
+                tracks.map { track ->
+                    async {
+                        if (!track.url.startsWith("http://", ignoreCase = true) &&
+                            !track.url.startsWith("https://", ignoreCase = true)
+                        ) {
+                            return@async track
+                        }
+                        try {
+                            val rangedRequest = Request.Builder()
+                                .url(track.url)
+                                .headers(headers)
+                                .header("Range", "bytes=0-0")
+                                .build()
+                            client.newCall(rangedRequest).await().use { response ->
+                                if (response.isSuccessful) track else null
+                            }
+                        } catch (_: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            null
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+        }
     }
 }
 
