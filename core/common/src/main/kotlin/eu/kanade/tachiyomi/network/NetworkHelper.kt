@@ -32,6 +32,7 @@ class NetworkHelper(
             )
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
+            .addNetworkInterceptor(WebViewProxy.okHttpAddressRecorder)
 
         if (preferences.verboseLogging.get()) {
             val httpLoggingInterceptor = HttpLoggingInterceptor().apply {
@@ -67,11 +68,25 @@ class NetworkHelper(
         builder.dns(FallbackDns(configuredDns, fallbackDns))
     }
 
-    val client = clientBuilder
-        .addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
-        )
-        .build()
+    val client by lazy {
+        clientBuilder
+            .addInterceptor(
+                CloudflareInterceptor(
+                    context,
+                    cookieJar,
+                    ::defaultUserAgentProvider,
+                    ::androidUserAgentProvider,
+                ),
+            )
+            .build()
+    }
+
+    /** The default user agent, or the one the app comes with if the user changed it to another browser's. */
+    private fun androidUserAgentProvider(): String {
+        return defaultUserAgentProvider().takeIf {
+            eu.kanade.tachiyomi.network.interceptor.isAndroidChrome(it)
+        } ?: preferences.defaultUserAgent.defaultValue()
+    }
 
     /**
      * @deprecated Since extension-lib 1.5

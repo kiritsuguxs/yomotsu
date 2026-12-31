@@ -42,6 +42,7 @@ dependencies {
 
     api(libs.androidx.preference)
     implementation(libs.androidx.webkit)
+    implementation(libs.injekt)
 
     implementation(libs.jsoup)
 
