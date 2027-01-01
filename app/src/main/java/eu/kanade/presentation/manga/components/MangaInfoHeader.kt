@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -427,12 +428,19 @@ private fun MangaAndSourceTitlesLarge(
             .padding(start = 16.dp, top = appBarPadding + 16.dp, end = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val coverType = if (isPanorama) MangaCover.Panorama else MangaCover.Book
-        coverType(
-            modifier = Modifier.fillMaxWidth(if (isPanorama) 0.94f else 0.65f).coverMotion(manga.id),
+        val coverShape = if (isPanorama) RoundedCornerShape(14.dp) else MaterialTheme.shapes.extraSmall
+        MangaCover.Book(
+            modifier = Modifier
+                .fillMaxWidth(if (isPanorama) 0.58f else 0.65f)
+                .coverMotion(manga.id)
+                .shadow(
+                    elevation = if (isPanorama) 14.dp else 0.dp,
+                    shape = coverShape,
+                    clip = false,
+                ),
             data = manga,
             contentDescription = stringResource(MR.strings.manga_cover),
-            shape = if (isPanorama) RoundedCornerShape(18.dp) else MaterialTheme.shapes.extraSmall,
+            shape = coverShape,
             onClick = onCoverClick,
             onLongClick = onCoverLongClick,
         )
