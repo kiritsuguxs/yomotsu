@@ -1417,4 +1417,22 @@
     <string name="tg_cloud_diag_bot_tdlib_ok">API do bot + TDLib OK</string>
     <string name="tg_cloud_diag_verification_failed">Falha na verificação</string>
     <string name="theme_neon">Néon</string>
+    <string name="novel_trackers_info">Serviços dedicados para acompanhar Light Novels e Web Novels. Exibidos exclusivamente em Light Novels.</string>
+    <string name="pref_category_novel_trackers">Rastreadores de Light Novels</string>
+    <string name="settings_tracking_login_to">Entrar no %1$s</string>
+    <string name="tracker_webview_complete_login_cd">Concluir login</string>
+    <string name="tracker_webview_dialog_title_default">Token ou cookie do rastreador</string>
+    <string name="tracker_webview_dialog_title_novellist">Token de sessão do NovelList</string>
+    <string name="tracker_webview_dialog_title_ranobedb">Cookie de sessão do RanobeDB</string>
+    <string name="tracker_webview_enter_token_cd">Inserir token ou cookie manualmente</string>
+    <string name="tracker_webview_extract_failed_toast">Não foi possível extrair um token ou cookie válido.</string>
+    <string name="tracker_webview_instructions_default">Conclua o login no site e toque em ✓ na barra superior para salvar a sessão.</string>
+    <string name="tracker_webview_instructions_novellist">Faça login no NovelList e toque em ✓, ou toque no lápis para colar o token da sessão.</string>
+    <string name="tracker_webview_instructions_novelupdates">Faça login na sua conta do NovelUpdates e toque em ✓ na barra superior.</string>
+    <string name="tracker_webview_instructions_ranobedb">Faça login no RanobeDB e toque em ✓, ou toque no lápis para colar o cookie auth_session.</string>
+    <string name="tracker_webview_placeholder_default">Cole o token de autenticação ou cookie de sessão...</string>
+    <string name="tracker_webview_placeholder_novellist">Cole o JWT, token Bearer ou cookie novellist...</string>
+    <string name="tracker_webview_placeholder_ranobedb">Cole o valor auth_session ou cabeçalho Cookie...</string>
+    <string name="tracker_webview_token_or_cookie_label">Token ou cookie</string>
+    <string name="tracker_webview_use_button">Usar token</string>
 </resources>

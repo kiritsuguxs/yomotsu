@@ -242,6 +242,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".ui.webview.TrackerWebViewLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Tachiyomi" />
+
+        <activity
             android:name=".extension.util.ExtensionInstallActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />

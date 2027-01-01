@@ -1404,4 +1404,22 @@
     <string name="tg_cloud_diag_ready">Listo para enviar capítulos de manga/manhwa</string>
     <string name="tg_cloud_diag_bot_tdlib_ok">Bot API + TDLib OK</string>
     <string name="tg_cloud_diag_verification_failed">Verificación fallida</string>
+    <string name="novel_trackers_info">Servicios dedicados para seguir novelas ligeras y novelas web. Visibles solo en Novelas Ligeras.</string>
+    <string name="pref_category_novel_trackers">Rastreadores de Novelas Ligeras</string>
+    <string name="settings_tracking_login_to">Iniciar sesión en %1$s</string>
+    <string name="tracker_webview_complete_login_cd">Completar inicio de sesión</string>
+    <string name="tracker_webview_dialog_title_default">Token o cookie del rastreador</string>
+    <string name="tracker_webview_dialog_title_novellist">Token de sesión de NovelList</string>
+    <string name="tracker_webview_dialog_title_ranobedb">Cookie de sesión de RanobeDB</string>
+    <string name="tracker_webview_enter_token_cd">Introducir token o cookie manualmente</string>
+    <string name="tracker_webview_extract_failed_toast">No se pudo extraer un token o cookie válido.</string>
+    <string name="tracker_webview_instructions_default">Completa el inicio de sesión en el sitio y toca ✓ en la barra superior para guardar.</string>
+    <string name="tracker_webview_instructions_novellist">Inicia sesión en NovelList y toca ✓, o toca el lápiz para pegar el token de sesión.</string>
+    <string name="tracker_webview_instructions_novelupdates">Inicia sesión en tu cuenta de NovelUpdates y toca ✓ en la barra superior.</string>
+    <string name="tracker_webview_instructions_ranobedb">Inicia sesión en RanobeDB y toca ✓, o toca el lápiz para pegar la cookie auth_session.</string>
+    <string name="tracker_webview_placeholder_default">Pega el token de autenticación o cookie de sesión...</string>
+    <string name="tracker_webview_placeholder_novellist">Pega el JWT, token Bearer o cookie novellist...</string>
+    <string name="tracker_webview_placeholder_ranobedb">Pega el valor auth_session o cabecera Cookie...</string>
+    <string name="tracker_webview_token_or_cookie_label">Token o cookie</string>
+    <string name="tracker_webview_use_button">Usar token</string>
 </resources>
