@@ -58,7 +58,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -87,6 +90,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -2188,9 +2192,17 @@ class NovelReaderActivity : ComponentActivity() {
                     val (activeBlockIdx, activeBlockCount, activeFirstBlockEntryIdx) = chapterProgress
                     var sliderValue by remember(currentChapter?.id, activeBlockIdx) { mutableFloatStateOf(activeBlockIdx.toFloat()) }
 
+                    val bottomScrimBrush = remember(uiBgColor) {
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.35f to uiBgColor.copy(alpha = 0.72f),
+                            1f to uiBgColor.copy(alpha = 0.96f),
+                        )
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(bottomScrimBrush)
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2473,278 +2485,362 @@ class NovelReaderActivity : ComponentActivity() {
                 }
             }
 
-            // Reader Customization Dialog (Kindle / E-Book Style)
+            // Reader Customization Bottom Sheet (Tabbed, matches Manga Reader aesthetic)
             if (showSettingsDialog) {
-                AlertDialog(
+                val settingsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                var selectedSettingsTab by remember { mutableIntStateOf(0) }
+                val tabTitles = listOf(
+                    MR.strings.pref_category_display,
+                    MR.strings.pref_category_reading,
+                    MR.strings.pref_category_general,
+                )
+                ModalBottomSheet(
                     onDismissRequest = { showSettingsDialog = false },
+                    sheetState = settingsSheetState,
                     containerColor = uiSurfaceColor,
-                    titleContentColor = uiTextColor,
-                    textContentColor = uiTextColor,
-                    title = {
-                        Text(
-                            text = stringResource(ATMR.strings.novel_reader_settings),
-                            color = uiTextColor,
+                    contentColor = uiTextColor,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 24.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(ATMR.strings.novel_reader_settings),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = uiTextColor,
+                            )
+                            IconButton(onClick = { showSettingsDialog = false }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(MR.strings.action_close),
+                                    tint = uiSubtextColor,
+                                )
+                            }
+                        }
+
+                        PrimaryTabRow(
+                            selectedTabIndex = selectedSettingsTab,
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            divider = { HorizontalDivider(color = uiSubtextColor.copy(alpha = 0.2f)) },
+                        ) {
+                            tabTitles.forEachIndexed { index, titleRes ->
+                                Tab(
+                                    selected = selectedSettingsTab == index,
+                                    onClick = { selectedSettingsTab = index },
+                                    text = {
+                                        Text(
+                                            text = stringResource(titleRes),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = if (selectedSettingsTab == index) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selectedSettingsTab == index) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                uiSubtextColor
+                                            },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+
+                        val sliderColors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = uiSubtextColor.copy(alpha = 0.3f),
                         )
-                    },
-                    text = {
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // Font Size Adjustment
-                            Text(
-                                text = stringResource(ATMR.strings.novel_font_size, fontSize.toInt()),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Slider(
-                                value = fontSize,
-                                onValueChange = {
-                                    fontSize = it
-                                    prefs.edit().putFloat("font_size", it).apply()
-                                },
-                                valueRange = 13f..28f,
-                                steps = 15,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = uiSubtextColor.copy(alpha = 0.3f),
-                                ),
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Font Family Selection
-                            Text(
-                                text = stringResource(ATMR.strings.novel_reader_font_family),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                NovelFontFamily.entries.forEach { familyOption ->
-                                    FilterChip(
-                                        selected = fontFamilyChoice == familyOption,
-                                        onClick = {
-                                            fontFamilyChoice = familyOption
-                                            prefs.edit().putString("font_family", familyOption.name).apply()
-                                        },
-                                        label = { Text(stringResource(familyOption.label), style = MaterialTheme.typography.labelSmall) },
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // Line Height & Paragraph Spacing & Margins
-                            Text(
-                                text = stringResource(ATMR.strings.novel_reader_line_height, lineHeightMultiplier),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Slider(
-                                value = lineHeightMultiplier,
-                                onValueChange = {
-                                    lineHeightMultiplier = it
-                                    prefs.edit().putFloat("line_height_mult", it).apply()
-                                },
-                                valueRange = 1.2f..2.2f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = uiSubtextColor.copy(alpha = 0.3f),
-                                ),
-                            )
-
-                            Text(
-                                text = stringResource(ATMR.strings.novel_reader_paragraph_spacing, paragraphSpacingDp.toInt()),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Slider(
-                                value = paragraphSpacingDp,
-                                onValueChange = {
-                                    paragraphSpacingDp = it
-                                    prefs.edit().putFloat("paragraph_spacing", it).apply()
-                                },
-                                valueRange = 6f..28f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = uiSubtextColor.copy(alpha = 0.3f),
-                                ),
-                            )
-
-                            Text(
-                                text = stringResource(ATMR.strings.novel_reader_side_margins, horizontalMarginDp.toInt()),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Slider(
-                                value = horizontalMarginDp,
-                                onValueChange = {
-                                    horizontalMarginDp = it
-                                    prefs.edit().putFloat("horizontal_margin", it).apply()
-                                },
-                                valueRange = 10f..40f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = MaterialTheme.colorScheme.primary,
-                                    activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    inactiveTrackColor = uiSubtextColor.copy(alpha = 0.3f),
-                                ),
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(ATMR.strings.novel_reader_justify_text),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = uiTextColor,
-                                )
-                                Switch(
-                                    checked = justifyText,
-                                    onCheckedChange = {
-                                        justifyText = it
-                                        prefs.edit().putBoolean("justify_text", it).apply()
-                                    },
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(ATMR.strings.novel_reader_volume_scroll),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = uiTextColor,
-                                )
-                                Switch(
-                                    checked = volumeScrollPref,
-                                    onCheckedChange = {
-                                        volumeScrollPref = it
-                                        volumeKeysScrollEnabled = it
-                                        prefs.edit().putBoolean("volume_keys_scroll", it).apply()
-                                    },
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // Theme Selection
-                            Text(
-                                text = stringResource(ATMR.strings.novel_background_color),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                ReaderTheme.entries.forEach { theme ->
-                                    val isSelected = readerTheme == theme
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                readerTheme = theme
-                                                prefs.edit()
-                                                    .putString("theme_name", theme.name)
-                                                    .putInt("theme_index", theme.ordinal)
-                                                    .apply()
-                                            }
-                                            .padding(6.dp),
-                                    ) {
-                                        val circleBg = when (theme) {
-                                            ReaderTheme.DEFAULT -> if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
-                                            ReaderTheme.LIGHT -> Color(0xFFFFFFFF)
-                                            ReaderTheme.SEPIA -> Color(0xFFFBF0D9)
-                                            ReaderTheme.AMOLED -> Color(0xFF000000)
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .background(circleBg)
-                                                .border(
-                                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else uiSubtextColor.copy(alpha = 0.4f),
-                                                    shape = CircleShape,
-                                                ),
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
+                            when (selectedSettingsTab) {
+                                0 -> {
+                                    // Font Size Adjustment
+                                    Column {
                                         Text(
-                                            text = stringResource(theme.title),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else uiSubtextColor,
+                                            text = stringResource(ATMR.strings.novel_font_size, fontSize.toInt()),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = uiTextColor,
+                                        )
+                                        Slider(
+                                            value = fontSize,
+                                            onValueChange = {
+                                                fontSize = it
+                                                prefs.edit().putFloat("font_size", it).apply()
+                                            },
+                                            valueRange = 13f..28f,
+                                            steps = 15,
+                                            colors = sliderColors,
+                                        )
+                                    }
+
+                                    // Font Family Selection (FlowRow prevents narrow-word wrapping)
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_reader_font_family),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = uiTextColor,
+                                        )
+                                        FlowRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            NovelFontFamily.entries.forEach { familyOption ->
+                                                FilterChip(
+                                                    selected = fontFamilyChoice == familyOption,
+                                                    onClick = {
+                                                        fontFamilyChoice = familyOption
+                                                        prefs.edit().putString("font_family", familyOption.name).apply()
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = stringResource(familyOption.label),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Line Height
+                                    Column {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_reader_line_height, lineHeightMultiplier),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = uiTextColor,
+                                        )
+                                        Slider(
+                                            value = lineHeightMultiplier,
+                                            onValueChange = {
+                                                lineHeightMultiplier = it
+                                                prefs.edit().putFloat("line_height_mult", it).apply()
+                                            },
+                                            valueRange = 1.2f..2.2f,
+                                            colors = sliderColors,
+                                        )
+                                    }
+
+                                    // Paragraph Spacing
+                                    Column {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_reader_paragraph_spacing, paragraphSpacingDp.toInt()),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = uiTextColor,
+                                        )
+                                        Slider(
+                                            value = paragraphSpacingDp,
+                                            onValueChange = {
+                                                paragraphSpacingDp = it
+                                                prefs.edit().putFloat("paragraph_spacing", it).apply()
+                                            },
+                                            valueRange = 6f..28f,
+                                            colors = sliderColors,
+                                        )
+                                    }
+
+                                    // Side Margins
+                                    Column {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_reader_side_margins, horizontalMarginDp.toInt()),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = uiTextColor,
+                                        )
+                                        Slider(
+                                            value = horizontalMarginDp,
+                                            onValueChange = {
+                                                horizontalMarginDp = it
+                                                prefs.edit().putFloat("horizontal_margin", it).apply()
+                                            },
+                                            valueRange = 10f..40f,
+                                            colors = sliderColors,
+                                        )
+                                    }
+                                }
+
+                                1 -> {
+                                    // Theme Selection
+                                    Text(
+                                        text = stringResource(ATMR.strings.novel_background_color),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = uiTextColor,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                    ) {
+                                        ReaderTheme.entries.forEach { theme ->
+                                            val isSelected = readerTheme == theme
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        readerTheme = theme
+                                                        prefs.edit()
+                                                            .putString("theme_name", theme.name)
+                                                            .putInt("theme_index", theme.ordinal)
+                                                            .apply()
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            ) {
+                                                val circleBg = when (theme) {
+                                                    ReaderTheme.DEFAULT -> if (isDark) Color(0xFF1E1E1E) else Color(0xFFFFFFFF)
+                                                    ReaderTheme.LIGHT -> Color(0xFFFFFFFF)
+                                                    ReaderTheme.SEPIA -> Color(0xFFFBF0D9)
+                                                    ReaderTheme.AMOLED -> Color(0xFF000000)
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(CircleShape)
+                                                        .background(circleBg)
+                                                        .border(
+                                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                                            color = if (isSelected) MaterialTheme.colorScheme.primary else uiSubtextColor.copy(alpha = 0.4f),
+                                                            shape = CircleShape,
+                                                        ),
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = stringResource(theme.title),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else uiSubtextColor,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    HorizontalDivider(color = uiSubtextColor.copy(alpha = 0.16f))
+                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_reader_justify_text),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = uiTextColor,
+                                        )
+                                        Switch(
+                                            checked = justifyText,
+                                            onCheckedChange = {
+                                                justifyText = it
+                                                prefs.edit().putBoolean("justify_text", it).apply()
+                                            },
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_reader_volume_scroll),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = uiTextColor,
+                                        )
+                                        Switch(
+                                            checked = volumeScrollPref,
+                                            onCheckedChange = {
+                                                volumeScrollPref = it
+                                                volumeKeysScrollEnabled = it
+                                                prefs.edit().putBoolean("volume_keys_scroll", it).apply()
+                                            },
+                                        )
+                                    }
+                                }
+
+                                2 -> {
+                                    Text(
+                                        text = stringResource(ATMR.strings.novel_voice_and_narration),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Surface(
+                                        onClick = {
+                                            showSettingsDialog = false
+                                            showAudioDialog = true
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = uiSubtextColor.copy(alpha = 0.10f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Settings,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    ATMR.strings.novel_configure_voice,
+                                                    stringResource(selectedVoice.title).substringBefore(" "),
+                                                    speechSpeed,
+                                                ),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = uiTextColor,
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = {
+                                            showSettingsDialog = false
+                                            showEpubExportDialog = true
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = stringResource(ATMR.strings.novel_epub_export_downloaded),
+                                            modifier = Modifier.padding(vertical = 4.dp),
                                         )
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(color = uiSubtextColor.copy(alpha = 0.2f))
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = stringResource(ATMR.strings.novel_voice_and_narration),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = uiTextColor,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    showSettingsDialog = false
-                                    showAudioDialog = true
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(ATMR.strings.novel_configure_voice, stringResource(selectedVoice.title).substringBefore(" "), speechSpeed))
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = {
-                                    showSettingsDialog = false
-                                    showEpubExportDialog = true
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(ATMR.strings.novel_epub_export_downloaded))
-                            }
                         }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showSettingsDialog = false }) {
-                            Text(
-                                text = stringResource(MR.strings.action_close),
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    },
-                )
+                    }
+                }
             }
 
             if (showEpubExportDialog) {
