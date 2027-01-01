@@ -121,8 +121,13 @@ import eu.kanade.tachiyomi.extension.novel.tts.NovelTtsEntryDescriptor
 import eu.kanade.tachiyomi.extension.novel.tts.NovelTtsStartTarget
 import eu.kanade.tachiyomi.extension.novel.tts.PausedTtsResumeKey
 import eu.kanade.tachiyomi.extension.novel.tts.VisibleListItemSnapshot
+import androidx.core.net.toUri
+import eu.kanade.presentation.reader.appbars.ReaderTopBar
 import eu.kanade.tachiyomi.source.INovelSource
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import eu.kanade.tachiyomi.util.system.openInBrowser
+import eu.kanade.tachiyomi.util.system.toShareIntent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1953,195 +1958,160 @@ class NovelReaderActivity : ComponentActivity() {
                     uiSubtextColor.copy(alpha = 0.20f)
                 }
                 var showJumpChapterDialog by remember { mutableStateOf(false) }
+                val toggleTranslation: () -> Unit = {
+                    if (isTtsPlaying || pausedTtsSession != null) {
+                        audioPlayer?.stop(resetProgress = true)
+                        pausedTtsSession = null
+                        activeTtsChapterId = null
+                        activeTtsBlockStart = -1
+                        activeTtsBlockEnd = -1
+                        activeTtsChunks = emptyList()
+                        pendingScreenSyncTarget = null
+                    }
+                    val firstEntry = renderEntries.getOrNull(lazyListState.firstVisibleItemIndex)
+                    if (firstEntry is NovelRenderEntry.Block) {
+                        val denom = (firstEntry.totalBlocks - 1).coerceAtLeast(1)
+                        val ratio = (firstEntry.blockIndex.toFloat() / denom.toFloat()).coerceIn(0f, 1f)
+                        pendingRatioRestore = firstEntry.chapterState.chapter.id to ratio
+                    }
+                    isTranslated = !isTranslated
+                    if (isTranslated) {
+                        loadedChapters.forEach { item ->
+                            if (item.translatedBlocks.isEmpty() && item.originalText != null && !item.isTranslating) {
+                                val itemManga = mangaById[item.chapter.mangaId] ?: manga
+                                val seriesTitle = itemManga?.title.orEmpty()
+                                val workKey = itemManga?.let {
+                                    eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(it.source, it.id)
+                                }.orEmpty()
+                                val novelSource = itemManga?.let { sourceManager.get(it.source) as? INovelSource }
+                                val baseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
+                                val orig = item.originalText!!
+                                scope.launch(Dispatchers.IO) {
+                                    val cached = NovelTranslator.getCached(
+                                        chapterId = item.chapter.id,
+                                        seriesTitle = seriesTitle,
+                                        originalText = orig,
+                                        workKey = workKey,
+                                    )
+                                    if (cached != null) {
+                                        val cleanTranslated = formatNovelText(cached, baseUrl)
+                                        val transBlocks = splitNovelBlocks(cleanTranslated)
+                                        withContext(Dispatchers.Main) {
+                                            item.translatedText = cleanTranslated
+                                            item.translatedBlocks = transBlocks
+                                        }
+                                    } else {
+                                        withContext(Dispatchers.Main) {
+                                            item.isTranslating = true
+                                        }
+                                        try {
+                                            val translated = NovelTranslator.translate(
+                                                chapterId = item.chapter.id,
+                                                text = orig,
+                                                seriesTitle = seriesTitle,
+                                                workKey = workKey,
+                                            )
+                                            val cleanTranslated = formatNovelText(translated, baseUrl)
+                                            val transBlocks = splitNovelBlocks(cleanTranslated)
+                                            withContext(Dispatchers.Main) {
+                                                item.translatedText = cleanTranslated
+                                                item.translatedBlocks = transBlocks
+                                                item.isTranslating = false
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            withContext(Dispatchers.Main) {
+                                                item.isTranslating = false
+                                                toast(e.message ?: "Erro ao traduzir capítulo")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
-                // Clean edge-to-edge Glass Top Bar (strictly clipped, never overlaps icons)
+                // Standardized Top Bar matching Manga ReaderTopBar (title, chapter name, bookmark, overflow)
                 AnimatedVisibility(
                     visible = menuVisible,
                     enter = slideInVertically { -it } + fadeIn(),
                     exit = slideOutVertically { -it } + fadeOut(),
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
+                    val activeChapter = currentVisibleChapter?.let { cur ->
+                        allChapters.firstOrNull { it.id == cur.id } ?: cur
+                    }
+                    val activeManga = activeChapter?.let { mangaById[it.mangaId] } ?: manga
+                    val activeSource = activeManga?.let { sourceManager.get(it.source) }
+                    val resolvedChapterUrl = remember(activeChapter?.url, activeSource?.id) {
+                        val rawUrl = activeChapter?.url?.trim().orEmpty()
+                        when {
+                            rawUrl.startsWith("http://", ignoreCase = true) ||
+                                rawUrl.startsWith("https://", ignoreCase = true) -> rawUrl
+                            rawUrl.isNotEmpty() -> {
+                                val base = (activeSource as? NovelSourceWrapper)?.baseUrl?.trimEnd('/')
+                                if (!base.isNullOrEmpty() && (base.startsWith("http://", ignoreCase = true) || base.startsWith("https://", ignoreCase = true))) {
+                                    "$base/${rawUrl.trimStart('/')}"
+                                } else {
+                                    null
+                                }
+                            }
+                            else -> null
+                        }
+                    }
+
                     Surface(
                         color = uiBgColor,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(width = 0.dp, color = Color.Transparent)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {},
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .statusBarsPadding()
-                                    .height(64.dp)
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            MaterialTheme(
+                                colorScheme = MaterialTheme.colorScheme.copy(
+                                    surface = uiBgColor,
+                                    onSurface = uiTextColor,
+                                    onSurfaceVariant = uiSubtextColor,
+                                ),
                             ) {
-                                IconButton(onClick = { finish() }) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                        contentDescription = stringResource(MR.strings.action_bar_up_description),
-                                        tint = uiIconTint,
-                                    )
-                                }
-
-                                // Standardized hierarchy matching Manga: Work title on top, Chapter index & title below (tap to jump)
-                                val topChapterIdx = allChapters.indexOfFirst { it.id == currentVisibleChapter?.id }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = allChapters.size > 1) { showJumpChapterDialog = true }
-                                        .clipToBounds()
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = manga?.title ?: stringResource(ATMR.strings.novels),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = uiTextColor,
-                                    )
-                                    val chapTitle = currentVisibleChapter?.name?.takeIf { it.isNotBlank() }
-                                    val subtitleText = when {
-                                        allChapters.isNotEmpty() && topChapterIdx != -1 && chapTitle != null ->
-                                            "Cap. ${topChapterIdx + 1}/${allChapters.size} · $chapTitle"
-                                        allChapters.isNotEmpty() && topChapterIdx != -1 ->
-                                            "Cap. ${topChapterIdx + 1}/${allChapters.size}"
-                                        else -> chapTitle
-                                    }
-                                    subtitleText?.let {
-                                        Text(
-                                            text = it,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = uiSubtextColor,
-                                        )
-                                    }
-                                }
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(end = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    // Compact Translation Toggle Pill
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(
-                                                if (isTranslated) {
-                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                                } else {
-                                                    uiSubtextColor.copy(alpha = 0.12f)
-                                                },
+                                ReaderTopBar(
+                                    modifier = Modifier.clickable(enabled = allChapters.size > 1) {
+                                        showJumpChapterDialog = true
+                                    },
+                                    mangaTitle = activeManga?.title ?: stringResource(ATMR.strings.novels),
+                                    chapterTitle = activeChapter?.name?.takeIf { it.isNotBlank() },
+                                    navigateUp = { finish() },
+                                    bookmarked = activeChapter?.bookmark == true,
+                                    onToggleBookmarked = {
+                                        val ch = activeChapter ?: return@ReaderTopBar
+                                        val nextBookmark = !ch.bookmark
+                                        allChapters = allChapters.map {
+                                            if (it.id == ch.id) it.copy(bookmark = nextBookmark) else it
+                                        }
+                                        scope.launch(Dispatchers.IO) {
+                                            updateChapter.await(ChapterUpdate(id = ch.id, bookmark = nextBookmark))
+                                        }
+                                    },
+                                    onOpenInWebView = resolvedChapterUrl?.let { url ->
+                                        {
+                                            val sourceId = activeSource?.id ?: return@let
+                                            startActivity(
+                                                WebViewActivity.newIntent(
+                                                    this@NovelReaderActivity,
+                                                    url,
+                                                    sourceId,
+                                                    activeManga?.title.orEmpty(),
+                                                ),
                                             )
-                                            .border(
-                                                width = 0.75.dp,
-                                                color = if (isTranslated) {
-                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                                } else {
-                                                    novelHairlineBorder
-                                                },
-                                                shape = RoundedCornerShape(50),
-                                            )
-                                            .clickable {
-                                                if (isTtsPlaying || pausedTtsSession != null) {
-                                                    audioPlayer?.stop(resetProgress = true)
-                                                    pausedTtsSession = null
-                                                    activeTtsChapterId = null
-                                                    activeTtsBlockStart = -1
-                                                    activeTtsBlockEnd = -1
-                                                    activeTtsChunks = emptyList()
-                                                    pendingScreenSyncTarget = null
-                                                }
-                                                val firstEntry = renderEntries.getOrNull(lazyListState.firstVisibleItemIndex)
-                                                if (firstEntry is NovelRenderEntry.Block) {
-                                                    val denom = (firstEntry.totalBlocks - 1).coerceAtLeast(1)
-                                                    val ratio = (firstEntry.blockIndex.toFloat() / denom.toFloat()).coerceIn(0f, 1f)
-                                                    pendingRatioRestore = firstEntry.chapterState.chapter.id to ratio
-                                                }
-                                                isTranslated = !isTranslated
-                                                if (isTranslated) {
-                                                    loadedChapters.forEach { item ->
-                                                        if (item.translatedBlocks.isEmpty() && item.originalText != null && !item.isTranslating) {
-                                                            val itemManga = mangaById[item.chapter.mangaId] ?: manga
-                                                            val seriesTitle = itemManga?.title.orEmpty()
-                                                            val workKey = itemManga?.let {
-                                                                eu.kanade.translation.translator.ComicTranslationContext.workKeyFor(it.source, it.id)
-                                                            }.orEmpty()
-                                                            val novelSource = itemManga?.let { sourceManager.get(it.source) as? INovelSource }
-                                                            val baseUrl = (novelSource as? NovelSourceWrapper)?.baseUrl
-                                                            val orig = item.originalText!!
-                                                            scope.launch(Dispatchers.IO) {
-                                                                val cached = NovelTranslator.getCached(
-                                                                    chapterId = item.chapter.id,
-                                                                    seriesTitle = seriesTitle,
-                                                                    originalText = orig,
-                                                                    workKey = workKey,
-                                                                )
-                                                                if (cached != null) {
-                                                                    val cleanTranslated = formatNovelText(cached, baseUrl)
-                                                                    val transBlocks = splitNovelBlocks(cleanTranslated)
-                                                                    withContext(Dispatchers.Main) {
-                                                                        item.translatedText = cleanTranslated
-                                                                        item.translatedBlocks = transBlocks
-                                                                    }
-                                                                } else {
-                                                                    withContext(Dispatchers.Main) {
-                                                                        item.isTranslating = true
-                                                                    }
-                                                                    try {
-                                                                        val translated = NovelTranslator.translate(
-                                                                            chapterId = item.chapter.id,
-                                                                            text = orig,
-                                                                            seriesTitle = seriesTitle,
-                                                                            workKey = workKey,
-                                                                        )
-                                                                        val cleanTranslated = formatNovelText(translated, baseUrl)
-                                                                        val transBlocks = splitNovelBlocks(cleanTranslated)
-                                                                        withContext(Dispatchers.Main) {
-                                                                            item.translatedText = cleanTranslated
-                                                                            item.translatedBlocks = transBlocks
-                                                                            item.isTranslating = false
-                                                                        }
-                                                                    } catch (e: CancellationException) {
-                                                                        throw e
-                                                                    } catch (e: Exception) {
-                                                                        withContext(Dispatchers.Main) {
-                                                                            item.isTranslating = false
-                                                                            toast(e.message ?: "Erro ao traduzir capítulo")
-                                                                        }
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Translate,
-                                            contentDescription = stringResource(ATMR.strings.manga_translate),
-                                            tint = if (isTranslated) MaterialTheme.colorScheme.primary else uiSubtextColor,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = if (isTranslated) "PT" else "ORIG",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isTranslated) MaterialTheme.colorScheme.primary else uiSubtextColor,
-                                        )
-                                    }
-                                }
+                                        }
+                                    },
+                                    onOpenInBrowser = resolvedChapterUrl?.let { url ->
+                                        { openInBrowser(url.toUri(), forceDefaultBrowser = false) }
+                                    },
+                                    onShare = resolvedChapterUrl?.let { url ->
+                                        { startActivity(url.toUri().toShareIntent(this@NovelReaderActivity, type = "text/plain")) }
+                                    },
+                                )
                             }
                             HorizontalDivider(
                                 thickness = 0.75.dp,
@@ -2393,6 +2363,14 @@ class NovelReaderActivity : ComponentActivity() {
                                         imageVector = Icons.Outlined.FormatListNumbered,
                                         contentDescription = stringResource(ATMR.strings.novel_jump_to_chapter_title),
                                         tint = if (allChapters.size > 1) uiIconTint else uiSubtextColor.copy(alpha = 0.35f),
+                                    )
+                                }
+
+                                IconButton(onClick = toggleTranslation) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Translate,
+                                        contentDescription = stringResource(ATMR.strings.manga_translate),
+                                        tint = if (isTranslated) MaterialTheme.colorScheme.primary else uiIconTint,
                                     )
                                 }
 
