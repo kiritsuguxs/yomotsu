@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEachIndexed
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import kotlinx.coroutines.delay
@@ -51,39 +50,86 @@ fun PreferenceScreen(
         state = state,
         contentPadding = contentPadding,
     ) {
-        items.fastForEachIndexed { i, preference ->
-            when (preference) {
+        var i = 0
+        while (i < items.size) {
+            when (val preference = items[i]) {
                 // Create Preference Group
                 is Preference.PreferenceGroup -> {
-                    if (!preference.enabled) return@fastForEachIndexed
-
-                    item {
-                        Column {
-                            PreferenceGroupHeader(title = preference.title)
+                    if (preference.enabled) {
+                        item {
+                            Column {
+                                PreferenceGroupHeader(title = preference.title)
+                            }
+                        }
+                        itemsIndexed(preference.preferenceItems) { index, item ->
+                            val top = if (index == 0) 20.dp else 4.dp
+                            val bottom = if (index == preference.preferenceItems.lastIndex) 20.dp else 4.dp
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
+                                        RoundedCornerShape(top, top, bottom, bottom),
+                                    ),
+                            ) {
+                                PreferenceItem(item = item, highlightKey = highlightKey)
+                            }
+                        }
+                        if (i < items.lastIndex) {
+                            item {
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
                         }
                     }
-                    itemsIndexed(preference.preferenceItems) { index, item ->
-                        val top = if (index == 0) 20.dp else 4.dp
-                        val bottom = if (index == preference.preferenceItems.lastIndex) 20.dp else 4.dp
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
-                                    RoundedCornerShape(top, top, bottom, bottom)),
-                        ) {
-                            PreferenceItem(item = item, highlightKey = highlightKey)
-                        }
-                    }
-                    item {
-                        if (i < items.lastIndex) Spacer(modifier = Modifier.height(12.dp))
-                    }
+                    i++
                 }
 
-                // Create Preference Item
-                is Preference.PreferenceItem<*, *> -> item {
-                    PreferenceItem(
-                        item = preference,
-                        highlightKey = highlightKey,
-                    )
+                // Custom preferences provide their own layout/cards
+                is Preference.PreferenceItem.CustomPreference -> {
+                    if (preference.enabled) {
+                        item {
+                            PreferenceItem(
+                                item = preference,
+                                highlightKey = highlightKey,
+                            )
+                        }
+                    }
+                    i++
+                }
+
+                // Group consecutive top-level PreferenceItems into the same rounded card style
+                is Preference.PreferenceItem<*, *> -> {
+                    val run = mutableListOf<Preference.PreferenceItem<*, *>>()
+                    while (
+                        i < items.size &&
+                        items[i] is Preference.PreferenceItem<*, *> &&
+                        items[i] !is Preference.PreferenceItem.CustomPreference
+                    ) {
+                        val candidate = items[i] as Preference.PreferenceItem<*, *>
+                        if (candidate.enabled) {
+                            run.add(candidate)
+                        }
+                        i++
+                    }
+                    if (run.isNotEmpty()) {
+                        itemsIndexed(run) { index, item ->
+                            val top = if (index == 0) 20.dp else 4.dp
+                            val bottom = if (index == run.lastIndex) 20.dp else 4.dp
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
+                                        RoundedCornerShape(top, top, bottom, bottom),
+                                    ),
+                            ) {
+                                PreferenceItem(item = item, highlightKey = highlightKey)
+                            }
+                        }
+                        if (i < items.size) {
+                            item {
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
