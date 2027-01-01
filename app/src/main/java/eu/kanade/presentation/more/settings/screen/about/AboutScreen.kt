@@ -2,14 +2,21 @@ package eu.kanade.presentation.more.settings.screen.about
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,92 +115,109 @@ object AboutScreen : Screen() {
                     )
                 }
 
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.version),
-                        subtitle = getVersionName(withBuildDate = true),
-                        onPreferenceClick = {
-                            val deviceInfo = CrashLogUtil(context).getDebugInfo()
-                            context.copyToClipboard("Debug information", deviceInfo)
-                        },
-                    )
+                val releasesUrl = if (BuildConfig.DEBUG) {
+                    "https://github.com/$GITHUB_REPO/releases"
+                } else {
+                    RELEASE_URL
                 }
-
-                if (updaterEnabled) {
-                    item {
+                val rows = buildList<@Composable () -> Unit> {
+                    add {
                         TextPreferenceWidget(
-                            title = stringResource(MR.strings.check_for_updates),
-                            subtitle = lastCheckSubtitle?.let {
-                                stringResource(ATMR.strings.update_check_last_checked, it)
-                            },
-                            widget = {
-                                AnimatedVisibility(visible = isCheckingUpdates) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
-                                        strokeWidth = 3.dp,
-                                    )
-                                }
-                            },
+                            title = stringResource(MR.strings.version),
+                            subtitle = getVersionName(withBuildDate = true),
                             onPreferenceClick = {
-                                if (!isCheckingUpdates) {
-                                    scope.launch {
-                                        isCheckingUpdates = true
-
-                                        checkVersion(
-                                            context = context,
-                                            onAvailableUpdate = { result ->
-                                                val updateScreen = NewUpdateScreen(
-                                                    versionName = result.release.version,
-                                                    changelogInfo = result.release.info,
-                                                    releaseLink = result.release.releaseLink,
-                                                    downloadLink = result.release.downloadLink,
-                                                )
-                                                navigator.push(updateScreen)
-                                            },
-                                            onFinish = {
-                                                isCheckingUpdates = false
-                                            },
+                                val deviceInfo = CrashLogUtil(context).getDebugInfo()
+                                context.copyToClipboard("Debug information", deviceInfo)
+                            },
+                        )
+                    }
+                    if (updaterEnabled) {
+                        add {
+                            TextPreferenceWidget(
+                                title = stringResource(MR.strings.check_for_updates),
+                                subtitle = lastCheckSubtitle?.let {
+                                    stringResource(ATMR.strings.update_check_last_checked, it)
+                                },
+                                widget = {
+                                    AnimatedVisibility(visible = isCheckingUpdates) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            strokeWidth = 3.dp,
                                         )
                                     }
-                                }
+                                },
+                                onPreferenceClick = {
+                                    if (!isCheckingUpdates) {
+                                        scope.launch {
+                                            isCheckingUpdates = true
+
+                                            checkVersion(
+                                                context = context,
+                                                onAvailableUpdate = { result ->
+                                                    val updateScreen = NewUpdateScreen(
+                                                        versionName = result.release.version,
+                                                        changelogInfo = result.release.info,
+                                                        releaseLink = result.release.releaseLink,
+                                                        downloadLink = result.release.downloadLink,
+                                                    )
+                                                    navigator.push(updateScreen)
+                                                },
+                                                onFinish = {
+                                                    isCheckingUpdates = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    add {
+                        TextPreferenceWidget(
+                            title = if (BuildConfig.DEBUG) {
+                                stringResource(ATMR.strings.update_check_open_releases)
+                            } else {
+                                stringResource(MR.strings.whats_new)
+                            },
+                            onPreferenceClick = { uriHandler.openUri(releasesUrl) },
+                        )
+                    }
+                    add {
+                        TextPreferenceWidget(
+                            title = stringResource(MR.strings.licenses),
+                            onPreferenceClick = { navigator.push(OpenSourceLicensesScreen()) },
+                        )
+                    }
+                    add {
+                        TextPreferenceWidget(
+                            title = stringResource(MR.strings.privacy_policy),
+                            onPreferenceClick = {
+                                uriHandler.openUri("https://kiritsuguxs.github.io/yomotsu/privacy.html")
                             },
                         )
                     }
                 }
 
                 item {
-                    val releasesUrl = if (BuildConfig.DEBUG) {
-                        "https://github.com/$GITHUB_REPO/releases"
-                    } else {
-                        RELEASE_URL
+                    val cardColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .055f)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        rows.forEachIndexed { index, rowContent ->
+                            val top = if (index == 0) 20.dp else 4.dp
+                            val bottom = if (index == rows.lastIndex) 20.dp else 4.dp
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 1.dp)
+                                    .background(cardColor, RoundedCornerShape(top, top, bottom, bottom)),
+                            ) {
+                                rowContent()
+                            }
+                        }
                     }
-                    TextPreferenceWidget(
-                        title = if (BuildConfig.DEBUG) {
-                            stringResource(ATMR.strings.update_check_open_releases)
-                        } else {
-                            stringResource(MR.strings.whats_new)
-                        },
-                        onPreferenceClick = { uriHandler.openUri(releasesUrl) },
-                    )
                 }
 
                 item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.licenses),
-                        onPreferenceClick = { navigator.push(OpenSourceLicensesScreen()) },
-                    )
-                }
-
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.privacy_policy),
-                        onPreferenceClick = {
-                            uriHandler.openUri("https://kiritsuguxs.github.io/yomotsu/privacy.html")
-                        },
-                    )
-                }
-
-                item {
+                    Spacer(modifier = Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
