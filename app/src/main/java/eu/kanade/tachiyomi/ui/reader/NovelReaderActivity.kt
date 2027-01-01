@@ -46,7 +46,8 @@ import androidx.compose.runtime.DisposableEffect
 import eu.kanade.tachiyomi.util.system.toast
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material.icons.outlined.Translate
@@ -473,9 +474,9 @@ class NovelReaderActivity : ComponentActivity() {
                         if (name == "DARK") ReaderTheme.AMOLED
                         else runCatching { ReaderTheme.valueOf(name) }.getOrNull()
                     } ?: run {
-                        val oldIdx = prefs.getInt("theme_index", 0)
+                        val oldIdx = prefs.getInt("theme_index", ReaderTheme.AMOLED.ordinal)
                         if (oldIdx >= 3) ReaderTheme.AMOLED
-                        else ReaderTheme.entries.getOrElse(oldIdx) { ReaderTheme.DEFAULT }
+                        else ReaderTheme.entries.getOrElse(oldIdx) { ReaderTheme.AMOLED }
                     },
                 )
             }
@@ -2029,15 +2030,6 @@ class NovelReaderActivity : ComponentActivity() {
                                     modifier = Modifier.padding(end = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
-                                    // Font / Theme Settings Button
-                                    IconButton(onClick = { showSettingsDialog = true }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.FormatSize,
-                                            contentDescription = stringResource(ATMR.strings.novel_customize_reading),
-                                            tint = uiIconTint,
-                                        )
-                                    }
-
                                     // Compact Translation Toggle Pill
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -2378,7 +2370,7 @@ class NovelReaderActivity : ComponentActivity() {
                             }
                         }
 
-                        // Row 2: Floating TTS Glass Pill
+                        // Row 2: Unified Floating Icon Bar (matches Manga ReaderBottomBar)
                         Surface(
                             shape = RoundedCornerShape(28.dp),
                             color = uiSurfaceColor,
@@ -2389,48 +2381,46 @@ class NovelReaderActivity : ComponentActivity() {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.SpaceEvenly,
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(uiSubtextColor.copy(alpha = 0.12f))
-                                        .clickable { showAudioDialog = true }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                IconButton(
+                                    onClick = { showJumpChapterDialog = true },
+                                    enabled = allChapters.size > 1,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Settings,
-                                        contentDescription = stringResource(ATMR.strings.novel_tts_title),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "${stringResource(selectedVoice.title).substringBefore(" ")} • ${speechSpeed}x",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = uiTextColor,
+                                        imageVector = Icons.Outlined.FormatListNumbered,
+                                        contentDescription = stringResource(ATMR.strings.novel_jump_to_chapter_title),
+                                        tint = if (allChapters.size > 1) uiIconTint else uiSubtextColor.copy(alpha = 0.35f),
                                     )
                                 }
 
-                                Button(
-                                    onClick = { toggleTtsPlayback() },
-                                    shape = RoundedCornerShape(50),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                ) {
+                                IconButton(onClick = { showAudioDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.RecordVoiceOver,
+                                        contentDescription = stringResource(ATMR.strings.novel_tts_title),
+                                        tint = uiIconTint,
+                                    )
+                                }
+
+                                IconButton(onClick = { toggleTtsPlayback() }) {
                                     Icon(
                                         imageVector = if (isTtsPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                        contentDescription = if (isTtsPlaying) stringResource(ATMR.strings.novel_tts_pause) else stringResource(ATMR.strings.novel_tts_listen),
-                                        modifier = Modifier.size(18.dp),
+                                        contentDescription = if (isTtsPlaying) {
+                                            stringResource(ATMR.strings.novel_tts_pause)
+                                        } else {
+                                            stringResource(ATMR.strings.novel_tts_listen)
+                                        },
+                                        tint = if (isTtsPlaying) MaterialTheme.colorScheme.primary else uiIconTint,
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isTtsPlaying) stringResource(ATMR.strings.novel_tts_pause_short) else stringResource(ATMR.strings.novel_tts_listen_short),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
+                                }
+
+                                IconButton(onClick = { showSettingsDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = stringResource(MR.strings.action_settings),
+                                        tint = uiIconTint,
                                     )
                                 }
                             }
