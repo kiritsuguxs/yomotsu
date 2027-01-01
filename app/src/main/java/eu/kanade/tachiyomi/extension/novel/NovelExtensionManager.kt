@@ -15,7 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
+import mihon.data.extension.model.NetworkNovelCatalog
+import mihon.data.extension.service.NovelCatalogParser
 import mihon.domain.extension.repository.ExtensionStoreRepository
 import tachiyomi.core.common.util.system.logcat
 import uy.kohesive.injekt.Injekt
@@ -28,9 +31,11 @@ class NovelExtensionManager(
     private val network: NetworkHelper = Injekt.get(),
     private val extensionStoreRepository: ExtensionStoreRepository = Injekt.get(),
     private val json: Json = Injekt.get(),
+    private val protoBuf: ProtoBuf = Injekt.get(),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pluginsDir = File(app.filesDir, "novel_plugins").apply { mkdirs() }
+    private val catalogParser by lazy { NovelCatalogParser(json, protoBuf) }
 
     private val _installedExtensions = MutableStateFlow<List<NovelExtension.Installed>>(emptyList())
     val installedExtensions: StateFlow<List<NovelExtension.Installed>> = _installedExtensions.asStateFlow()
@@ -87,16 +92,19 @@ class NovelExtensionManager(
     }
 
     private fun isNewerVersion(available: String, installed: String): Boolean {
-        val aParts = available.split(".").mapNotNull { it.toIntOrNull() }
-        val iParts = installed.split(".").mapNotNull { it.toIntOrNull() }
-        val maxLen = maxOf(aParts.size, iParts.size)
-        for (i in 0 until maxLen) {
-            val a = aParts.getOrElse(i) { 0 }
-            val b = iParts.getOrElse(i) { 0 }
-            if (a > b) return true
-            if (a < b) return false
-        }
-        return false
+        return NovelCatalogParser.isNewerSemver(available, installed)
+    }
+
+    private fun NetworkNovelCatalog.Plugin.toNovelPlugin(): NovelPlugin {
+        return NovelPlugin(
+            id = id,
+            name = name,
+            site = site,
+            lang = lang,
+            version = version,
+            url = scriptUrl,
+            iconUrl = iconUrl.ifBlank { null },
+        )
     }
 
     fun refreshAvailablePlugins() {
@@ -105,17 +113,16 @@ class NovelExtensionManager(
             try {
                 installedExtensionsLoadJob.join()
                 val stores = extensionStoreRepository.getAll().filter {
-                    it.signingKey == "NOVEL_REPO" || it.badgeLabel.equals("Novel", ignoreCase = true) || it.indexUrl.contains("plugins", ignoreCase = true)
+                    NovelCatalogParser.isNovelExtensionStore(it)
                 }
                 val allPlugins = mutableListOf<NovelPlugin>()
                 var fetched = false
                 for (store in stores) {
                     try {
                         val response = network.client.newCall(GET(store.indexUrl)).awaitSuccess()
-                        val content = response.body.string()
-                        val plugins = json.decodeFromString<List<NovelPlugin>>(content)
+                        val parsed = response.body.source().use { catalogParser.parse(it) }
                         fetched = true
-                        allPlugins.addAll(plugins)
+                        allPlugins.addAll(parsed.plugins.map { it.toNovelPlugin() })
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -124,7 +131,14 @@ class NovelExtensionManager(
                 }
 
                 if (!fetched && stores.isNotEmpty()) return@launch
-                val availableMap = allPlugins.filter { it.id.isNotBlank() }.associateBy { it.id }
+                val availableMap = LinkedHashMap<String, NovelPlugin>()
+                for (plugin in allPlugins) {
+                    if (plugin.id.isBlank()) continue
+                    val existing = availableMap[plugin.id]
+                    if (existing == null || isNewerVersion(plugin.version, existing.version)) {
+                        availableMap[plugin.id] = plugin
+                    }
+                }
                 availablePluginsMap = availableMap
                 val updatedInstalled = _installedExtensions.value.map { inst ->
                     val avail = availableMap[inst.plugin.id]

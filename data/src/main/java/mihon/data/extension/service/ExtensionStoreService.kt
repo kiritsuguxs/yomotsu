@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.okio.decodeFromBufferedSource
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
+import mihon.data.extension.model.BaseNetworkExtensionStore
 import mihon.data.extension.model.NetworkAniyomiExtensionStore
 import mihon.data.extension.model.NetworkExtensionStore
 import mihon.data.extension.model.NetworkLegacyExtension
@@ -26,14 +27,18 @@ class ExtensionStoreService(
     private val json: Json,
     private val protoBuf: ProtoBuf,
 ) {
+    private val novelCatalogParser = NovelCatalogParser(json, protoBuf)
+
     suspend fun fetch(indexUrl: String): Result<ExtensionStore> {
         val candidates = buildList {
             add(indexUrl)
             val trimmed = indexUrl.trim().trimEnd('/')
-            if (!indexUrl.endsWith(".json", ignoreCase = true) && !indexUrl.endsWith(".pb", ignoreCase = true)) {
+            val pathPart = trimmed.substringBefore('?').substringBefore('#')
+            if (!pathPart.endsWith(".json", ignoreCase = true) && !pathPart.endsWith(".pb", ignoreCase = true)) {
                 add("$trimmed/plugins.min.json")
                 add("$trimmed/index.min.json")
                 add("$trimmed/anime_index.min.json")
+                add("$trimmed/index.pb")
                 add("$trimmed/repo.json")
             }
         }
@@ -57,6 +62,7 @@ class ExtensionStoreService(
                         val peekedSource = source.peek()
                         val sample = peekedSource.readUtf8(minOf(peekedSource.buffer.size, 1024L))
                         if (updatedIndexUrl.contains("plugins", ignoreCase = true) || sample.contains("\"site\"") || sample.contains(".js\"")) {
+                            novelCatalogParser.parse(source.peek())
                             return@run NetworkExtensionStore(
                                 name = "LNReader Plugins",
                                 badgeLabel = "Novel",
@@ -94,7 +100,7 @@ class ExtensionStoreService(
                     } catch (_: IllegalArgumentException) {
                         json.decodeFromBufferedSource<NetworkExtensionStore>(source)
                     }
-                    else -> decodeProtoStore(source.readByteArray())
+                    else -> decodeProtoStore(source.readByteArray(), updatedIndexUrl)
                 }
 
                 if (networkStore is NetworkLegacyExtensionRepo && networkStore.indexV2 != null) {
@@ -115,7 +121,7 @@ class ExtensionStoreService(
     }
 
     suspend fun getExtensions(store: ExtensionStore): Result<List<Extension.Available>> {
-        if (store.signingKey == "NOVEL_REPO" || store.badgeLabel.equals("Novel", ignoreCase = true) || store.indexUrl.contains("plugins", ignoreCase = true)) {
+        if (NovelCatalogParser.isNovelExtensionStore(store)) {
             return Result.success(emptyList())
         }
         return try {
@@ -143,7 +149,7 @@ class ExtensionStoreService(
                     when (source.peek().readByte()) {
                         // "{..."
                         0x7B.toByte() -> json.decodeFromBufferedSource<NetworkExtensionStore>(source)
-                        else -> decodeProtoStore(source.readByteArray())
+                        else -> decodeProtoStore(source.readByteArray(), store.indexUrl) as NetworkExtensionStore
                     }
                         .extensionList
                         ?.toAvailableExtensions(store)
@@ -165,7 +171,15 @@ class ExtensionStoreService(
         }
     }
 
-    private fun decodeProtoStore(bytes: ByteArray): NetworkExtensionStore {
+    private fun decodeProtoStore(bytes: ByteArray, hintUrl: String = ""): BaseNetworkExtensionStore {
+        if (hintUrl.contains("novel", ignoreCase = true) || hintUrl.contains("lnreader", ignoreCase = true)) {
+            novelCatalogParser.tryParseNovelProtobufStore(bytes)?.let { return it.getOrThrow() }
+        }
+        val novelResult = novelCatalogParser.tryParseNovelProtobufStore(bytes)
+        if (novelResult != null) {
+            return novelResult.getOrThrow()
+        }
+
         val mihonResult = runCatching {
             protoBuf.decodeFromByteArray<NetworkExtensionStore>(bytes)
         }
