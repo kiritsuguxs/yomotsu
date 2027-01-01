@@ -32,9 +32,9 @@ class AnimeDownloaderTrackFilterTest {
 
     @Test
     fun `keeps reachable and non-http tracks while dropping failing ones`() = runTest {
-        val observedRanges = mutableListOf<String?>()
+        val observedRanges = java.util.concurrent.CopyOnWriteArrayList<String?>()
         val client = testClient { request ->
-            observedRanges += request.header("Range")
+            observedRanges.add(request.header("Range"))
             when (request.url.encodedPath) {
                 "/ok.vtt" -> response(request, 206)
                 "/missing.vtt" -> response(request, 404)
