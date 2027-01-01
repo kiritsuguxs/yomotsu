@@ -25,6 +25,7 @@ import eu.kanade.presentation.theme.colorscheme.MonetColorScheme
 import eu.kanade.presentation.theme.colorscheme.MonochromeColorScheme
 import eu.kanade.presentation.theme.colorscheme.NordColorScheme
 import eu.kanade.presentation.theme.colorscheme.StrawberryColorScheme
+import eu.kanade.presentation.theme.colorscheme.TachiyomiColorScheme
 import eu.kanade.presentation.theme.colorscheme.TakoColorScheme
 import eu.kanade.presentation.theme.colorscheme.TealTurqoiseColorScheme
 import eu.kanade.presentation.theme.colorscheme.TidalWaveColorScheme
@@ -187,7 +188,7 @@ private val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(
     AppTheme.TWILIGHT to TwilightColorScheme,
     AppTheme.ORCHID to OrchidColorScheme,
     AppTheme.AUTUMN to AutumnColorScheme,
-    AppTheme.PURPLE to PurpleColorScheme,
+    AppTheme.PURPLE to TachiyomiColorScheme,
     AppTheme.AURORA to AuroraColorScheme,
     AppTheme.SUNSET to SunsetColorScheme,
 )

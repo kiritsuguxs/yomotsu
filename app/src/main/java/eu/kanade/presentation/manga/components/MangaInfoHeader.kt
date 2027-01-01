@@ -20,7 +20,6 @@ import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +85,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -145,26 +143,6 @@ fun MangaInfoBox(
     var panoramaCover by remember { mutableStateOf(uiPreferences.panoramaCover.get()) }
 
     Box(modifier = modifier.clipToBounds()) {
-        if (panoramaCover) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                MangaAndSourceTitlesPanorama(
-                    isTabletUi = isTabletUi,
-                    appBarPadding = appBarPadding,
-                    manga = manga,
-                    sourceName = sourceName,
-                    isStubSource = isStubSource,
-                    scrollOffset = scrollOffset,
-                    onCoverClick = onCoverClick,
-                    onCoverLongClick = {
-                        panoramaCover = false
-                        uiPreferences.panoramaCover.set(false)
-                    },
-                    doSearch = doSearch,
-                )
-            }
-            return@Box
-        }
-
         // Backdrop
         val backdropGradientColors = listOf(
             Color.Transparent,
@@ -187,13 +165,13 @@ fun MangaInfoBox(
                     )
                 }
                 .graphicsLayer { translationY = scrollOffset() * .24f }
-                .blur(10.dp)
-                .alpha(0.34f),
+                .blur(if (panoramaCover) 16.dp else 10.dp)
+                .alpha(if (panoramaCover) 0.52f else 0.34f),
         )
 
         // Manga & source info
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            if (!isTabletUi) {
+            if (!isTabletUi && !panoramaCover) {
                 MangaAndSourceTitlesSmall(
                     appBarPadding = appBarPadding,
                     manga = manga,
@@ -201,8 +179,8 @@ fun MangaInfoBox(
                     isStubSource = isStubSource,
                     onCoverClick = onCoverClick,
                     onCoverLongClick = {
-                        panoramaCover = true
-                        uiPreferences.panoramaCover.set(true)
+                        panoramaCover = !panoramaCover
+                        uiPreferences.panoramaCover.set(panoramaCover)
                     },
                     doSearch = doSearch,
                 )
@@ -212,10 +190,11 @@ fun MangaInfoBox(
                     manga = manga,
                     sourceName = sourceName,
                     isStubSource = isStubSource,
+                    isPanorama = panoramaCover,
                     onCoverClick = onCoverClick,
                     onCoverLongClick = {
-                        panoramaCover = true
-                        uiPreferences.panoramaCover.set(true)
+                        panoramaCover = !panoramaCover
+                        uiPreferences.panoramaCover.set(panoramaCover)
                     },
                     doSearch = doSearch,
                 )
@@ -432,85 +411,12 @@ fun ExpandableMangaDescription(
 }
 
 @Composable
-private fun MangaAndSourceTitlesPanorama(
-    isTabletUi: Boolean,
-    appBarPadding: Dp,
-    manga: Manga,
-    sourceName: String,
-    isStubSource: Boolean,
-    scrollOffset: () -> Int,
-    onCoverClick: () -> Unit,
-    onCoverLongClick: (() -> Unit)? = null,
-    doSearch: (query: String, global: Boolean) -> Unit,
-) {
-    val context = LocalContext.current
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val bannerHeight = appBarPadding + if (isTabletUi) 260.dp else 236.dp
-    val titleTopPadding = appBarPadding + if (isTabletUi) 176.dp else 156.dp
-    val coverRequest = remember(context, manga.id, manga.thumbnailUrl, manga.coverLastModified) {
-        ImageRequest.Builder(context)
-            .data(manga)
-            .crossfade(true)
-            .build()
-    }
-    val scrimBrush = remember(backgroundColor) {
-        Brush.verticalGradient(
-            0f to backgroundColor.copy(alpha = 0.52f),
-            0.30f to Color.Transparent,
-            0.55f to backgroundColor.copy(alpha = 0.28f),
-            0.82f to backgroundColor.copy(alpha = 0.88f),
-            1f to backgroundColor,
-        )
-    }
-
-    Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
-        AsyncImage(
-            model = coverRequest,
-            contentDescription = stringResource(MR.strings.manga_cover),
-            alignment = Alignment.TopCenter,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(bannerHeight)
-                .graphicsLayer { translationY = scrollOffset() * 0.28f },
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(bannerHeight)
-                .background(brush = scrimBrush)
-                .combinedClickable(
-                    role = Role.Button,
-                    onClick = onCoverClick,
-                    onLongClick = onCoverLongClick,
-                ),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = titleTopPadding, end = 16.dp, bottom = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            MangaContentInfo(
-                title = manga.title,
-                author = manga.author,
-                artist = manga.artist,
-                status = manga.status,
-                sourceName = sourceName,
-                isStubSource = isStubSource,
-                doSearch = doSearch,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
-}
-
-@Composable
 private fun MangaAndSourceTitlesLarge(
     appBarPadding: Dp,
     manga: Manga,
     sourceName: String,
     isStubSource: Boolean,
+    isPanorama: Boolean = false,
     onCoverClick: () -> Unit,
     onCoverLongClick: (() -> Unit)? = null,
     doSearch: (query: String, global: Boolean) -> Unit,
@@ -521,13 +427,12 @@ private fun MangaAndSourceTitlesLarge(
             .padding(start = 16.dp, top = appBarPadding + 16.dp, end = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MangaCover.Book(
-            modifier = Modifier
-                .fillMaxWidth(0.65f)
-                .coverMotion(manga.id),
+        val coverType = if (isPanorama) MangaCover.Panorama else MangaCover.Book
+        coverType(
+            modifier = Modifier.fillMaxWidth(if (isPanorama) 0.96f else 0.65f).coverMotion(manga.id),
             data = manga,
             contentDescription = stringResource(MR.strings.manga_cover),
-            shape = MaterialTheme.shapes.extraSmall,
+            shape = if (isPanorama) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraSmall,
             onClick = onCoverClick,
             onLongClick = onCoverLongClick,
         )

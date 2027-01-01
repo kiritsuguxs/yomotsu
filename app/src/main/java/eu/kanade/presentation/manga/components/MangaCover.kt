@@ -9,7 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -61,8 +60,8 @@ enum class MangaCover(val ratio: Float) {
                 .clip(shape)
                 .then(if (loading) skeleton() else Modifier)
                 .then(clickModifier),
-            alignment = if (this == Panorama) Alignment.TopCenter else Alignment.Center,
-            contentScale = ContentScale.Crop,
+            // Preserve the full jacket in the legacy 16:9 frame, including both title bands.
+            contentScale = if (this == Panorama) ContentScale.FillBounds else ContentScale.Crop,
         )
     }
 }
