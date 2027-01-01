@@ -46,7 +46,6 @@ import androidx.compose.runtime.DisposableEffect
 import eu.kanade.tachiyomi.util.system.toast
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.FormatListNumbered
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
@@ -2070,6 +2069,11 @@ class NovelReaderActivity : ComponentActivity() {
                             MaterialTheme(
                                 colorScheme = MaterialTheme.colorScheme.copy(
                                     surface = uiBgColor,
+                                    surfaceContainerLowest = uiSurfaceColor,
+                                    surfaceContainerLow = uiSurfaceColor,
+                                    surfaceContainer = uiSurfaceColor,
+                                    surfaceContainerHigh = uiSurfaceColor,
+                                    surfaceContainerHighest = uiSurfaceColor,
                                     onSurface = uiTextColor,
                                     onSurfaceVariant = uiSubtextColor,
                                 ),
@@ -2355,17 +2359,6 @@ class NovelReaderActivity : ComponentActivity() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                             ) {
-                                IconButton(
-                                    onClick = { showJumpChapterDialog = true },
-                                    enabled = allChapters.size > 1,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.FormatListNumbered,
-                                        contentDescription = stringResource(ATMR.strings.novel_jump_to_chapter_title),
-                                        tint = if (allChapters.size > 1) uiIconTint else uiSubtextColor.copy(alpha = 0.35f),
-                                    )
-                                }
-
                                 IconButton(onClick = toggleTranslation) {
                                     Icon(
                                         imageVector = Icons.Outlined.Translate,
