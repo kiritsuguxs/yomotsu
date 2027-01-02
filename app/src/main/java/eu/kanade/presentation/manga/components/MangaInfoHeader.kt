@@ -712,7 +712,6 @@ private fun MangaSummary(
         animationSpec = tween(250),
         label = "summary",
     )
-    val glass = LocalGlassEnabled.current
     val colors = MaterialTheme.colorScheme
     val bg = colors.background
     val fadeColors = remember(bg) { listOf(Color.Transparent, bg) }
@@ -756,29 +755,18 @@ private fun MangaSummary(
             },
             {
                 Box(
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val pillShape = RoundedCornerShape(50)
                     val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_caret_down)
-                    Box(
-                        modifier = Modifier
-                            .size(width = 40.dp, height = 20.dp)
-                            .background(
-                                color = colors.onSurface.copy(alpha = if (glass) 0.10f else 0.08f),
-                                shape = pillShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = rememberAnimatedVectorPainter(image, !expanded),
-                            contentDescription = stringResource(
-                                if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
-                            ),
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Icon(
+                        painter = rememberAnimatedVectorPainter(image, !expanded),
+                        contentDescription = stringResource(
+                            if (expanded) MR.strings.manga_info_collapse else MR.strings.manga_info_expand,
+                        ),
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             },
         ),
