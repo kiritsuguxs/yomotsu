@@ -101,7 +101,13 @@ object TranslationQueueScreen : Screen() {
 
         val uploadedKeys = remember(telegramHistory) {
             telegramHistory
-                .filter { it.status.contains("enviado", ignoreCase = true) || it.status.contains("sent", ignoreCase = true) || it.status.equals("OK", ignoreCase = true) }
+                .filter {
+                    it.status.equals("COMPLETED", ignoreCase = true) ||
+                        it.status.equals("VERIFIED", ignoreCase = true) ||
+                        it.status.contains("enviado", ignoreCase = true) ||
+                        it.status.contains("sent", ignoreCase = true) ||
+                        it.status.equals("OK", ignoreCase = true)
+                }
                 .mapTo(mutableSetOf()) { "${it.title.trim().lowercase()}|${it.chapterName.trim().lowercase()}" }
         }
 

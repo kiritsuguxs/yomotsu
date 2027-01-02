@@ -149,6 +149,8 @@ fun MangaInfoBox(
             MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
             MaterialTheme.colorScheme.background,
         )
+        val blurBackdrop = tachiyomi.presentation.core.components.material.LocalGlassEnabled.current &&
+            Build.VERSION.SDK_INT >= 31
         AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
@@ -165,8 +167,15 @@ fun MangaInfoBox(
                     )
                 }
                 .graphicsLayer { translationY = scrollOffset() * .24f }
-                .blur(if (panoramaCover) 16.dp else 10.dp)
-                .alpha(if (panoramaCover) 0.52f else 0.34f),
+                .then(if (blurBackdrop) Modifier.blur(if (panoramaCover) 16.dp else 10.dp) else Modifier)
+                .alpha(
+                    when {
+                        blurBackdrop && panoramaCover -> 0.52f
+                        blurBackdrop -> 0.34f
+                        panoramaCover -> 0.22f
+                        else -> 0.16f
+                    },
+                ),
         )
 
         // Manga & source info
@@ -232,7 +241,11 @@ fun MangaActionRow(
 
     Box(modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
         // A single blurred cover for the whole row. Keep the gaps and labels sharp.
-        if (LocalGlassEnabled.current && cover != null && Build.VERSION.SDK_INT >= 31) {
+        if (tachiyomi.presentation.core.components.material.LocalGlassMode.current ==
+            tachiyomi.presentation.core.components.material.GlassMode.FULL &&
+            cover != null &&
+            Build.VERSION.SDK_INT >= 31
+        ) {
             val count = if (onWebViewClicked == null) 3 else 4
             AsyncImage(
                 model = cover,

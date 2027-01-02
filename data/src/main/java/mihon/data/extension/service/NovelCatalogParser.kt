@@ -27,17 +27,17 @@ class NovelCatalogParser(
     )
 
     fun parse(source: BufferedSource): ParsedCatalog {
-        val boundedRaw = readBounded(source, MAX_COMPRESSED_BYTES)
+        val boundedRaw = readBounded(source, MAX_UNCOMPRESSED_BYTES)
         if (boundedRaw.isEmpty()) {
             throw IOException("Catalog response is empty")
         }
 
         val payload = if (isGzipMagic(boundedRaw)) {
+            if (boundedRaw.size > MAX_COMPRESSED_BYTES) {
+                throw IOException("Compressed catalog payload exceeds size limit")
+            }
             decompressBoundedGzip(boundedRaw, MAX_UNCOMPRESSED_BYTES)
         } else {
-            if (boundedRaw.size > MAX_UNCOMPRESSED_BYTES) {
-                throw IOException("Catalog payload exceeds size limit")
-            }
             boundedRaw
         }
 
@@ -105,9 +105,7 @@ class NovelCatalogParser(
         // whereas Mihon/Aniyomi ExtensionStore stores Contact message at field 4 and never uses schema semver.
         val version = decoded.schemaVersion.trim()
         val hasSemver = SEMVER_REGEX.matches(version)
-        val looksLikeNovel = hasSemver ||
-            (decoded.plugins.isNotEmpty() && decoded.plugins.all { it.id.isNotBlank() && it.scriptUrl.isNotBlank() })
-        if (!looksLikeNovel) return null
+        if (!hasSemver) return null
 
         return runCatching {
             validateSchema(decoded)
@@ -226,7 +224,6 @@ class NovelCatalogParser(
         fun isNovelExtensionStore(store: ExtensionStore): Boolean {
             return store.signingKey == "NOVEL_REPO" ||
                 store.badgeLabel.equals("Novel", ignoreCase = true) ||
-                store.name.contains("Novel", ignoreCase = true) ||
                 store.indexUrl.contains("plugins", ignoreCase = true) ||
                 store.indexUrl.contains("novel-extensoes", ignoreCase = true)
         }

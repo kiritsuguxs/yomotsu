@@ -296,7 +296,12 @@ class OcrModelManager(private val context: Context) {
 
     fun pauseOrCancel(packId: String) {
         activeJobs[packId]?.cancel()
-        activeConnections[packId]?.disconnect()
+        val conn = activeConnections.remove(packId)
+        if (conn != null) {
+            scope.launch {
+                runCatching { conn.disconnect() }
+            }
+        }
         refreshStatus()
     }
 
@@ -309,21 +314,12 @@ class OcrModelManager(private val context: Context) {
         if (!discardingPacks.add(packId)) return
         val dir = File(appContext.filesDir, spec.relativeDir)
         val runningJob = activeJobs[packId]
-        activeConnections.remove(packId)?.disconnect()
-        if (runningJob == null) {
-            try {
-                deletePackDirectoryFiles(dir, spec)
-                refreshStatus()
-                _modelPackChanges.update { it + 1 }
-            } finally {
-                discardingPacks.remove(packId)
-            }
-            return
-        }
+        val conn = activeConnections.remove(packId)
         scope.launch {
             try {
-                runningJob.cancelAndJoin()
-                activeConnections.remove(packId)?.disconnect()
+                runCatching { conn?.disconnect() }
+                runningJob?.cancelAndJoin()
+                runCatching { activeConnections.remove(packId)?.disconnect() }
                 deletePackDirectoryFiles(dir, spec)
             } finally {
                 discardingPacks.remove(packId)

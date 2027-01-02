@@ -520,11 +520,16 @@ object SettingsTranslationScreen : SearchableSettings {
         onOpenQueue: () -> Unit,
     ): Preference.PreferenceGroup {
         val liveIds = translationQueue.mapTo(mutableSetOf()) { it.chapter.id }
+        val persistedById = persistedQueue.associateBy { it.chapterId }
         val activeLive = translationQueue.count {
-            it.status == Translation.State.QUEUE || it.status == Translation.State.TRANSLATING
+            it.status == Translation.State.NOT_TRANSLATED ||
+                it.status == Translation.State.QUEUE ||
+                it.status == Translation.State.TRANSLATING
         }
         val completedLive = translationQueue.count { it.status == Translation.State.TRANSLATED }
-        val failedLive = translationQueue.count { it.status == Translation.State.ERROR }
+        val failedLive = translationQueue.count {
+            it.status == Translation.State.ERROR || persistedById[it.chapter.id]?.cbzExportFailed == true
+        }
         val extraPersisted = persistedQueue.filter { it.chapterId !in liveIds }
         val activePersisted = extraPersisted.count {
             it.state != eu.kanade.translation.PersistedTranslationState.COMPLETED &&
@@ -536,7 +541,7 @@ object SettingsTranslationScreen : SearchableSettings {
         }
         val failedPersisted = extraPersisted.count {
             it.state == eu.kanade.translation.PersistedTranslationState.FAILED || it.cbzExportFailed
-        } + persistedQueue.count { it.chapterId in liveIds && it.cbzExportFailed }
+        }
         return Preference.PreferenceGroup(
             title = stringResource(ATMR.strings.pref_group_advanced),
             preferenceItems = persistentListOf(

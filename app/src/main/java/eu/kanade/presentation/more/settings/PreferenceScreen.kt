@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
@@ -56,27 +57,32 @@ fun PreferenceScreen(
                 // Create Preference Group
                 is Preference.PreferenceGroup -> {
                     if (preference.enabled) {
-                        item {
-                            Column {
-                                PreferenceGroupHeader(title = preference.title)
-                            }
-                        }
-                        itemsIndexed(preference.preferenceItems) { index, item ->
-                            val top = if (index == 0) 20.dp else 4.dp
-                            val bottom = if (index == preference.preferenceItems.lastIndex) 20.dp else 4.dp
-                            Column(
-                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
-                                    .background(
-                                        MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
-                                        RoundedCornerShape(top, top, bottom, bottom),
-                                    ),
-                            ) {
-                                PreferenceItem(item = item, highlightKey = highlightKey)
-                            }
-                        }
-                        if (i < items.lastIndex) {
+                        val visibleItems = preference.preferenceItems.filter { it.enabled }
+                        if (visibleItems.isNotEmpty()) {
                             item {
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Column {
+                                    PreferenceGroupHeader(title = preference.title)
+                                }
+                            }
+                            itemsIndexed(visibleItems) { index, item ->
+                                val top = if (index == 0) 20.dp else 4.dp
+                                val bottom = if (index == visibleItems.lastIndex) 20.dp else 4.dp
+                                val shape = RoundedCornerShape(top, top, bottom, bottom)
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                                        .clip(shape)
+                                        .background(
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
+                                            shape,
+                                        ),
+                                ) {
+                                    PreferenceItem(item = item, highlightKey = highlightKey)
+                                }
+                            }
+                            if (i < items.lastIndex) {
+                                item {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
                             }
                         }
                     }
@@ -114,11 +120,13 @@ fun PreferenceScreen(
                         itemsIndexed(run) { index, item ->
                             val top = if (index == 0) 20.dp else 4.dp
                             val bottom = if (index == run.lastIndex) 20.dp else 4.dp
+                            val shape = RoundedCornerShape(top, top, bottom, bottom)
                             Column(
                                 Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp)
+                                    .clip(shape)
                                     .background(
                                         MaterialTheme.colorScheme.onSurface.copy(alpha = .055f),
-                                        RoundedCornerShape(top, top, bottom, bottom),
+                                        shape,
                                     ),
                             ) {
                                 PreferenceItem(item = item, highlightKey = highlightKey)
@@ -137,15 +145,42 @@ fun PreferenceScreen(
 }
 
 private fun List<Preference>.findHighlightedIndex(highlightKey: String): Int {
-    return flatMap {
-        if (it is Preference.PreferenceGroup) {
-            buildList<String?> {
-                add(null) // Header
-                addAll(it.preferenceItems.map { groupItem -> groupItem.title })
-                add(null) // Spacer
+    val emitted = mutableListOf<String?>()
+    var i = 0
+    while (i < size) {
+        when (val preference = this[i]) {
+            is Preference.PreferenceGroup -> {
+                if (preference.enabled) {
+                    val visibleItems = preference.preferenceItems.filter { it.enabled }
+                    if (visibleItems.isNotEmpty()) {
+                        emitted.add(null) // Header
+                        visibleItems.forEach { emitted.add(it.title) }
+                        if (i < lastIndex) emitted.add(null) // Spacer
+                    }
+                }
+                i++
             }
-        } else {
-            listOf(it.title)
+            is Preference.PreferenceItem.CustomPreference -> {
+                if (preference.enabled) emitted.add(preference.title)
+                i++
+            }
+            is Preference.PreferenceItem<*, *> -> {
+                val run = mutableListOf<Preference.PreferenceItem<*, *>>()
+                while (
+                    i < size &&
+                    this[i] is Preference.PreferenceItem<*, *> &&
+                    this[i] !is Preference.PreferenceItem.CustomPreference
+                ) {
+                    val candidate = this[i] as Preference.PreferenceItem<*, *>
+                    if (candidate.enabled) run.add(candidate)
+                    i++
+                }
+                if (run.isNotEmpty()) {
+                    run.forEach { emitted.add(it.title) }
+                    if (i < size) emitted.add(null) // Spacer
+                }
+            }
         }
-    }.indexOfFirst { it == highlightKey }
+    }
+    return emitted.indexOfFirst { it == highlightKey }
 }

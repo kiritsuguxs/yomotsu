@@ -359,7 +359,7 @@
     <string name="creating_backup_error">Cópia de segurança falhou</string>
     <string name="backup_in_progress">Cópia de segurança já em progresso</string>
     <string name="label_downloaded_only">Apenas transferidos</string>
-    <string name="information_webview_required">WebView é necessária para Mihon</string>
+    <string name="information_webview_required">A WebView é necessária para o Yomotsu</string>
     <string name="recent_manga_time">Cap. %1$s - %2$s</string>
     <string name="add_tracking">Adicionar à monitorização</string>
     <string name="manga_info_collapse">Menos</string>
@@ -912,13 +912,13 @@
     <string name="supportUsScreen.perks">Patrons tem acesso a canais exclusivos, com mais recursos por vir.</string>
     <string name="supportUsScreen.donationPlatform.patreon">Patreon (preferido)</string>
     <string name="supportUsScreen.donationPlatform.opencollective">OpenCollective</string>
-    <string name="supportUsScreen.currentlySupportedBy">Mihon atualmente conta com o apoio de %d+ patrons. Queremos agradecer cada um de vocês. Vamos fazer Mihon ainda melhor juntos.</string>
+    <string name="supportUsScreen.currentlySupportedBy">O Yomotsu é um projeto gratuito e de código aberto para todos. Obrigado pelo seu apoio!</string>
     <string name="supportUsScreen.contactForDetailsMessage">Para opções alternativas ou qualquer perguntas relacionadas, se junte ao nosso servidor no Discord.</string>
     <string name="supportUsScreen.contactPlatform">Discord</string>
     <string name="donationCampaign.title">Gosta da app?</string>
-    <string name="donationCampaign.paragraph1">Olá! Sou o programador principal por trás do Mihon, e gostaria de perguntar se consideraria apoiar o desenvolvimento financeiramente. Com apoio suficiente, poderei trabalhar integralmente no Mihon e focar em problemas pendentes tanto quanto em funcionalidades muito solicitadas.</string>
-    <string name="donationCampaign.paragraph2">Pode doar através do Patreon (preferencialmente) ou OpenCollective. Se tiver perguntas ou gostaria de apoiar a utilizar métodos alternativos, sinta-se livre para se aproximar através do servidor no Discord do Mihon.</string>
-    <string name="donationCampaign.paragraph3">Apesar disso, Mihon continuará a se mantido por mim e pelos voluntários e se manterá de código aberto.</string>
+    <string name="donationCampaign.paragraph1">Olá! Sou o programador principal por trás do Yomotsu e gostaria de perguntar se consideraria apoiar o seu desenvolvimento através de um donativo.</string>
+    <string name="donationCampaign.paragraph2">Pode apoiar o projeto acompanhando o desenvolvimento no GitHub. Obrigado a todos os que ajudam a melhorar o Yomotsu.</string>
+    <string name="donationCampaign.paragraph3">Apesar disso, o Yomotsu continuará a ser mantido e permanecerá gratuito e de código aberto.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Ignorar</string>
     <string name="pref_telegram_cloud">Nuvem Telegram</string>
@@ -1154,4 +1154,5 @@
     <string name="tracker_webview_placeholder_ranobedb">Cole o valor auth_session ou cabeçalho Cookie...</string>
     <string name="tracker_webview_token_or_cookie_label">Token ou cookie</string>
     <string name="tracker_webview_use_button">Usar token</string>
+    <string name="information_webview_crashed">O processo do WebView falhou</string>
 </resources>

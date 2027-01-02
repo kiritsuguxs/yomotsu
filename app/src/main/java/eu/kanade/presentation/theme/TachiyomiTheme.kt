@@ -50,10 +50,12 @@ fun TachiyomiTheme(
     content: @Composable () -> Unit,
 ) {
     val uiPreferences = Injekt.get<UiPreferences>()
+    val prefAppTheme by uiPreferences.appTheme.collectAsState()
+    val prefAmoled by uiPreferences.themeDarkAmoled.collectAsState()
     ProvideGlassMode(uiPreferences = uiPreferences) {
         BaseTachiyomiTheme(
-            appTheme = appTheme ?: uiPreferences.appTheme.get(),
-            isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get(),
+            appTheme = appTheme ?: prefAppTheme,
+            isAmoled = amoled ?: prefAmoled,
             content = content,
         )
     }
@@ -68,9 +70,11 @@ fun TachiyomiTheme(
     content: @Composable () -> Unit,
 ) {
     val uiPreferences = Injekt.get<UiPreferences>()
-    val themeCoverBased = uiPreferences.themeCoverBased.get()
+    val themeCoverBased by uiPreferences.themeCoverBased.collectAsState()
+    val prefAppTheme by uiPreferences.appTheme.collectAsState()
+    val prefAmoled by uiPreferences.themeDarkAmoled.collectAsState()
     val isDark = isSystemInDarkTheme()
-    val isAmoled = amoled ?: uiPreferences.themeDarkAmoled.get()
+    val isAmoled = amoled ?: prefAmoled
 
     ProvideGlassMode(uiPreferences = uiPreferences) {
         if (seedColor != null && themeCoverBased) {
@@ -88,7 +92,7 @@ fun TachiyomiTheme(
             )
         } else {
             BaseTachiyomiTheme(
-                appTheme = appTheme ?: uiPreferences.appTheme.get(),
+                appTheme = appTheme ?: prefAppTheme,
                 isAmoled = isAmoled,
                 content = content,
             )

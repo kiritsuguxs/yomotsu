@@ -52,13 +52,13 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
     )
 
     override fun indexToScore(index: Int): Double {
-        return if (index == 10) 0.0 else (10 - index).toDouble()
+        return if (index in 0..9) (10 - index).toDouble() else 0.0
     }
 
     override fun get10PointScore(track: DomainTrack): Double = track.score
 
     override fun displayScore(track: DomainTrack): String {
-        return if (track.score == 0.0) "-" else track.score.toInt().toString()
+        return if (track.score <= 0.0) "" else track.score.toInt().toString()
     }
 
     private fun getAuthHeaders(): Headers {
@@ -69,10 +69,19 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
             .build()
     }
 
+    private fun parseNotesAndTags(rawResponse: String): Pair<String, String> {
+        val cleanedText = rawResponse.trim().replace(Regex("\\}\\s*0+$"), "}")
+        val obj = runCatching {
+            Json.parseToJsonElement(cleanedText) as? kotlinx.serialization.json.JsonObject
+        }.getOrNull() ?: return "" to ""
+        val notes = (obj["notes"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" } ?: ""
+        val tags = (obj["tags"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.takeIf { it != "null" } ?: ""
+        return notes to tags
+    }
+
     private suspend fun getNovelId(seriesUrl: String): String? {
         return try {
-            val response = client.newCall(GET(seriesUrl, getAuthHeaders())).awaitSuccess()
-            val document = response.asJsoup()
+            val document = client.newCall(GET(seriesUrl, getAuthHeaders())).awaitSuccess().use { it.asJsoup() }
 
             val shortlink = document.select("link[rel=shortlink]").attr("href")
             val shortlinkMatch = Regex("p=(\\d+)").find(shortlink)
@@ -86,6 +95,8 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
             if (postId.isNotEmpty()) return postId
 
             null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to get novel ID from $seriesUrl" }
             null
@@ -94,10 +105,9 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
 
     private suspend fun getReadingListStatus(novelId: String): Long? {
         return try {
-            val response = client.newCall(
+            val document = client.newCall(
                 GET("$baseUrl/series/?p=$novelId", getAuthHeaders()),
-            ).awaitSuccess()
-            val document = response.asJsoup()
+            ).awaitSuccess().use { it.asJsoup() }
 
             val sticon = document.select("div.sticon")
             if (sticon.select("img[src*=addme.png]").isNotEmpty()) {
@@ -116,6 +126,8 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
                     else -> READING
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to get NovelUpdates reading list status" }
             null
@@ -135,13 +147,13 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
                 formBody,
             )
 
-            val response = client.newCall(request).awaitSuccess()
-            val responseText = response.body.string()
-            val cleanedText = responseText.trim().replace(Regex("\\}\\s*0+$"), "}")
-            val notesMatch = Regex("\"notes\"\\s*:\\s*\"([^\"]+)\"").find(cleanedText)
-            val notes = notesMatch?.groupValues?.get(1) ?: return 0
+            val responseText = client.newCall(request).awaitSuccess().use { it.body.string() }
+            val (notes, _) = parseNotesAndTags(responseText)
+            if (notes.isEmpty()) return 0
             val chapterMatch = Regex("total\\s+chapters\\s+read:\\s*(\\d+)", RegexOption.IGNORE_CASE).find(notes)
             chapterMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to get NovelUpdates notes progress" }
             0
@@ -161,14 +173,8 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
                 getNotesBody,
             )
 
-            val getResponse = client.newCall(getRequest).awaitSuccess()
-            val responseText = getResponse.body.string()
-            val cleanedText = responseText.trim().replace(Regex("\\}\\s*0+$"), "}")
-
-            val notesMatch = Regex("\"notes\"\\s*:\\s*\"([^\"]+)\"").find(cleanedText)
-            val tagsMatch = Regex("\"tags\"\\s*:\\s*\"([^\"]+)\"").find(cleanedText)
-            val existingNotes = notesMatch?.groupValues?.get(1) ?: ""
-            val existingTags = tagsMatch?.groupValues?.get(1) ?: ""
+            val responseText = client.newCall(getRequest).awaitSuccess().use { it.body.string() }
+            val (existingNotes, existingTags) = parseNotesAndTags(responseText)
 
             val chapterPattern = Regex("total\\s+chapters\\s+read:\\s*\\d+", RegexOption.IGNORE_CASE)
             val replacement = "total chapters read: $chapters"
@@ -195,7 +201,9 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
                 updateBody,
             )
 
-            client.newCall(updateRequest).awaitSuccess()
+            client.newCall(updateRequest).awaitSuccess().use { }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to update NovelUpdates notes progress" }
         }
@@ -207,7 +215,9 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
                 "$baseUrl/updatelist.php?sid=$novelId&lid=$listId&act=move",
                 getAuthHeaders(),
             )
-            client.newCall(request).awaitSuccess()
+            client.newCall(request).awaitSuccess().use { }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to move NovelUpdates list" }
         }
@@ -265,11 +275,10 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
     }
 
     override suspend fun search(query: String): List<TrackSearch> {
-        val encodedQuery = query.replace(" ", "+")
+        val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
         val url = "$baseUrl/series-finder/?sf=1&sh=$encodedQuery&sort=sdate&order=desc"
         return try {
-            val response = client.newCall(GET(url, getAuthHeaders())).awaitSuccess()
-            val document = response.asJsoup()
+            val document = client.newCall(GET(url, getAuthHeaders())).awaitSuccess().use { it.asJsoup() }
             document.select("div.search_main_box_nu").map { element ->
                 val track = TrackSearch.create(id)
                 val titleElement = element.select("div.search_title a").first()
@@ -291,7 +300,11 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
 
                 val coverImg = element.select("div.search_img_nu img, .search_img_nu img").first()
                 track.cover_url = coverImg?.attr("src")?.let { src ->
-                    if (src.startsWith("http")) src else "$baseUrl$src"
+                    when {
+                        src.startsWith("http") -> src
+                        src.startsWith("//") -> "https:$src"
+                        else -> "$baseUrl$src"
+                    }
                 } ?: ""
 
                 val descContainer = element.select("div.search_body_nu").first()
@@ -311,6 +324,8 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
                 }
                 track
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "NovelUpdates search failed" }
             emptyList()
@@ -332,10 +347,9 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
 
     suspend fun getAvailableReadingLists(): List<Pair<String, String>> {
         return try {
-            val response = client.newCall(
+            val document = client.newCall(
                 GET("$baseUrl/reading-list/", getAuthHeaders()),
-            ).awaitSuccess()
-            val document = response.asJsoup()
+            ).awaitSuccess().use { it.asJsoup() }
             val lists = mutableListOf<Pair<String, String>>()
 
             document.select("div#cssmenu li a").forEach { link ->
@@ -360,6 +374,8 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
             }
 
             lists
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "Failed to get NovelUpdates reading lists" }
             emptyList()
@@ -368,6 +384,19 @@ class NovelUpdates(id: Long) : BaseTracker(id, "NovelUpdates") {
 
     override suspend fun login(username: String, password: String) {
         saveCredentials(username, password)
+    }
+
+    override fun logout() {
+        super.logout()
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            val existing = cm.getCookie(baseUrl)
+            existing?.split(";")?.forEach { pair ->
+                val name = pair.substringBefore("=").trim()
+                if (name.isNotEmpty()) cm.setCookie(baseUrl, "$name=; Max-Age=0; Path=/")
+            }
+            cm.flush()
+        }
     }
 
     override suspend fun setRemoteLastChapterRead(track: Track, chapterNumber: Int) {

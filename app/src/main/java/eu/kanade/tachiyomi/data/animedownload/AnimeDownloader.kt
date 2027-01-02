@@ -1101,10 +1101,16 @@ class AnimeDownloader(
                                 .header("Range", "bytes=0-0")
                                 .build()
                             client.newCall(rangedRequest).await().use { response ->
-                                if (response.isSuccessful) track else null
+                                if (response.isSuccessful || response.code == 405 || response.code == 416) {
+                                    track
+                                } else {
+                                    logcat(LogPriority.WARN) { "Skipping unreachable external track (${response.code}): ${track.url}" }
+                                    null
+                                }
                             }
-                        } catch (_: Exception) {
+                        } catch (e: Exception) {
                             currentCoroutineContext().ensureActive()
+                            logcat(LogPriority.WARN, e) { "Skipping unreachable external track: ${track.url}" }
                             null
                         }
                     }

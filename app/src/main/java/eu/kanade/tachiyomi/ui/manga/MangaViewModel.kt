@@ -1679,9 +1679,16 @@ class MangaViewModel(
                         getTracks.subscribe(targetId).catch { logcat(LogPriority.ERROR, it) },
                         trackerManager.loggedInTrackersFlow(),
                     ) { mangaTracks, loggedInTrackers ->
+                        val isNovel = targetSource is eu.kanade.tachiyomi.source.INovelSource ||
+                            targetSource is eu.kanade.tachiyomi.novelsource.NovelSource
                         // Show only if the service supports this manga's source
                         val supportedTrackers = loggedInTrackers.filter { tracker ->
-                            targetSource?.let { (tracker as? EnhancedTracker)?.accept(it) } ?: true
+                            val typeMatch = when {
+                                isAnime -> tracker.supportsAnime && !tracker.supportsNovelOnly
+                                isNovel -> true
+                                else -> !tracker.supportsNovelOnly
+                            }
+                            typeMatch && (targetSource?.let { (tracker as? EnhancedTracker)?.accept(it) } ?: true)
                         }
                         val supportedTrackerIds = supportedTrackers.map { it.id }.toHashSet()
                         val supportedTrackerTracks = mangaTracks.filter { it.trackerId in supportedTrackerIds }

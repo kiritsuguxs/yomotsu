@@ -95,6 +95,8 @@ class UpdateMangaFromRemote(
             Result.success(RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters))
             // Throwable, not Exception: an Error from the extension (TODO(), a class missing from the app) would escape
             // the Result and crash the callers that only read it, such as adding a title to the library from browse
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
             Result.failure(e)

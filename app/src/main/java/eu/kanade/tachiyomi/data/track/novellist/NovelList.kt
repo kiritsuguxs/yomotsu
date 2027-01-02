@@ -59,13 +59,13 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
     )
 
     override fun indexToScore(index: Int): Double {
-        return if (index == 10) 0.0 else (10 - index).toDouble()
+        return if (index in 0..9) (10 - index).toDouble() else 0.0
     }
 
     override fun get10PointScore(track: DomainTrack): Double = track.score
 
     override fun displayScore(track: DomainTrack): String {
-        return if (track.score == 0.0) "-" else track.score.toInt().toString()
+        return if (track.score <= 0.0) "" else track.score.toInt().toString()
     }
 
     private fun mapStatusToApi(status: Long): String {
@@ -108,38 +108,19 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
             .addHeader("Sec-Fetch-Site", "cross-site")
     }
 
-    private suspend fun sendOptionsRequest(url: String, method: String) {
-        try {
-            val request = Request.Builder()
-                .url(url)
-                .method("OPTIONS", null)
-                .addHeader("Accept", "*/*")
-                .addHeader("Access-Control-Request-Method", method)
-                .addHeader("Access-Control-Request-Headers", "authorization,content-type")
-                .addHeader("Origin", "https://www.novellist.co")
-                .addHeader("Referer", "https://www.novellist.co/")
-                .addHeader("Sec-Fetch-Dest", "empty")
-                .addHeader("Sec-Fetch-Mode", "cors")
-                .addHeader("Sec-Fetch-Site", "cross-site")
-                .build()
-            client.newCall(request).awaitSuccess()
-        } catch (e: Exception) {
-            logcat(LogPriority.DEBUG) { "NovelList OPTIONS preflight failed: ${e.message}" }
-        }
-    }
-
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
         val uuid = getUuidFromTrack(track)
         if (uuid.isEmpty()) return track
 
         val url = "$baseUrl/api/users/current/reading-list/$uuid"
-        sendOptionsRequest(url, "PUT")
 
         val requestBody = buildJsonObject {
             put("chapter_count", track.last_chapter_read.toInt())
             put("status", mapStatusToApi(track.status))
             if (track.score > 0) {
                 put("rating", track.score.toInt())
+            } else {
+                put("rating", kotlinx.serialization.json.JsonNull)
             }
         }.toString().toRequestBody("application/json".toMediaType())
 
@@ -147,7 +128,12 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
             .put(requestBody)
             .build()
 
-        client.newCall(request).awaitSuccess()
+        try {
+            client.newCall(request).awaitSuccess().use { }
+        } catch (e: eu.kanade.tachiyomi.network.HttpException) {
+            if (e.code == 401 || e.code == 403) trackPreferences.trackAuthExpired(this).set(true)
+            throw e
+        }
         return track
     }
 
@@ -156,7 +142,6 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
         if (uuid.isEmpty()) return track
 
         val url = "$baseUrl/api/users/current/reading-list/$uuid"
-        sendOptionsRequest(url, "PUT")
 
         val requestBody = buildJsonObject {
             put("status", if (hasReadChapters) "IN_PROGRESS" else "PLANNED")
@@ -167,7 +152,12 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
             .put(requestBody)
             .build()
 
-        client.newCall(request).awaitSuccess()
+        try {
+            client.newCall(request).awaitSuccess().use { }
+        } catch (e: eu.kanade.tachiyomi.network.HttpException) {
+            if (e.code == 401 || e.code == 403) trackPreferences.trackAuthExpired(this).set(true)
+            throw e
+        }
 
         track.status = if (hasReadChapters) READING else PLAN_TO_READ
         return track
@@ -193,8 +183,7 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
             .build()
 
         return try {
-            val response = client.newCall(request).awaitSuccess()
-            val responseBody = response.body.string()
+            val responseBody = client.newCall(request).awaitSuccess().use { it.body.string() }
 
             val jsonArray = json.decodeFromString<List<JsonObject>>(responseBody)
             jsonArray.map { obj ->
@@ -219,6 +208,8 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
                 track.publishing_status = obj["status"]?.jsonPrimitive?.contentOrNull ?: ""
                 track
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "NovelList search failed" }
             emptyList()
@@ -243,6 +234,12 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
                 track.score = obj["rating"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull() ?: 0.0
             }
             track
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: eu.kanade.tachiyomi.network.HttpException) {
+            if (e.code == 401 || e.code == 403) trackPreferences.trackAuthExpired(this).set(true)
+            logcat(LogPriority.ERROR, e) { "NovelList refresh failed" }
+            track
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "NovelList refresh failed" }
             track
@@ -251,9 +248,18 @@ class NovelList(id: Long) : BaseTracker(id, "NovelList") {
 
     override suspend fun login(username: String, password: String) {
         if (password.isBlank()) {
-            throw Exception("Access token is required. Please login via WebView first.")
+            throw IllegalArgumentException("Access token is required")
         }
         saveCredentials(username.ifBlank { "NovelList User" }, password)
+    }
+
+    override fun logout() {
+        super.logout()
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.setCookie("https://www.novellist.co", "novellist=; Max-Age=0; Path=/")
+            cm.flush()
+        }
     }
 
     override suspend fun setRemoteLastChapterRead(track: Track, chapterNumber: Int) {

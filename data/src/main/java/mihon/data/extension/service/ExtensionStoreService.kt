@@ -60,6 +60,7 @@ class ExtensionStoreService(
                     // "[..."
                     0x5B.toByte() -> run {
                         val peekedSource = source.peek()
+                        peekedSource.request(1024L)
                         val sample = peekedSource.readUtf8(minOf(peekedSource.buffer.size, 1024L))
                         if (updatedIndexUrl.contains("plugins", ignoreCase = true) || sample.contains("\"site\"") || sample.contains(".js\"")) {
                             novelCatalogParser.parse(source.peek())
@@ -100,7 +101,7 @@ class ExtensionStoreService(
                     } catch (_: IllegalArgumentException) {
                         json.decodeFromBufferedSource<NetworkExtensionStore>(source)
                     }
-                    else -> decodeProtoStore(source.readByteArray(), updatedIndexUrl)
+                    else -> decodeProtoStore(readBounded(source, NovelCatalogParser.MAX_UNCOMPRESSED_BYTES))
                 }
 
                 if (networkStore is NetworkLegacyExtensionRepo && networkStore.indexV2 != null) {
@@ -139,19 +140,20 @@ class ExtensionStoreService(
                         // "{..."
                         0x7B.toByte() -> json.decodeFromBufferedSource<NetworkExtensionStore.ExtensionList>(source)
                             .toAvailableExtensions(store)
-                        else -> decodeProtoExtensionList(source.readByteArray())
+                        else -> decodeProtoExtensionList(readBounded(source, NovelCatalogParser.MAX_UNCOMPRESSED_BYTES))
                             .toAvailableExtensions(store)
                     }
                 }
             } else if (!store.isLegacy) {
                 val response = network.client.newCall(GET(store.indexUrl)).awaitSuccess()
                 response.body.source().decompressIfGzipped().use { source ->
-                    when (source.peek().readByte()) {
+                    val decoded = when (source.peek().readByte()) {
                         // "{..."
                         0x7B.toByte() -> json.decodeFromBufferedSource<NetworkExtensionStore>(source)
-                        else -> decodeProtoStore(source.readByteArray(), store.indexUrl) as NetworkExtensionStore
+                        else -> decodeProtoStore(readBounded(source, NovelCatalogParser.MAX_UNCOMPRESSED_BYTES))
                     }
-                        .extensionList
+                    (decoded as? NetworkExtensionStore)
+                        ?.extensionList
                         ?.toAvailableExtensions(store)
                         .orEmpty()
                 }
@@ -171,10 +173,23 @@ class ExtensionStoreService(
         }
     }
 
-    private fun decodeProtoStore(bytes: ByteArray, hintUrl: String = ""): BaseNetworkExtensionStore {
-        if (hintUrl.contains("novel", ignoreCase = true) || hintUrl.contains("lnreader", ignoreCase = true)) {
-            novelCatalogParser.tryParseNovelProtobufStore(bytes)?.let { return it.getOrThrow() }
+    private fun readBounded(source: BufferedSource, maxBytes: Long): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = source.read(buf)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw java.io.IOException("Catalog payload exceeds limit of $maxBytes bytes")
+            }
+            out.write(buf, 0, read)
         }
+        return out.toByteArray()
+    }
+
+    private fun decodeProtoStore(bytes: ByteArray): BaseNetworkExtensionStore {
         val novelResult = novelCatalogParser.tryParseNovelProtobufStore(bytes)
         if (novelResult != null) {
             return novelResult.getOrThrow()

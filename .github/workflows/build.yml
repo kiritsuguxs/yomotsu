@@ -11,6 +11,14 @@ on:
       - '!i18n/src/commonMain/moko-resources/**/plurals.xml'
       - 'i18n/src/commonMain/moko-resources/base/strings.xml'
       - 'i18n/src/commonMain/moko-resources/base/plurals.xml'
+      - '!i18n-aniyomi/src/commonMain/moko-resources/**/strings.xml'
+      - '!i18n-aniyomi/src/commonMain/moko-resources/**/plurals.xml'
+      - 'i18n-aniyomi/src/commonMain/moko-resources/base/strings.xml'
+      - 'i18n-aniyomi/src/commonMain/moko-resources/base/plurals.xml'
+      - '!i18n-at/src/commonMain/moko-resources/**/strings.xml'
+      - '!i18n-at/src/commonMain/moko-resources/**/plurals.xml'
+      - 'i18n-at/src/commonMain/moko-resources/base/strings.xml'
+      - 'i18n-at/src/commonMain/moko-resources/base/plurals.xml'
   pull_request:
     paths:
       - '**'
@@ -20,6 +28,14 @@ on:
       - '!i18n/src/commonMain/moko-resources/**/plurals.xml'
       - 'i18n/src/commonMain/moko-resources/base/strings.xml'
       - 'i18n/src/commonMain/moko-resources/base/plurals.xml'
+      - '!i18n-aniyomi/src/commonMain/moko-resources/**/strings.xml'
+      - '!i18n-aniyomi/src/commonMain/moko-resources/**/plurals.xml'
+      - 'i18n-aniyomi/src/commonMain/moko-resources/base/strings.xml'
+      - 'i18n-aniyomi/src/commonMain/moko-resources/base/plurals.xml'
+      - '!i18n-at/src/commonMain/moko-resources/**/strings.xml'
+      - '!i18n-at/src/commonMain/moko-resources/**/plurals.xml'
+      - 'i18n-at/src/commonMain/moko-resources/base/strings.xml'
+      - 'i18n-at/src/commonMain/moko-resources/base/plurals.xml'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

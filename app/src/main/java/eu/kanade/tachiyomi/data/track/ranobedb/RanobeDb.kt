@@ -72,13 +72,13 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
     )
 
     override fun indexToScore(index: Int): Double {
-        return if (index == 10) 0.0 else (10 - index).toDouble()
+        return if (index in 0..9) (10 - index).toDouble() else 0.0
     }
 
     override fun get10PointScore(track: DomainTrack): Double = track.score
 
     override fun displayScore(track: DomainTrack): String {
-        return if (track.score == 0.0) "-" else track.score.toString()
+        return if (track.score <= 0.0) "" else track.score.toInt().toString()
     }
 
     private fun apiHeaders(extraContentType: String? = null): okhttp3.Headers {
@@ -89,10 +89,12 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
             else -> "auth_session=$pw"
         }
         val builder = okhttp3.Headers.Builder()
-            .add("User-Agent", USER_AGENT)
             .add("Accept", "application/json")
             .add("Origin", baseUrl)
             .add("Referer", "$baseUrl/")
+        runCatching { networkService.defaultUserAgentProvider() }.getOrNull()?.takeIf { it.isNotBlank() }?.let {
+            builder.add("User-Agent", it)
+        }
         if (cookie != null) builder.add("Cookie", cookie)
         if (extraContentType != null) builder.add("Content-Type", extraContentType)
         return builder.build()
@@ -103,11 +105,12 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val url = "$apiUrl/books?q=$encoded"
             logcat(LogPriority.DEBUG) { "RanobeDB search GET $url" }
-            val response = client.newCall(GET(url, apiHeaders())).awaitSuccess()
-            val body = response.body.string()
+            val body = client.newCall(GET(url, apiHeaders())).awaitSuccess().use { it.body.string() }
             val root = (json.parseToJsonElement(body) as? JsonObject) ?: return emptyList()
             val books = (root["books"] as? JsonArray) ?: return emptyList()
             books.mapNotNull { (it as? JsonObject)?.let(::parseBookSummary) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e) { "RanobeDB search failed" }
             emptyList()
@@ -181,13 +184,14 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
         val bookId = track.remote_id.takeIf { it > 0 } ?: extractBookId(track) ?: return track
         track.remote_id = bookId
         try {
-            val response = client.newCall(GET("$apiUrl/book/$bookId", apiHeaders())).awaitSuccess()
-            val body = response.body.string()
+            val body = client.newCall(GET("$apiUrl/book/$bookId", apiHeaders())).awaitSuccess().use { it.body.string() }
             val obj = (json.parseToJsonElement(body) as? JsonObject) ?: return track
             obj.prim("title")?.contentOrNull?.let { track.title = it }
             (obj["series"] as? JsonObject)?.let { series ->
                 (series["books"] as? JsonArray)?.size?.toLong()?.let { track.total_chapters = it }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "RanobeDB metadata refresh failed for book=$bookId" }
         }
@@ -208,9 +212,11 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
 
     private suspend fun fetchSeriesId(bookId: Long): Long? {
         return try {
-            val response = client.newCall(GET("$apiUrl/book/$bookId", apiHeaders())).awaitSuccess()
-            val obj = (json.parseToJsonElement(response.body.string()) as? JsonObject) ?: return null
+            val body = client.newCall(GET("$apiUrl/book/$bookId", apiHeaders())).awaitSuccess().use { it.body.string() }
+            val obj = (json.parseToJsonElement(body) as? JsonObject) ?: return null
             (obj["series"] as? JsonObject)?.prim("id")?.intOrNull?.toLong()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             logcat(LogPriority.WARN, e) { "RanobeDB series id lookup failed for book=$bookId" }
             null
@@ -221,6 +227,15 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
         saveCredentials(username.ifBlank { "cookie_auth" }, password)
     }
 
+    override fun logout() {
+        super.logout()
+        runCatching {
+            val cm = android.webkit.CookieManager.getInstance()
+            cm.setCookie(baseUrl, "auth_session=; Max-Age=0; Path=/")
+            cm.flush()
+        }
+    }
+
     private fun extractBookId(track: Track): Long? {
         if (track.remote_id > 0) return track.remote_id
         val url = track.tracking_url
@@ -228,7 +243,7 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
             ?: Regex("/series/(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull()
     }
 
-    private fun submitForm(
+    private suspend fun submitForm(
         bookId: Long,
         status: Long,
         score: Double,
@@ -256,17 +271,16 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
             body,
         )
         try {
-            client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    logcat(LogPriority.WARN) { "RanobeDB POST book/$bookId -> ${resp.code}" }
-                }
+            client.newCall(request).awaitSuccess().use { }
+        } catch (e: eu.kanade.tachiyomi.network.HttpException) {
+            if (e.code == 401 || e.code == 403) {
+                trackPreferences.trackAuthExpired(this).set(true)
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "RanobeDB submitForm $action threw" }
+            throw e
         }
     }
 
-    private fun submitSeriesForm(
+    private suspend fun submitSeriesForm(
         seriesId: Long,
         status: Long,
         score: Double,
@@ -288,13 +302,12 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
             body,
         )
         try {
-            client.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    logcat(LogPriority.WARN) { "RanobeDB POST series/$seriesId -> ${resp.code}" }
-                }
+            client.newCall(request).awaitSuccess().use { }
+        } catch (e: eu.kanade.tachiyomi.network.HttpException) {
+            if (e.code == 401 || e.code == 403) {
+                trackPreferences.trackAuthExpired(this).set(true)
             }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, e) { "RanobeDB submitSeriesForm $action threw" }
+            throw e
         }
     }
 
@@ -339,9 +352,6 @@ class RanobeDb(id: Long) : BaseTracker(id, "RanobeDB"), DeletableTracker {
         const val LOGIN_URL = "https://ranobedb.org/login"
         private const val IMAGES_HOST = "https://images.ranobedb.org"
         private const val SUPERFORM_ID = "tsundoku"
-        private const val USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-                "Chrome/126.0.0.0 Safari/537.36"
     }
 }
 

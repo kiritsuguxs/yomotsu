@@ -9,18 +9,23 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
@@ -46,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.lifecycleScope
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -123,12 +129,13 @@ class TrackerWebViewLoginActivity : BaseActivity() {
                         }
                         tracker?.let {
                             it.logout()
-                            kotlinx.coroutines.runBlocking {
-                                it.login("cookie_auth", token)
+                            val userLabel = if (trackerId == TrackerManager.NOVELLIST) "NovelList User" else "cookie_auth"
+                            lifecycleScope.launch {
+                                it.login(userLabel, token)
+                                toast(MR.strings.login_success)
+                                setResult(RESULT_OK)
+                                finish()
                             }
-                            toast(MR.strings.login_success)
-                            setResult(RESULT_OK)
-                            finish()
                         }
                     },
                     onNavigateUp = { finish() },
@@ -180,6 +187,7 @@ private fun TrackerWebViewLoginScreen(
     var currentUrl by remember { mutableStateOf(loginUrl) }
     var isLoading by remember { mutableStateOf(true) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    var showInstructions by remember { mutableStateOf(true) }
     var manualTokenInput by remember { mutableStateOf("") }
     var showManualTokenDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -269,11 +277,27 @@ private fun TrackerWebViewLoginScreen(
                                 super.onPageStarted(view, url, favicon)
                                 isLoading = true
                             }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                super.onReceivedError(view, request, error)
+                                if (request?.isForMainFrame == true) {
+                                    isLoading = false
+                                }
+                            }
                         }
 
                         loadUrl(loginUrl)
                         webView = this
                     }
+                },
+                onRelease = { view ->
+                    view.stopLoading()
+                    view.destroy()
+                    if (webView === view) webView = null
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -284,29 +308,46 @@ private fun TrackerWebViewLoginScreen(
                 )
             }
 
-            Card(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            ) {
-                val instructions = when (trackerId) {
-                    TrackerManager.NOVELUPDATES -> stringResource(
-                        MR.strings.tracker_webview_instructions_novelupdates,
-                    )
-                    TrackerManager.NOVELLIST -> stringResource(MR.strings.tracker_webview_instructions_novellist)
-                    TrackerManager.RANOBEDB -> stringResource(MR.strings.tracker_webview_instructions_ranobedb)
-                    else -> stringResource(MR.strings.tracker_webview_instructions_default)
+            if (showInstructions) {
+                Card(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                ) {
+                    val instructions = when (trackerId) {
+                        TrackerManager.NOVELUPDATES -> stringResource(
+                            MR.strings.tracker_webview_instructions_novelupdates,
+                        )
+                        TrackerManager.NOVELLIST -> stringResource(MR.strings.tracker_webview_instructions_novellist)
+                        TrackerManager.RANOBEDB -> stringResource(MR.strings.tracker_webview_instructions_ranobedb)
+                        else -> stringResource(MR.strings.tracker_webview_instructions_default)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = instructions,
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        IconButton(onClick = { showInstructions = false }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(MR.strings.action_close),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = instructions,
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
             }
 
             if (showManualTokenDialog &&
@@ -409,8 +450,8 @@ internal fun normalizeNovelListToken(input: String): String? {
 }
 
 private fun decodeNovelListBase64(encoded: String): String? {
-    var cleaned = encoded.replace('-', '+').replace('_', '/').replace("=", "")
-    cleaned = cleaned.dropLast(cleaned.length % 4)
+    val cleaned = encoded.replace('-', '+').replace('_', '/').replace("=", "")
+    if (cleaned.isEmpty() || cleaned.length % 4 == 1) return null
     return runCatching {
         String(android.util.Base64.decode(cleaned, android.util.Base64.NO_PADDING), Charsets.UTF_8)
     }.getOrNull()
@@ -447,7 +488,7 @@ private suspend fun extractTokenFromCookies(trackerId: Long, currentUrl: String)
             TrackerManager.RANOBEDB -> {
                 val cookies = cookieManager.getCookie("https://ranobedb.org")
                 if (cookies != null) {
-                    val authSession = Regex("auth_session=([^;]+)").find(cookies)?.groupValues?.get(1)
+                    val authSession = Regex("(?:^|[;\\s])auth_session=([^;]+)").find(cookies)?.groupValues?.get(1)
                     if (authSession != null) {
                         "auth_session=$authSession"
                     } else {

@@ -160,6 +160,7 @@ fun Scaffold(
                     val shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
                     val frost = if (glassHeaderProgress == null) Modifier else Modifier.graphicsLayer {
                         alpha = glassHeaderProgress().coerceIn(0f, 1f)
+                        this.shape = shape
                         clip = true
                     }
                     val tint = remember(fullGlass, colors) {

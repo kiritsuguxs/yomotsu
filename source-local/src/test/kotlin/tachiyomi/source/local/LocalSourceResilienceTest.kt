@@ -183,6 +183,7 @@ class LocalSourceResilienceTest {
         val mangaDirUni = mockk<UniFile>(relaxed = true) {
             every { name } returns "MetaManga"
             every { listFiles() } answers { mangaFiles.toTypedArray() }
+            every { findFile(".noxml") } answers { mangaFiles.firstOrNull { it.name == ".noxml" } }
             every { createFile(".noxml") } returns noXmlUni
         }
         val fileSystem = mockk<LocalSourceFileSystem> {
@@ -192,8 +193,14 @@ class LocalSourceResilienceTest {
         val coverManager = mockk<LocalCoverManager>(relaxed = true) {
             every { find(any()) } returns null
         }
+        val context = mockk<android.content.Context>(relaxed = true) {
+            every { contentResolver.openOutputStream(noXmlUri, "wt") } answers {
+                noXmlOut.reset()
+                noXmlOut
+            }
+        }
 
-        val source = LocalSource(mockk(relaxed = true), fileSystem, coverManager)
+        val source = LocalSource(context, fileSystem, coverManager)
         val target = SManga.create().apply {
             url = "MetaManga"
             title = "MetaManga"

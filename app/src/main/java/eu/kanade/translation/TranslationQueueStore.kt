@@ -74,6 +74,10 @@ class TranslationQueueStore(private val queueFile: File) {
             runCatching {
                 val raw = queueFile.readText()
                 if (raw.isBlank()) mutableListOf() else json.decodeFromString<List<PersistedTranslationJob>>(raw).toMutableList()
+            }.onFailure { err ->
+                logcat.logcat(tag = "TranslationQueueStore", priority = logcat.LogPriority.ERROR) {
+                    "Failed to load translation queue store: ${err.message}"
+                }
             }.getOrDefault(mutableListOf())
         }
         cachedJobs = loaded
@@ -214,7 +218,12 @@ class TranslationQueueStore(private val queueFile: File) {
 
     fun clearPendingAndPaused() = synchronized(lock) {
         val list = ensureLoadedLocked()
-        if (list.removeAll { it.state != PersistedTranslationState.COMPLETED }) {
+        val keep = setOf(
+            PersistedTranslationState.COMPLETED,
+            PersistedTranslationState.FAILED,
+            PersistedTranslationState.CANCELLED,
+        )
+        if (list.removeAll { it.state !in keep }) {
             writeAtomic(list)
         }
     }
@@ -257,9 +266,15 @@ class TranslationQueueStore(private val queueFile: File) {
                 StandardCopyOption.ATOMIC_MOVE,
                 StandardCopyOption.REPLACE_EXISTING,
             )
-        } catch (_: Throwable) {
-            tmp.copyTo(queueFile, overwrite = true)
-            tmp.delete()
+        } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+            logcat.logcat(tag = "TranslationQueueStore", priority = logcat.LogPriority.WARN) {
+                "Atomic move unsupported for queue store, falling back to REPLACE_EXISTING: ${e.message}"
+            }
+            Files.move(
+                tmp.toPath(),
+                queueFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
         }
         _jobsFlow.value = list.toList()
     }

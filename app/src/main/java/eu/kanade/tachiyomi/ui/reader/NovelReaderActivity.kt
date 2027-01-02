@@ -419,6 +419,7 @@ class NovelReaderActivity : ComponentActivity() {
         val prefs = getSharedPreferences("novel_reader_prefs", Context.MODE_PRIVATE)
 
         setContent {
+            eu.kanade.presentation.theme.TachiyomiTheme {
             val scope = rememberCoroutineScope()
             var manga by remember { mutableStateOf<Manga?>(null) }
             var incognitoMode by remember { mutableStateOf(getIncognitoState.await(null)) }
@@ -1384,7 +1385,7 @@ class NovelReaderActivity : ComponentActivity() {
                             return@collect
                         }
                         val firstItem = loadedChapters.firstOrNull() ?: return@collect
-                        if (firstItem.isLoading || firstItem.isTranslating) return@collect
+                        if (firstItem.isLoading || firstItem.isTranslating || firstItem.chapter.id == activeTtsChapterId) return@collect
                         val removedCount = renderEntries.count { it.chapterIndex == 0 }
                         if (removedCount <= 0 || firstIdx < removedCount) return@collect
                         val savedOffset = lazyListState.firstVisibleItemScrollOffset
@@ -2545,7 +2546,7 @@ class NovelReaderActivity : ComponentActivity() {
                                                 prefs.edit().putFloat("font_size", it).apply()
                                             },
                                             valueRange = 13f..28f,
-                                            steps = 15,
+                                            steps = 14,
                                             colors = sliderColors,
                                         )
                                     }
@@ -3052,6 +3053,7 @@ class NovelReaderActivity : ComponentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }

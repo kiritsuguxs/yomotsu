@@ -239,10 +239,11 @@ class LocalSource(
      */
     private fun writeNoXmlFile(mangaDir: UniFile, unreadable: List<String>) {
         synchronized(noXmlLock) {
-            val file = mangaDir.createFile(".noxml") ?: return
+            val file = mangaDir.findFile(".noxml") ?: mangaDir.createFile(".noxml") ?: return
             // An empty .noxml left by a failed write would stop every later refresh from checking them
             file.deleteOnFailure {
-                file.openOutputStream().use { it.write(unreadable.joinToString("\n").toByteArray()) }
+                val stream = context.contentResolver.openOutputStream(file.uri, "wt") ?: file.openOutputStream()
+                stream.use { it.write(unreadable.joinToString("\n").toByteArray()) }
             }
         }
     }
@@ -298,10 +299,11 @@ class LocalSource(
     }
 
     private fun copyComicInfoFile(comicInfoFileStream: InputStream, folder: UniFile): UniFile? {
-        return folder.createFile(COMIC_INFO_FILE)?.apply {
+        return (folder.findFile(COMIC_INFO_FILE) ?: folder.createFile(COMIC_INFO_FILE))?.apply {
             // A chapter archive that fails partway through its ComicInfo must not leave a cut-off copy behind
             deleteOnFailure {
-                openOutputStream().use { outputStream ->
+                val stream = context.contentResolver.openOutputStream(uri, "wt") ?: openOutputStream()
+                stream.use { outputStream ->
                     comicInfoFileStream.use { it.copyTo(outputStream) }
                 }
             }

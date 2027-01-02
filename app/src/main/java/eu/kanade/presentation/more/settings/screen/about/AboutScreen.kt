@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -204,11 +205,13 @@ object AboutScreen : Screen() {
                         rows.forEachIndexed { index, rowContent ->
                             val top = if (index == 0) 20.dp else 4.dp
                             val bottom = if (index == rows.lastIndex) 20.dp else 4.dp
+                            val shape = RoundedCornerShape(top, top, bottom, bottom)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 1.dp)
-                                    .background(cardColor, RoundedCornerShape(top, top, bottom, bottom)),
+                                    .clip(shape)
+                                    .background(cardColor, shape),
                             ) {
                                 rowContent()
                             }
