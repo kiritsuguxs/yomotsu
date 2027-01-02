@@ -13,6 +13,10 @@
         <item>Meteors</item>
         <item>Embers</item>
         <item>Fireworks</item>
+        <item>Nebula</item>
+        <item>Autumn</item>
+        <item>Storm</item>
+        <item>Bokeh</item>
     </string-array>
     <string name="ambient_strength">Intensity</string>
     <string-array name="ambient_levels">

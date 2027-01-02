@@ -13,6 +13,10 @@
         <item>Estrelas</item>
         <item>Brasas</item>
         <item>Fogos</item>
+        <item>Nebulosa</item>
+        <item>Outono</item>
+        <item>Tempestade</item>
+        <item>Bokeh</item>
     </string-array>
     <string name="ambient_strength">Intensidade</string>
     <string-array name="ambient_levels">
