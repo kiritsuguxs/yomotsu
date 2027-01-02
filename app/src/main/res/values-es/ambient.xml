@@ -12,10 +12,10 @@
         <item>Lluvia</item>
         <item>Meteoros</item>
         <item>Brasas</item>
-        <item>Fuegos</item>
+        <item>Niebla</item>
         <item>Nebulosa</item>
-        <item>Otoño</item>
-        <item>Tormenta</item>
+        <item>Polvo</item>
+        <item>Ondas</item>
         <item>Bokeh</item>
     </string-array>
     <string name="ambient_strength">Intensidad</string>

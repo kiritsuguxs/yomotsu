@@ -714,15 +714,22 @@ private fun MangaSummary(
     )
     val colors = MaterialTheme.colorScheme
     val bg = colors.background
-    val fadeColors = remember(bg) { listOf(bg.copy(alpha = 0f), bg) }
+    val fadeStops = remember(bg) {
+        arrayOf(
+            0.00f to bg.copy(alpha = 0f),
+            0.50f to bg.copy(alpha = 0.45f),
+            0.82f to bg,
+            1.00f to bg,
+        )
+    }
     Layout(
         modifier = modifier.clipToBounds(),
         contents = listOf(
             {
                 Text(
-                    // Shows at least 3 lines if no notes
+                    // Shows at least 4 lines if no notes (leaving room for a clean bottom fade)
                     // when there are notes show 6
-                    text = if (notes.isBlank()) "\n\n" else "\n\n\n\n\n",
+                    text = if (notes.isBlank()) "\n\n\n" else "\n\n\n\n\n",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -750,7 +757,7 @@ private fun MangaSummary(
                 Box(
                     modifier = Modifier
                         .alpha(1f - animProgress)
-                        .background(Brush.verticalGradient(colors = fadeColors)),
+                        .background(Brush.verticalGradient(colorStops = fadeStops)),
                 )
             },
             {
@@ -776,7 +783,7 @@ private fun MangaSummary(
         val shrunkHeight = shrunk.single()
             .measure(constraints)
             .height
-        val fadeHeight = 20.dp.roundToPx()
+        val fadeHeight = 28.dp.roundToPx()
         val chevronHeight = 26.dp.roundToPx()
 
         val actualPlaceable = actual.single()
@@ -798,7 +805,7 @@ private fun MangaSummary(
             actualPlaceable.place(0, 0)
 
             if (needsExpand) {
-                fadePlaceable.place(0, (textHeight - fadeHeight).coerceAtLeast(0))
+                fadePlaceable.place(0, (textHeight - fadeHeight + 1).coerceAtLeast(0))
                 chevronPlaceable.place(0, textHeight)
             }
         }
