@@ -714,7 +714,7 @@ private fun MangaSummary(
     )
     val colors = MaterialTheme.colorScheme
     val bg = colors.background
-    val fadeColors = remember(bg) { listOf(Color.Transparent, bg) }
+    val fadeColors = remember(bg) { listOf(bg.copy(alpha = 0f), bg) }
     Layout(
         modifier = modifier.clipToBounds(),
         contents = listOf(
@@ -755,7 +755,9 @@ private fun MangaSummary(
             },
             {
                 Box(
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier
+                        .background(bg)
+                        .padding(top = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     val image = AnimatedImageVector.animatedVectorResource(R.drawable.anim_caret_down)
