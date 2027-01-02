@@ -34,13 +34,14 @@ class WebtoonTranslationsView : AbstractComposeView {
     private val editor: TranslationPageEditor?
     private var refreshRevision by mutableStateOf(0)
     private var editingBlockIndexState by mutableStateOf<Int?>(null)
+    private var overlayVisible by mutableStateOf(true)
 
     fun refreshContent() {
         refreshRevision++
     }
 
     fun openBlockEditorAt(imageX: Float, imageY: Float): Boolean {
-        if (!isVisible || editor == null || translation.blocks.isEmpty()) return false
+        if (!overlayVisible || !isVisible || editor == null || translation.blocks.isEmpty()) return false
         val layouts = TranslationLayoutCollisionResolver.computeNonOverlappingLayouts(
             translation.blocks,
             translation.imgWidth,
@@ -92,10 +93,9 @@ class WebtoonTranslationsView : AbstractComposeView {
                 .fillMaxSize()
                 .onSizeChanged {
                     size = it
-                    if (size == IntSize.Zero) hide() else show()
                 },
         ) {
-            if (size == IntSize.Zero || translation.imgWidth <= 0f) return@Box
+            if (!overlayVisible || size == IntSize.Zero || translation.imgWidth <= 0f) return@Box
             val scaleFactor = size.width / translation.imgWidth
             val visibleRevision = contentRevision + refreshRevision
             key(visibleRevision) {
@@ -109,7 +109,7 @@ class WebtoonTranslationsView : AbstractComposeView {
                 )
             }
         }
-        val blockIndex = editingBlockIndexState
+        val blockIndex = if (overlayVisible) editingBlockIndexState else null
         if (blockIndex != null) {
             val block = translation.blocks.getOrNull(blockIndex)
             val activeEditor = editor
@@ -195,9 +195,14 @@ class WebtoonTranslationsView : AbstractComposeView {
     }
 
     fun show() {
+        overlayVisible = true
         isVisible = true
+        invalidate()
     }
     fun hide() {
+        overlayVisible = false
+        editingBlockIndexState = null
         isVisible = false
+        invalidate()
     }
 }

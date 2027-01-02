@@ -47,7 +47,7 @@ class WebtoonPageHolder(
     viewer: WebtoonViewer,
     translationPreferences: TranslationPreferences = Injekt.get(),
     private val font: TranslationFont = TranslationFont.fromPref(translationPreferences.translationFont()),
-    readerPreferences: ReaderPreferences = Injekt.get(),
+    private val readerPreferences: ReaderPreferences = Injekt.get(),
 ) : WebtoonBaseHolder(frame, viewer) {
 
     private var showTranslations = true
@@ -71,7 +71,7 @@ class WebtoonPageHolder(
         showTranslations = readerPreferences.showTranslations.get()
         readerPreferences.showTranslations.changes().onEach {
             showTranslations = it
-            if (it) translationsView?.show() else translationsView?.hide()
+            if (it && translationPageIndex == page?.index) translationsView?.show() else translationsView?.hide()
         }.launchIn(scope)
     }
 
@@ -81,6 +81,7 @@ class WebtoonPageHolder(
         // while the new image/translation is loading.
         clearTranslationsView()
         this.page = page
+        showTranslations = readerPreferences.showTranslations.get()
         loadJob?.cancel()
         loadJob = scope.launch { loadPageAndProcessStatus() }
         refreshLayoutParams()
@@ -101,12 +102,17 @@ class WebtoonPageHolder(
             clearTranslationsView()
             return
         }
+        showTranslations = readerPreferences.showTranslations.get()
         if (translationsView == null) {
             addTranslationsView(currentPage)
         } else {
             translationsView?.refreshContent()
         }
-        if (showTranslations) translationsView?.show()
+        if (showTranslations && translationPageIndex == currentPage.index) {
+            translationsView?.show()
+        } else {
+            translationsView?.hide()
+        }
     }
 
     private fun refreshLayoutParams() {
@@ -238,7 +244,12 @@ class WebtoonPageHolder(
     private fun onImageDecoded() {
         progressContainer.isVisible = false
         removeErrorLayout()
-        if (translationPageIndex == page?.index) translationsView?.show()
+        showTranslations = readerPreferences.showTranslations.get()
+        if (showTranslations && translationPageIndex == page?.index) {
+            translationsView?.show()
+        } else {
+            translationsView?.hide()
+        }
     }
 
     private fun addTranslationsView(expectedPage: ReaderPage) {
@@ -248,6 +259,7 @@ class WebtoonPageHolder(
             return
         }
         clearTranslationsView()
+        showTranslations = readerPreferences.showTranslations.get()
         translationsView = WebtoonTranslationsView(
             context = context,
             translation = translation,
@@ -255,7 +267,7 @@ class WebtoonPageHolder(
             editor = expectedPage.translationEditor,
         )
         translationPageIndex = expectedPage.index
-        if (!showTranslations) translationsView?.hide()
+        if (showTranslations) translationsView?.show() else translationsView?.hide()
         frame.addView(translationsView, MATCH_PARENT, MATCH_PARENT)
     }
 

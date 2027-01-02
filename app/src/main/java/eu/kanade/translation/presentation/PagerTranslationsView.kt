@@ -67,13 +67,14 @@ class PagerTranslationsView : AbstractComposeView {
     val viewTLState = MutableStateFlow(PointF())
     private var refreshRevision by mutableStateOf(0)
     private var editingBlockIndexState by mutableStateOf<Int?>(null)
+    private var overlayVisible by mutableStateOf(true)
 
     fun refreshContent() {
         refreshRevision++
     }
 
     fun openBlockEditorAt(imageX: Float, imageY: Float): Boolean {
-        if (!isVisible || editor == null || translation.blocks.isEmpty()) return false
+        if (!overlayVisible || !isVisible || editor == null || translation.blocks.isEmpty()) return false
         val layouts = TranslationLayoutCollisionResolver.computeNonOverlappingLayouts(
             translation.blocks,
             translation.imgWidth,
@@ -98,6 +99,7 @@ class PagerTranslationsView : AbstractComposeView {
         var contentRevision by remember { mutableStateOf(0) }
         val pageW = translation.imgWidth.takeIf { it > 0f } ?: 1f
         val pageH = translation.imgHeight.takeIf { it > 0f } ?: 1f
+        if (!overlayVisible) return
         Box(
             modifier = Modifier
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
@@ -210,9 +212,14 @@ class PagerTranslationsView : AbstractComposeView {
     }
 
     fun show() {
+        overlayVisible = true
         isVisible = true
+        invalidate()
     }
     fun hide() {
+        overlayVisible = false
+        editingBlockIndexState = null
         isVisible = false
+        invalidate()
     }
 }

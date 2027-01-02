@@ -49,7 +49,7 @@ class PagerPageHolder(
     //TachiyomiAT
     translationPreferences: TranslationPreferences = Injekt.get(),
     private val font: TranslationFont = TranslationFont.fromPref(translationPreferences.translationFont()),
-    readerPreferences: ReaderPreferences = Injekt.get(),
+    private val readerPreferences: ReaderPreferences = Injekt.get(),
 ) : ReaderPageImageView(readerThemedContext), ViewPagerAdapter.PositionableView {
 
     //TachiyomiAT
@@ -289,7 +289,8 @@ class PagerPageHolder(
         //TachiyomiAT
         (pageView as? SubsamplingScaleImageView)?.let(::updateTranslationCoords)
         //TachiyomiAT
-        translationsView?.show()
+        showTranslations = readerPreferences.showTranslations.get()
+        if (showTranslations) translationsView?.show() else translationsView?.hide()
     }
 
     /**
@@ -338,13 +339,14 @@ class PagerPageHolder(
     private fun addTranslationsView() {
         if (page.translation == null) return
         removeView(translationsView)
+        showTranslations = readerPreferences.showTranslations.get()
         translationsView = PagerTranslationsView(
             context = context,
             translation = page.translation!!,
             font = font,
             editor = page.translationEditor,
         )
-        if (!showTranslations) translationsView?.hide()
+        if (showTranslations) translationsView?.show() else translationsView?.hide()
         addView(translationsView, MATCH_PARENT, MATCH_PARENT)
     }
 
@@ -354,13 +356,14 @@ class PagerPageHolder(
             translationsView = null
             return
         }
+        showTranslations = readerPreferences.showTranslations.get()
         if (translationsView == null) {
             addTranslationsView()
         } else {
             translationsView?.refreshContent()
         }
         (pageView as? SubsamplingScaleImageView)?.let(::updateTranslationCoords)
-        if (showTranslations) translationsView?.show()
+        if (showTranslations) translationsView?.show() else translationsView?.hide()
     }
 
     //TachiyomiAT
